@@ -1,4 +1,5 @@
 from django.contrib.auth.views import redirect_to_login
+from django.core.exceptions import ValidationError
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, render
 from django.utils.safestring import mark_safe
@@ -9,6 +10,7 @@ from festivals.services import get_effective_status
 
 from .blocks import HTML_CLEANER, IMAGE_EXTENSIONS
 from .models import PageBlock, PageVersion
+from .tables import read_table
 
 
 def prepare_blocks(blocks):
@@ -18,6 +20,11 @@ def prepare_blocks(blocks):
             continue
         if block.kind == "text":
             block.rendered_text = mark_safe(HTML_CLEANER.clean(block.text))
+        if block.kind == "table":
+            try:
+                block.table = read_table(block.file)
+            except ValidationError:
+                block.table_error = True
         if block.kind == "festival":
             if not block.festival:
                 continue

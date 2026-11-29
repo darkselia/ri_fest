@@ -7,6 +7,7 @@ from festivals.models import Festival
 from ri_fest.rich_text import HTML_CLEANER
 
 from .models import ContentFile, PageBlock
+from .tables import read_table
 
 BLOCK_FIELDS = (
     "kind",
@@ -48,15 +49,27 @@ def validate_blocks(value):
             visible = block.get("visible", True)
             if not isinstance(visible, bool):
                 raise ValueError
-            file_id = block.get("file_id") if kind in ("image", "file") else None
+            file_id = (
+                block.get("file_id") if kind in ("image", "file", "table") else None
+            )
             festival_id = block.get("festival_id") if kind == "festival" else None
-            if kind in ("image", "file"):
+            if kind in ("image", "file", "table"):
                 asset = ContentFile.objects.get(pk=int(file_id))
                 if (
                     kind == "image"
                     and Path(asset.file.name).suffix.lower() not in IMAGE_EXTENSIONS
                 ):
                     raise ValueError
+                if kind == "table":
+                    try:
+                        read_table(asset)
+                    except ValidationError as error:
+                        raise ValidationError(
+                            [
+                                f"Блок {block_number}. {message}"
+                                for message in error.messages
+                            ]
+                        ) from error
                 file_id = asset.pk
             if festival_id:
                 festival_id = Festival.objects.get(pk=int(festival_id)).pk

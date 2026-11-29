@@ -18,6 +18,7 @@ document.addEventListener("DOMContentLoaded", () => {
         text: "Текст",
         image: "Изображение",
         file: "Файл",
+        table: "Таблица",
         festival: "Фестиваль"
     };
     let pendingUploads = 0;
@@ -154,7 +155,7 @@ document.addEventListener("DOMContentLoaded", () => {
             wrapper.append(text);
         }
         let fileSelect = null;
-        if (block.kind === "image" || block.kind === "file") {
+        if (["image", "file", "table"].includes(block.kind)) {
             const fileFields = card.querySelector("[data-file-fields]");
             fileFields.hidden = false;
             fileSelect = document.getElementById("block-file-options").cloneNode(true);
@@ -171,11 +172,17 @@ document.addEventListener("DOMContentLoaded", () => {
                 });
                 fileSelect.value = block.file_id ?? "";
             }
+            if (block.kind === "table") {
+                [...fileSelect.options].forEach(option => {
+                    if (option.value && !/\.(xlsx|csv)$/i.test(option.dataset.filename || "")) option.remove();
+                });
+            }
             fileSelect.value = block.file_id ?? "";
             const uploadUrl = document.querySelector("[data-content-upload-url]")?.dataset.contentUploadUrl;
             if (uploadUrl) {
                 const upload = card.querySelector("[data-upload]");
                 if (block.kind === "image") upload.accept = ".png,.jpg,.jpeg,.webp,.gif";
+                if (block.kind === "table") upload.accept = ".xlsx,.csv";
                 const uploadButton = button("Загрузить с устройства", "upload_file", () => upload.click());
                 card.querySelector("[data-upload-button]").replaceWith(uploadButton);
                 const status = card.querySelector("[data-upload-status]");

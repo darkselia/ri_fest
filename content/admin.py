@@ -35,6 +35,7 @@ from festivals.models import Festival
 
 from .blocks import IMAGE_EXTENSIONS, replace_blocks, serialize_blocks, validate_blocks
 from .models import ContentFile, Page, PageBlock, PageVersion
+from .tables import TABLE_EXTENSIONS
 from .uploads import ALLOWED_EXTENSIONS, validate_content_file
 from .views import prepare_blocks
 
@@ -171,6 +172,13 @@ class ContentFileAdmin(ModelAdmin):
         ):
             return JsonResponse(
                 {"error": "Выберите изображение PNG, JPEG, WebP или GIF."}, status=400
+            )
+        if (
+            request.POST.get("kind") == "table"
+            and Path(obj.original_name).suffix.lower() not in TABLE_EXTENSIONS
+        ):
+            return JsonResponse(
+                {"error": "Для таблицы выберите файл XLSX или CSV."}, status=400
             )
         obj.save()
         self.log_addition(request, obj, [{"added": {}}])

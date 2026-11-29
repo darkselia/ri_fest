@@ -135,6 +135,7 @@ h2 {
 
 .content-page .site-main {
     align-items: start;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .content-page__body > h1 {
@@ -151,6 +152,59 @@ h2 {
 
 .content-block > :last-child {
     margin-bottom: 0;
+}
+
+.content-table__tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.content-table__tabs[hidden], [data-table-sheet][hidden] {
+    display: none;
+}
+
+.content-table__tabs button {
+    padding: 8px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-surface);
+    cursor: pointer;
+}
+
+.content-table__tabs button[aria-pressed="true"] {
+    color: var(--color-accent);
+    border-color: var(--color-accent);
+}
+
+.content-table__scroll {
+    max-width: 100%;
+    overflow: auto;
+}
+
+.content-table table {
+    border-collapse: collapse;
+    table-layout: fixed;
+    width: max-content;
+    min-width: 100%;
+    background: white;
+    color: #151515;
+}
+
+.content-table td {
+    padding: 4px 8px;
+    border: 1px solid #999;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.content-table__spreadsheet {
+    line-height: 1.15;
+}
+
+.content-table__spreadsheet td {
+    padding: 2px 3px;
 }
 
 .site-footer {

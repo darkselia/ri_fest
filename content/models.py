@@ -73,6 +73,7 @@ class PageBlock(models.Model):
         TEXT = "text", "Текст"
         IMAGE = "image", "Изображение"
         FILE = "file", "Файл"
+        TABLE = "table", "Таблица"
         FESTIVAL = "festival", "Фестиваль"
 
     version = models.ForeignKey(
