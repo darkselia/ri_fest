@@ -9,6 +9,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
     submit.parentElement.prepend(submit);
     if (cancel) cancel.textContent = "Отмена";
     submit.disabled = Boolean(dialog.querySelector("[data-confirmation-blocked]"));
+    submit.style.display = dialog.querySelector("[data-confirmation-hide-submit]") ? "none" : "";
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
     if (title) {

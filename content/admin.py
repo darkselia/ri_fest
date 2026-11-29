@@ -85,6 +85,21 @@ class DeleteFileDialogForm(BaseDialogForm):
         return data
 
     def get_before_template_context(self, request, object_id):
+        pages = {}
+        for block in PageBlock.objects.filter(file=self.obj).select_related("version"):
+            version = block.version
+            page = pages.setdefault(
+                version.page_id, {"title": version.title, "states": set()}
+            )
+            if version.state == PageVersion.State.DRAFT:
+                page["title"] = version.title
+            page["states"].add(version.state)
+        for page in pages.values():
+            page["states"] = [
+                label
+                for state, label in PageVersion.State.choices
+                if state in page["states"]
+            ]
         return {
             "object": self.obj,
             "deleted_objects": self.deleted,
@@ -92,6 +107,7 @@ class DeleteFileDialogForm(BaseDialogForm):
             "has_related_objects": sum(self.counts.values()) > 1,
             "perms_lacking": self.perms_lacking,
             "protected": self.protected,
+            "protected_pages": list(pages.values()),
         }
 
 
@@ -112,6 +128,11 @@ class ContentFileAdmin(ModelAdmin):
     list_display_links = ("original_name",)
     search_fields = ("original_name",)
     actions = None
+
+    def get_list_display(self, request):
+        if self.has_delete_permission(request):
+            return ("preview", "original_name", "created_at", "file_actions")
+        return self.list_display
 
     image_types = {
         ".png": "image/png",
@@ -228,6 +249,13 @@ class ContentFileAdmin(ModelAdmin):
 
     @admin.display(description="Скачать")
     def download(self, obj):
+        return self._file_buttons(obj)
+
+    @admin.display(description="Действия")
+    def file_actions(self, obj):
+        return self._file_buttons(obj, include_delete=True)
+
+    def _file_buttons(self, obj, include_delete=False):
         return mark_safe(
             render_to_string(
                 "admin/content/contentfile/download_button.html",
@@ -236,6 +264,22 @@ class ContentFileAdmin(ModelAdmin):
                         "admin:content_contentfile_download", args=[obj.pk]
                     ),
                     "button_attrs": {"aria-label": f"Скачать {obj.original_name}"},
+                    "delete_url": reverse(
+                        "admin:content_contentfile_delete", args=[obj.pk]
+                    )
+                    if include_delete
+                    else None,
+                    "delete_attrs": {
+                        "aria-label": f"Удалить {obj.original_name}",
+                        "hx-get": reverse(
+                            "admin:content_contentfile_delete_dialog", args=[obj.pk]
+                        ),
+                        "hx-target": "#modal-content",
+                        "hx-select": "#dialog",
+                        "x-on:htmx:after-on-load": "openModal = true",
+                    }
+                    if include_delete
+                    else {},
                 },
             )
         )

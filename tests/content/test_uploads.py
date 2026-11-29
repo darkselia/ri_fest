@@ -3,13 +3,13 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
 
 from content.admin import ContentFileForm
-from content.models import ContentFile
+from content.models import ContentFile, Page, PageBlock, PageVersion
 from content.uploads import MAX_CONTENT_FILE_SIZE
 
 
@@ -240,6 +240,53 @@ def test_file_delete_dialog_uses_django_permissions_and_protection(
     response = client.post(url, {"_form_submitted": "on"})
     assert response["HX-Redirect"]
     assert not ContentFile.objects.filter(pk=asset.pk).exists()
+
+
+@pytest.mark.django_db
+def test_file_actions_and_protected_versions(
+    client, admin_user, django_user_model, settings, tmp_path
+):
+    settings.MEDIA_ROOT = tmp_path
+    asset = ContentFile.objects.create(
+        name="file.txt", original_name="file.txt", file=upload("file.txt", b"data")
+    )
+    page = Page.objects.create(slug="test-page", published_slug="test-page")
+    for state in (PageVersion.State.DRAFT, PageVersion.State.PUBLISHED):
+        version = PageVersion.objects.create(page=page, state=state, title="Пример")
+        PageBlock.objects.create(version=version, position=0, kind="file", file=asset)
+
+    client.force_login(admin_user)
+    listing = client.get(
+        reverse("admin:content_contentfile_changelist")
+    ).content.decode()
+    assert (
+        reverse("admin:content_contentfile_delete_dialog", args=[asset.pk]) in listing
+    )
+    assert f"Удалить {asset.original_name}" in listing
+    dialog = client.get(
+        reverse("admin:content_contentfile_delete_dialog", args=[asset.pk])
+    )
+    html = dialog.content.decode()
+    assert html.count("Пример") == 1
+    assert "Черновик, Опубликована" in html
+    assert "data-confirmation-hide-submit" in html
+    assert "Page block:" not in html
+    client.post(
+        reverse("admin:content_contentfile_delete_dialog", args=[asset.pk]),
+        {"_form_submitted": "on"},
+    )
+    assert ContentFile.objects.filter(pk=asset.pk).exists()
+
+    viewer = django_user_model.objects.create_user(
+        "view-file@example.invalid", is_staff=True
+    )
+    viewer.user_permissions.add(Permission.objects.get(codename="view_contentfile"))
+    client.force_login(viewer)
+    listing = client.get(
+        reverse("admin:content_contentfile_changelist")
+    ).content.decode()
+    assert f"Скачать {asset.original_name}" in listing
+    assert f"Удалить {asset.original_name}" not in listing
 
 
 @pytest.mark.django_db(transaction=True)
