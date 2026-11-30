@@ -1,6 +1,6 @@
 {% extends "layouts/site.html" %}
 {% load static %}
-{% block title %}{{ title }} — РИ-фест{% endblock %}
+{% block title %}{{ title }} — {{ content_site_name|default:"РИ-фест" }}{% endblock %}
 {% block body_class %}auth-page{% endblock %}
 {% block extra_css %}
     <link rel="stylesheet" href="{% static 'css/auth.css' %}">
@@ -9,7 +9,7 @@
     <section class="auth-layout" aria-labelledby="auth-title">
         <div class="auth-layout__story">
             <p class="eyebrow">Сибирский фестиваль ролевых игр</p>
-            <p class="auth-layout__wordmark">РИ-фест<span class="text-accent">.</span></p>
+            <p class="auth-layout__wordmark">{{ content_site_name|default:"РИ-фест" }}<span class="text-accent">.</span></p>
             {% include "components/brand_scene.html" %}
         </div>
         <div class="auth-layout__panel">

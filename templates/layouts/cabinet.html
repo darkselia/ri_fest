@@ -1,6 +1,6 @@
 {% extends "layouts/site.html" %}
 {% load static %}
-{% block title %}Личный кабинет — РИ-фест{% endblock %}
+{% block title %}Личный кабинет — {{ content_site_name|default:"РИ-фест" }}{% endblock %}
 {% block body_class %}account-shell{% endblock %}
 {% block extra_css %}
     <link rel="stylesheet" href="{% static 'css/cabinet.css' %}">

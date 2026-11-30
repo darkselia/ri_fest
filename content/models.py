@@ -100,3 +100,63 @@ class PageBlock(models.Model):
             f"{self.version.page} — {self.get_kind_display()} "
             f"({self.version.get_state_display()})"
         )
+
+
+class SiteSettings(models.Model):
+    name = models.CharField("Название сайта", max_length=120, default="РИ-фест")
+    logo = models.ForeignKey(
+        ContentFile,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="site_logo",
+        verbose_name="Логотип",
+    )
+    favicon = models.ForeignKey(
+        ContentFile,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="site_favicon",
+        verbose_name="Иконка сайта",
+    )
+
+    class Meta:
+        verbose_name = "настройки сайта"
+        verbose_name_plural = "настройки сайта"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(pk=1), name="content_one_site_settings"
+            )
+        ]
+
+    def __str__(self):
+        return "Настройки сайта"
+
+
+class SiteLink(models.Model):
+    class Placement(models.TextChoices):
+        HEADER = "header", "Шапка"
+        FOOTER = "footer", "Футер"
+
+    settings = models.ForeignKey(
+        SiteSettings, on_delete=models.CASCADE, related_name="links"
+    )
+    placement = models.CharField(
+        "Расположение", max_length=6, choices=Placement.choices
+    )
+    title = models.CharField("Название", max_length=120)
+    page = models.ForeignKey(
+        Page, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Страница"
+    )
+    url = models.CharField("Адрес", max_length=2000, blank=True)
+    position = models.PositiveIntegerField("Порядок", default=0)
+    visible = models.BooleanField("Показывать", default=True)
+
+    class Meta:
+        verbose_name = "ссылка"
+        verbose_name_plural = "ссылки"
+        ordering = ("position", "pk")
+
+    def __str__(self):
+        return self.title

@@ -1,5 +1,5 @@
 {% extends "layouts/auth.html" %}
-{% block title %}Вход — РИ-фест{% endblock %}
+{% block title %}Вход — {{ content_site_name|default:"РИ-фест" }}{% endblock %}
 {% block auth_title %}Вход в аккаунт{% endblock %}
 {% block auth_description %}<p class="muted">Укажите email и пароль своего аккаунта.</p>{% endblock %}
 {% block auth_content %}

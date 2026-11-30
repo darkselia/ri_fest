@@ -4,8 +4,9 @@ from pathlib import Path
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import URLValidator
 from django.db import transaction
-from django.db.models import Case, CharField, Exists, OuterRef, Subquery, Value, When
+from django.db.models import Case, CharField, Exists, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce, Concat
 from django.http import (
     FileResponse,
@@ -21,7 +22,7 @@ from django.utils.decorators import method_decorator
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from django.views.decorators.csrf import csrf_protect
-from unfold.admin import ModelAdmin
+from unfold.admin import ModelAdmin, StackedInline
 from unfold.contrib.forms.widgets import WysiwygWidget
 from unfold.decorators import action
 from unfold.forms import BaseDialogForm
@@ -34,7 +35,7 @@ from unfold.widgets import (
 from festivals.models import Festival
 
 from .blocks import IMAGE_EXTENSIONS, replace_blocks, serialize_blocks, validate_blocks
-from .models import ContentFile, Page, PageBlock, PageVersion
+from .models import ContentFile, Page, PageBlock, PageVersion, SiteLink, SiteSettings
 from .tables import TABLE_EXTENSIONS
 from .uploads import ALLOWED_EXTENSIONS, validate_content_file
 from .views import prepare_blocks
@@ -108,6 +109,9 @@ class DeleteFileDialogForm(BaseDialogForm):
             "perms_lacking": self.perms_lacking,
             "protected": self.protected,
             "protected_pages": list(pages.values()),
+            "protected_site_settings": SiteSettings.objects.filter(
+                Q(logo=self.obj) | Q(favicon=self.obj)
+            ).exists(),
         }
 
 
@@ -346,6 +350,190 @@ class ContentFileAdmin(ModelAdmin):
         storage, name = obj.file.storage, obj.file.name
         super().delete_model(request, obj)
         transaction.on_commit(lambda: storage.delete(name))
+
+
+class SiteImageSelectWidget(UnfoldAdminSelect2Widget):
+    template_name = "admin/content/sitesettings/image_select.html"
+
+
+class SiteSettingsForm(forms.ModelForm):
+    class Meta:
+        model = SiteSettings
+        fields = ("name", "logo", "favicon")
+        widgets = {
+            "logo": SiteImageSelectWidget,
+            "favicon": SiteImageSelectWidget,
+        }
+        help_texts = {
+            "name": "Название показывается рядом с логотипом и в заголовках страниц.",
+            "logo": "Выберите изображение из файлов сайта или загрузите новое.",
+            "favicon": "Во вкладке браузера используется выбранное изображение или стандартная иконка, если файл не выбран.",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        image_filter = Q()
+        for extension in IMAGE_EXTENSIONS:
+            image_filter |= Q(original_name__iendswith=extension)
+        for field in ("logo", "favicon"):
+            self.fields[field].queryset = ContentFile.objects.filter(image_filter)
+            self.fields[field].empty_label = "Выберите изображение"
+
+    def clean(self):
+        data = super().clean()
+        for field in ("logo", "favicon"):
+            asset = data.get(field)
+            if (
+                asset
+                and Path(asset.original_name).suffix.lower() not in IMAGE_EXTENSIONS
+            ):
+                self.add_error(field, "Выберите изображение PNG, JPEG, WebP или GIF.")
+        return data
+
+
+class SiteLinkForm(forms.ModelForm):
+    class Meta:
+        model = SiteLink
+        fields = ("title", "page", "url", "position", "visible")
+        help_texts = {
+            "url": "Любой адрес http:// или https://.",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["page"].empty_label = "Выберите страницу"
+
+    def clean(self):
+        data = super().clean()
+        page, url = data.get("page"), data.get("url", "").strip()
+        if (
+            not page
+            and not url
+            and self.instance.pk
+            and not self.instance.page_id
+            and not self.instance.url
+        ):
+            return data
+        if bool(page) == bool(url):
+            raise ValidationError("Выберите страницу или укажите адрес ссылки.")
+        if url:
+            if any(ord(char) < 32 or ord(char) == 127 for char in url):
+                raise ValidationError("Адрес ссылки содержит недопустимые символы.")
+            if url.startswith("/") and not url.startswith("//") and "\\" not in url:
+                pass
+            else:
+                URLValidator(schemes=["http", "https"])(url)
+            data["url"] = url
+        return data
+
+
+class SiteLinkInline(StackedInline):
+    model = SiteLink
+    form = SiteLinkForm
+    template = "admin/content/sitesettings/link_inline.html"
+    extra = 0
+    placement = None
+    ordering_field = "position"
+    collapsible = True
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.has_perm(
+            "content.view_sitesettings"
+        ) or request.user.has_perm("content.change_sitesettings")
+
+    def has_add_permission(self, request, obj=None):
+        return request.user.has_perm("content.change_sitesettings")
+
+    def has_change_permission(self, request, obj=None):
+        return self.has_add_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return self.has_add_permission(request, obj)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(placement=self.placement)
+
+    def get_formset(self, request, obj=None, **kwargs):
+        formset = super().get_formset(request, obj, **kwargs)
+        placement = self.placement
+
+        class PlacedFormSet(formset):
+            @classmethod
+            def get_default_prefix(cls):
+                return f"{placement}_links"
+
+            def save_new(self, form, commit=True):
+                instance = super().save_new(form, commit=False)
+                instance.placement = placement
+                if commit:
+                    instance.save()
+                return instance
+
+        if not request.user.has_perm("content.view_page") and not request.user.has_perm(
+            "content.change_page"
+        ):
+
+            class LimitedPageForm(PlacedFormSet.form):
+                def __init__(self, *args, **form_kwargs):
+                    super().__init__(*args, **form_kwargs)
+                    self.fields["page"].queryset = Page.objects.filter(
+                        pk=self.instance.page_id
+                    )
+                    self.fields["page"].disabled = True
+
+            PlacedFormSet.form = LimitedPageForm
+        return PlacedFormSet
+
+
+class HeaderLinkInline(SiteLinkInline):
+    placement = SiteLink.Placement.HEADER
+    verbose_name_plural = "Ссылки в шапке"
+
+
+class FooterLinkInline(SiteLinkInline):
+    placement = SiteLink.Placement.FOOTER
+    verbose_name_plural = "Ссылки в футере"
+
+
+@admin.register(SiteSettings)
+class SiteSettingsAdmin(ModelAdmin):
+    form = SiteSettingsForm
+    change_form_template = "admin/content/sitesettings/change_form.html"
+    fieldsets = (("Основные настройки", {"fields": ("name", "logo", "favicon")}),)
+    inlines = (HeaderLinkInline, FooterLinkInline)
+    save_on_top = False
+
+    class Media:
+        css = {"all": ("css/schema_editor.css", "css/site_settings.css")}
+        js = ("js/schema_controls.js", "js/site_settings.js")
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        if request.user.has_perm("content.view_contentfile"):
+            return form
+
+        class LimitedFileForm(form):
+            def __init__(self, *args, **form_kwargs):
+                super().__init__(*args, **form_kwargs)
+                for field in ("logo", "favicon"):
+                    self.fields[field].queryset = self.fields[field].queryset.filter(
+                        pk=getattr(self.instance, f"{field}_id", None)
+                    )
+                    self.fields[field].disabled = True
+
+        return LimitedFileForm
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def response_change(self, request, obj):
+        response = super().response_change(request, obj)
+        if "_save" in request.POST:
+            return redirect("admin:content_sitesettings_change", obj.pk)
+        return response
 
 
 class PageForm(forms.ModelForm):

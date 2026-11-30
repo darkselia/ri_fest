@@ -1,0 +1,137 @@
+{% load i18n unfold %}
+<div id="{{ inline_admin_formset.formset.prefix }}-group"
+     data-inline-type="stacked"
+     data-link-editor
+     data-editable="{% if inline_admin_formset.has_change_permission %}true{% else %}false{% endif %}"
+     x-show="activeTab == 'general'">
+    <fieldset class="module relative {{ inline_admin_formset.classes }}"
+              aria-labelledby="{{ inline_admin_formset.formset.prefix }}-heading">
+        {% include "unfold/helpers/inline_heading.html" %}
+        <div class="formset-wrapper">
+            {{ inline_admin_formset.formset.management_form }}
+            {% include "unfold/helpers/edit_inline/inline_errors.html" %}
+            <div class="schema-workspace site-links-workspace">
+                <div class="schema-outline-column">
+                    <div class="schema-outline"
+                         data-link-outline
+                         x-sort="window.riSiteLinkSort('{{ inline_admin_formset.formset.prefix }}', $item, $position)"
+                         x-sort:config="{handle: '[data-link-drag]', animation: 150}"></div>
+                    {% if inline_admin_formset.has_add_permission %}
+                        <button type="button"
+                                class="site-link-add"
+                                data-link-add>Добавить ссылку</button>
+                    {% endif %}
+                </div>
+                <div id="{{ inline_admin_formset.formset.prefix }}-data"
+                     class="formset group/formset-parent {% if inline_admin_formset.forms|length == 0 %}empty{% endif %}"
+                     data-inline-formset="{{ inline_admin_formset.inline_formset_data }}"
+                     data-ordering-field="{{ inline_admin_formset.opts.ordering_field }}">
+                    {% for inline_admin_form in inline_admin_formset %}
+                        <div class="form-group relative group/parent {% if inline_admin_form.original %}original{% else %}template{% endif %}{% if forloop.last and inline_admin_formset.has_add_permission %} empty-form{% endif %}{% if forloop.revcounter == 2 and inline_admin_formset.has_add_permission %} last{% endif %}"
+                             data-original-title="{{ inline_admin_form.original.title|default:'' }}"
+                             data-original-visible="{% if inline_admin_form.original.visible %}true{% else %}false{% endif %}">
+                            <div class="form-row schema-card admin-panel admin-panel--muted">
+                                {{ inline_admin_form.form.non_field_errors }}
+                                <div class="schema-card__head">
+                                    <div class="schema-control">
+                                        {% for fieldset in inline_admin_form %}
+                                            {% for line in fieldset %}
+                                                {% for field in line %}
+                                                    {% if field.field.name == "title" %}
+                                                        {% include "unfold/helpers/fieldset_row.html" %}
+                                                    {% endif %}
+                                                {% endfor %}
+                                            {% endfor %}
+                                        {% endfor %}
+                                    </div>
+                                    <label class="schema-control" data-link-type-container hidden>
+                                        <span>Тип ссылки <span class="text-red-600 dark:text-red-400">*</span></span>
+                                        <select class="border border-base-200 bg-white dark:bg-base-900 dark:border-base-700 rounded-default px-3 py-2 w-full text-important"
+                                                data-link-type
+                                                aria-required="true">
+                                            <option value="page">Страница сайта</option>
+                                            <option value="url">Адрес</option>
+                                        </select>
+                                    </label>
+                                </div>
+                                <div class="site-link-fields">
+                                    {% for fieldset in inline_admin_form %}
+                                        {% for line in fieldset %}
+                                            {% for field in line %}
+                                                {% if field.field.name != "title" %}
+                                                    {% include "unfold/helpers/fieldset_row.html" %}
+                                                {% endif %}
+                                            {% endfor %}
+                                        {% endfor %}
+                                    {% endfor %}
+                                </div>
+                                <div class="schema-flags">
+                                    <div class="schema-card__tools">
+                                        {% if inline_admin_formset.has_change_permission %}
+                                            <button type="button"
+                                                    class="schema-editor-icon site-link-visibility"
+                                                    data-link-visibility
+                                                    aria-label="Скрыть ссылку"
+                                                    title="Скрыть ссылку"><span class="material-symbols-outlined" aria-hidden="true">visibility</span></button>
+                                            <button type="button"
+                                                    class="schema-editor-icon site-link-move"
+                                                    data-link-move="-1"
+                                                    aria-label="Переместить ссылку выше"
+                                                    title="Переместить ссылку выше"><span class="material-symbols-outlined" aria-hidden="true">arrow_upward</span></button>
+                                            <button type="button"
+                                                    class="schema-editor-icon site-link-move"
+                                                    data-link-move="1"
+                                                    aria-label="Переместить ссылку ниже"
+                                                    title="Переместить ссылку ниже"><span class="material-symbols-outlined" aria-hidden="true">arrow_downward</span></button>
+                                        {% endif %}
+                                        {% if inline_admin_formset.formset.can_delete and inline_admin_formset.has_delete_permission %}
+                                            {% if inline_admin_form.original %}
+                                                <span hidden>{{ inline_admin_form.deletion_field.field }}</span>
+                                                <button type="button"
+                                                        class="schema-editor-icon site-link-delete"
+                                                        data-link-delete
+                                                        aria-label="Удалить ссылку"
+                                                        title="Удалить ссылку"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>
+                                            {% else %}
+                                                <button type="button"
+                                                        class="schema-editor-icon site-link-delete delete-template"
+                                                        aria-label="Удалить ссылку"
+                                                        title="Удалить ссылку"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>
+                                            {% endif %}
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            {% if inline_admin_form.needs_explicit_pk_field %}{{ inline_admin_form.pk_field.field }}{% endif %}
+                            {% if inline_admin_form.fk_field %}{{ inline_admin_form.fk_field.field }}{% endif %}
+                        </div>
+                    {% endfor %}
+                    {% if inline_admin_formset.has_add_permission %}
+                        <div class="form-actions"
+                             hidden><a href="#"
+                                       class="add-row">Добавить ссылку</a></div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <template data-link-outline-template>
+            <div class="schema-outline__item">
+                <button type="button"
+                        class="schema-editor-icon site-link-toggle"
+                        data-link-toggle
+                        aria-label="Раскрыть ссылку"><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></button>
+                <button type="button"
+                        class="schema-editor-icon schema-drag"
+                        data-link-drag
+                        title="Переместить ссылку: перетащите или нажмите Alt + стрелку"
+                        aria-label="Переместить ссылку: перетащите или нажмите Alt + стрелку">
+                    <span class="material-symbols-outlined" aria-hidden="true">drag_indicator</span>
+                </button>
+                <button type="button" class="schema-outline__choose" data-link-select>
+                    <span class="schema-outline__heading"><span class="schema-outline__number"></span><span class="schema-outline__summary"></span></span>
+                    <span class="schema-hidden-note" data-link-hidden hidden>Скрыта</span>
+                </button>
+            </div>
+        </template>
+    </fieldset>
+</div>

@@ -1,0 +1,11 @@
+{% extends "admin/submit_line.html" %}
+{% load unfold %}
+{% block submit-row %}
+    {% if show_save %}
+        <div class="flex flex-wrap gap-3 w-full"
+             role="group"
+             aria-label="Сохранение настроек сайта">
+            {% component "unfold/components/button.html" with submit=1 form="sitesettings_form" name="_save" %}Сохранить{% endcomponent %}
+        </div>
+    {% endif %}
+{% endblock %}

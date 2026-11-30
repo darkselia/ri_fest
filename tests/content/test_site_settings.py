@@ -1,0 +1,175 @@
+import pytest
+from django.contrib.auth.models import Group, Permission
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db.models.deletion import ProtectedError
+from django.urls import reverse
+
+from content.admin import SiteLinkForm, SiteSettingsForm
+from content.models import ContentFile, Page, PageVersion, SiteLink, SiteSettings
+
+
+@pytest.mark.django_db
+def test_links_follow_publication_and_address(client):
+    settings = SiteSettings.objects.get(pk=1)
+    page = Page.objects.create(slug="draft-address", published_slug="old-address")
+    version = PageVersion.objects.create(page=page, state="published", title="Страница")
+    SiteLink.objects.create(
+        settings=settings, placement="header", title="Меню страницы", page=page
+    )
+    html = client.get(reverse("home")).content.decode()
+    assert 'href="/info/old-address/"' in html
+    page.published_slug = "new-address"
+    page.save()
+    html = client.get(reverse("home")).content.decode()
+    assert 'href="/info/new-address/"' in html and "/info/old-address/" not in html
+    version.delete()
+    assert "Меню страницы" not in client.get(reverse("home")).content.decode()
+
+
+@pytest.mark.django_db
+def test_navigation_validation_and_order(client):
+    for url in ("javascript:alert(1)", "//evil.example/", "/\\evil.example"):
+        form = SiteLinkForm(data={"title": "Bad", "url": url, "position": 0})
+        assert not form.is_valid()
+    assert SiteLinkForm(
+        data={"title": "Good", "url": "/info/example/", "position": 0}
+    ).is_valid()
+    settings = SiteSettings.objects.get(pk=1)
+    SiteLink.objects.create(
+        settings=settings,
+        placement="header",
+        title="Вторая ссылка",
+        url="/two/",
+        position=2,
+    )
+    SiteLink.objects.create(
+        settings=settings,
+        placement="header",
+        title="Первая ссылка",
+        url="/one/",
+        position=1,
+    )
+    html = client.get(reverse("home")).content.decode()
+    assert html.index("Первая ссылка") < html.index("Вторая ссылка")
+
+
+@pytest.mark.django_db
+def test_site_image_is_only_current_asset(client, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    image = ContentFile.objects.create(
+        name="a.png", original_name="a.png", file=SimpleUploadedFile("a.png", b"png")
+    )
+    document = ContentFile.objects.create(
+        name="a.pdf", original_name="a.pdf", file=SimpleUploadedFile("a.pdf", b"pdf")
+    )
+    site = SiteSettings.objects.get(pk=1)
+    assert client.get(reverse("site_image", args=["logo"])).status_code == 404
+    site.logo = image
+    site.save()
+    with pytest.raises(ProtectedError):
+        image.delete()
+    response = client.get(reverse("site_image", args=["logo"]))
+    assert (
+        response.status_code == 200 and b"".join(response.streaming_content) == b"png"
+    )
+    assert client.post(reverse("site_image", args=["logo"])).status_code == 405
+    assert client.get(reverse("site_image", args=["other"])).status_code == 404
+    form = SiteSettingsForm(data={"name": "Тест", "logo": document.pk})
+    assert not form.is_valid()
+
+
+@pytest.mark.django_db
+def test_site_settings_requires_permission(client, admin_user, django_user_model):
+    url = reverse("admin:content_sitesettings_change", args=[1])
+    viewer = django_user_model.objects.create_user(
+        "viewer@example.invalid", is_staff=True
+    )
+    client.force_login(viewer)
+    assert client.get(url).status_code == 403
+    client.force_login(admin_user)
+    response = client.get(url)
+    assert response.status_code == 200
+    assert "header_links-TOTAL_FORMS" in response.content.decode()
+    assert "footer_links-TOTAL_FORMS" in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_organizer_can_access_site_settings(client, django_user_model):
+    organizer = django_user_model.objects.create_user(
+        "organizer-settings@example.invalid", is_staff=True
+    )
+    organizer.groups.add(Group.objects.get(name="Организаторы"))
+    client.force_login(organizer)
+    url = reverse("admin:content_sitesettings_change", args=[1])
+    assert client.get(url).status_code == 200
+    assert client.post(url, {}).status_code == 200
+
+
+@pytest.mark.django_db
+def test_site_name_is_used_on_login(client):
+    site = SiteSettings.objects.get(pk=1)
+    site.name = "Новое название"
+    site.save()
+    html = client.get(reverse("accounts:login")).content.decode()
+    assert "Вход — Новое название" in html
+
+
+@pytest.mark.django_db
+def test_settings_editor_without_file_permission_cannot_select_files(
+    client, django_user_model, settings, tmp_path
+):
+    settings.MEDIA_ROOT = tmp_path
+    ContentFile.objects.create(
+        name="private.png",
+        original_name="private.png",
+        file=SimpleUploadedFile("private.png", b"png"),
+    )
+    page = Page.objects.create(slug="private-draft")
+    PageVersion.objects.create(page=page, state="draft", title="Скрытый черновик")
+    editor = django_user_model.objects.create_user(
+        "editor@example.invalid", is_staff=True
+    )
+    editor.user_permissions.add(Permission.objects.get(codename="change_sitesettings"))
+    client.force_login(editor)
+    response = client.get(reverse("admin:content_sitesettings_change", args=[1]))
+    assert response.status_code == 200
+    assert "private.png" not in response.content.decode()
+    assert "Скрытый черновик" not in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_settings_save_both_link_groups(client, admin_user):
+    client.force_login(admin_user)
+    page = Page.objects.create(slug="destination")
+    existing = list(SiteLink.objects.filter(placement="footer"))
+    data = {
+        "name": "Новое имя",
+        "_save": "1",
+        "header_links-TOTAL_FORMS": "1",
+        "header_links-INITIAL_FORMS": "0",
+        "header_links-MIN_NUM_FORMS": "0",
+        "header_links-MAX_NUM_FORMS": "1000",
+        "header_links-0-title": "Страница",
+        "header_links-0-page": str(page.pk),
+        "header_links-0-position": "0",
+        "header_links-0-visible": "on",
+        "footer_links-TOTAL_FORMS": str(len(existing)),
+        "footer_links-INITIAL_FORMS": str(len(existing)),
+        "footer_links-MIN_NUM_FORMS": "0",
+        "footer_links-MAX_NUM_FORMS": "1000",
+    }
+    for i, link in enumerate(existing):
+        data.update(
+            {
+                f"footer_links-{i}-id": str(link.pk),
+                f"footer_links-{i}-title": link.title,
+                f"footer_links-{i}-url": link.url,
+                f"footer_links-{i}-position": str(link.position),
+                f"footer_links-{i}-visible": "on",
+            }
+        )
+    response = client.post(reverse("admin:content_sitesettings_change", args=[1]), data)
+    assert response.status_code == 302
+    assert SiteSettings.objects.get(pk=1).name == "Новое имя"
+    assert SiteLink.objects.filter(placement="header", page=page).exists()
+    assert SiteLink.objects.filter(placement="footer").count() == len(existing)

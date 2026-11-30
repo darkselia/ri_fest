@@ -1,0 +1,50 @@
+from django.db.models import Exists, OuterRef
+from django.urls import reverse
+
+from .models import PageVersion, SiteSettings
+
+
+def site_settings(request):
+    if request.path.startswith("/admin/") and not request.path.endswith("/preview/"):
+        return {}
+    settings = SiteSettings.objects.filter(pk=1).first()
+    if not settings:
+        return {
+            "content_site_name": "РИ-фест",
+            "site_header_links": [],
+            "site_footer_links": [],
+        }
+    published = PageVersion.objects.filter(
+        page_id=OuterRef("page_id"), state=PageVersion.State.PUBLISHED
+    )
+    links = {"header": [], "footer": []}
+    for link in (
+        settings.links.filter(visible=True)
+        .select_related("page")
+        .annotate(page_published=Exists(published))
+    ):
+        if link.page_id:
+            if not link.page_published:
+                continue
+            url = (
+                reverse("home")
+                if link.page.is_home
+                else reverse("content_page", args=[link.page.published_slug])
+            )
+        elif link.url:
+            url = link.url
+        else:
+            continue
+        links[link.placement].append(
+            {
+                "title": link.title,
+                "url": url,
+                "external": url.startswith(("http://", "https://")),
+            }
+        )
+    return {
+        "site_settings": settings,
+        "content_site_name": settings.name,
+        "site_header_links": links["header"],
+        "site_footer_links": links["footer"],
+    }

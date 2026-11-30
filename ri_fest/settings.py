@@ -122,6 +122,17 @@ UNFOLD = {
                             for action in ("view", "add", "change", "delete")
                         ),
                     },
+                    {
+                        "title": "Настройки сайта",
+                        "icon": "settings",
+                        "link": reverse_lazy(
+                            "admin:content_sitesettings_change", args=[1]
+                        ),
+                        "permission": lambda request: any(
+                            request.user.has_perm(f"content.{action}_sitesettings")
+                            for action in ("view", "change")
+                        ),
+                    },
                 ],
             },
             {
@@ -195,6 +206,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "content.context_processors.site_settings",
             ],
         },
     },

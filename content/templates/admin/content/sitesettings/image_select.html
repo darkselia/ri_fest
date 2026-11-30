@@ -1,0 +1,26 @@
+<div class="site-image-select"
+     data-site-image-select
+     data-upload-url="{% url 'admin:content_contentfile_upload_inline' %}"
+     data-preview-template="{% url 'admin:content_contentfile_preview' 0 %}">
+    <div class="site-image-select__preview">
+        <img data-site-image-preview
+             alt=""{% if not widget.value.0 %} hidden{% endif %}>
+        <span data-site-image-empty{% if widget.value.0 %} hidden{% endif %}>Нет файла</span>
+    </div>
+    <div class="site-image-select__input">{% include "django/forms/widgets/select.html" %}</div>
+    <button type="button"
+            class="schema-editor-icon site-image-select__upload"
+            data-site-image-upload
+            hidden
+            title="Загрузить с устройства"
+            aria-label="Загрузить с устройства"><span class="material-symbols-outlined" aria-hidden="true">upload_file</span></button>
+    <input type="file"
+           data-site-image-file
+           accept=".png,.jpg,.jpeg,.webp,.gif"
+           hidden>
+    <button type="button"
+            class="site-image-select__clear"
+            data-site-image-clear
+            hidden>Удалить</button>
+</div>
+<p class="text-subtle" data-site-image-status role="status"></p>

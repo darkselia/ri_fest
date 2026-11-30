@@ -3,13 +3,14 @@ from django.core.exceptions import ValidationError
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, render
 from django.utils.safestring import mark_safe
+from django.views.decorators.http import require_safe
 
 from applications.models import Application
 from festivals.models import Festival
 from festivals.services import get_effective_status
 
 from .blocks import HTML_CLEANER, IMAGE_EXTENSIONS
-from .models import PageBlock, PageVersion
+from .models import PageBlock, PageVersion, SiteSettings
 from .tables import read_table
 
 
@@ -100,4 +101,27 @@ def page_file(request, page_id, block_id):
     response["X-Content-Type-Options"] = "nosniff"
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@require_safe
+def site_image(request, kind):
+    from mimetypes import guess_type
+    from pathlib import Path
+
+    if kind not in {"logo", "favicon"}:
+        raise Http404
+    settings = get_object_or_404(SiteSettings.objects.select_related(kind), pk=1)
+    asset = getattr(settings, kind)
+    if not asset or Path(asset.original_name).suffix.lower() not in IMAGE_EXTENSIONS:
+        raise Http404
+    try:
+        response = FileResponse(
+            asset.file.open("rb"), content_type=guess_type(asset.original_name)[0]
+        )
+    except FileNotFoundError:
+        raise Http404 from None
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    response["Cache-Control"] = "no-cache"
     return response
