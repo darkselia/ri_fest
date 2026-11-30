@@ -131,10 +131,79 @@ docker compose -f compose.yaml -f compose.dev.yaml exec web python manage.py mak
 - `makemigrations --check --dry-run`: проверка соответствия моделей и миграций без создания файлов.
 
 Загруженные файлы информационных страниц хранятся в отдельном Docker-томе `content_data`, вне публичных staticfiles.
-При резервном копировании сохраняйте этот том вместе с базой данных и проверяйте восстановление обоих компонентов.
 Удаление тома удаляет загруженные файлы; пересоздание контейнера web их сохраняет.
 
 Проверки выбираются по изменению согласно [AGENTS.md](AGENTS.md). Для правки документации приложение запускать не требуется; полный набор нужен при завершении контрольной точки и перед выпуском.
+
+## Резервное копирование и проверка восстановления
+
+### Создание резервной копии
+
+Выполняйте из корня проекта при запущенном Docker Compose. В PowerShell задайте каталог для копии:
+
+```powershell
+$backupDir = Join-Path (Get-Location) "backups\$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+```
+
+Создайте дамп базы внутри контейнера PostgreSQL и скопируйте его на компьютер:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec -T db sh -c 'pg_dump -U "$DB_USER" -Fc "$DB_NAME" -f /tmp/ri-backup.dump'
+docker compose -f compose.yaml -f compose.dev.yaml cp db:/tmp/ri-backup.dump "$backupDir/database.dump"
+docker compose -f compose.yaml -f compose.dev.yaml exec -T db rm -f /tmp/ri-backup.dump
+```
+
+Затем упакуйте содержимое Docker-тома и скопируйте архив в тот же каталог:
+
+```powershell
+docker create --name ri-backup-files --user 0 -v content_data:/source ri-fest-app:local tar -C /source -cf /tmp/content.tar .
+docker start -a ri-backup-files
+docker cp ri-backup-files:/tmp/content.tar "$backupDir/content.tar"
+docker rm ri-backup-files
+```
+
+Копия состоит из `database.dump` и `content.tar`.
+
+### Проверка резервной копии
+
+В примере используются имена `ri_restore_check` для базы, `ri-restore-check` для тома и `ri-restore-files` / `ri-restore-web` для временных контейнеров. Перед запуском убедитесь, что эти имена свободны. Если нет — замените их во всех командах ниже. Выполняйте команды по порядку и переходите дальше только при успешном завершении предыдущей.
+
+1. Создайте отдельную базу и восстановите в неё файл `database.dump` из резервной копии. Подставьте путь к каталогу с резервными файлами вместо `$backupDir`:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml exec -T db sh -c 'createdb -U postgres -O "$DB_USER" ri_restore_check'
+docker compose -f compose.yaml -f compose.dev.yaml cp "$backupDir/database.dump" db:/tmp/ri-restore.dump
+docker compose -f compose.yaml -f compose.dev.yaml exec -T db sh -c 'pg_restore -U "$DB_USER" --no-owner --exit-on-error -d ri_restore_check /tmp/ri-restore.dump'
+```
+
+2. Создайте временный том и распакуйте в него архив `content.tar` с загруженными файлами:
+
+```powershell
+docker volume create ri-restore-check
+docker create --name ri-restore-files --user 0 -v ri-restore-check:/restore ri-fest-app:local sleep infinity
+docker start ri-restore-files
+docker cp "$backupDir/content.tar" ri-restore-files:/tmp/content.tar
+docker exec ri-restore-files tar -C /restore -xf /tmp/content.tar
+docker rm -f ri-restore-files
+```
+
+3. Запустите приложение с восстановленной базой и томом только для чтения. Оно будет доступно только на этом компьютере по адресу `http://127.0.0.1:18081/`:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml run -d --no-deps --name ri-restore-web -e DB_NAME=ri_restore_check -e CONTENT_MEDIA_ROOT=/restore -v ri-restore-check:/restore:ro -p 127.0.0.1:18081:8081 web /opt/venv/bin/python manage.py runserver 0.0.0.0:8081
+```
+
+Откройте адрес и проверьте страницу и загруженный файл. Для закрытой страницы войдите под аккаунтом из восстановленной копии. Это копия реальных данных: не публикуйте её в сети и не запускайте фоновые задачи.
+
+После проверки удалите временные контейнеры, том и базу данных:
+
+```powershell
+docker rm -f ri-restore-web ri-restore-files
+docker volume rm ri-restore-check
+docker compose -f compose.yaml -f compose.dev.yaml exec -T db dropdb -U postgres ri_restore_check
+docker compose -f compose.yaml -f compose.dev.yaml exec -T db rm -f /tmp/ri-restore.dump
+```
 
 ## Отступы и dev-линтер
 
