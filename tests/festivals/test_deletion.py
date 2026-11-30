@@ -2,7 +2,9 @@ from datetime import datetime, timezone
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models.deletion import ProtectedError
+from django.urls import reverse
 
 from applications.models import (
     Application,
@@ -10,6 +12,7 @@ from applications.models import (
     FormField,
     ServiceOption,
 )
+from content.models import ContentFile, Page, PageBlock, PageVersion
 from festivals.models import Festival
 from festivals.services import (
     FestivalActionConflict,
@@ -21,6 +24,37 @@ from festivals.services import (
 )
 
 pytestmark = pytest.mark.django_db
+
+
+def test_deleting_festival_preserves_published_page_image(
+    draft, organizer, client, settings, tmp_path
+):
+    settings.MEDIA_ROOT = tmp_path
+    image = ContentFile.objects.create(
+        name="Проверка",
+        original_name="test.png",
+        file=SimpleUploadedFile("test.png", b"image"),
+    )
+    page = Page.objects.create(slug="festival-image", published_slug="festival-image")
+    version = PageVersion.objects.create(page=page, state="published", title="Страница")
+    block = PageBlock.objects.create(
+        version=version, position=0, kind="image", file=image
+    )
+    card = PageBlock.objects.create(
+        version=version, position=1, kind="festival", festival=draft
+    )
+    image_url = reverse("content_page_file", args=[page.pk, block.pk])
+
+    delete_festival(
+        draft.pk, actor=organizer, confirmation=token(draft, organizer, "delete")
+    )
+
+    card.refresh_from_db()
+    assert card.festival_id is None
+    assert client.get(reverse("content_page", args=[page.slug])).status_code == 200
+    response = client.get(image_url)
+    assert response.status_code == 200
+    assert b"".join(response.streaming_content) == b"image"
 
 
 def token(festival, actor, action):
