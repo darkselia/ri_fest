@@ -114,7 +114,6 @@ document.addEventListener("DOMContentLoaded", () => {
         const block = blocks[selected];
         if (!block) return;
         const card = document.querySelector("[data-block-card]").content.firstElementChild.cloneNode(true);
-        if (!block.visible) card.classList.add("schema-card--hidden");
         if (selected === errorIndex && error) {
             const notice = card.querySelector("[data-block-error]");
             notice.hidden = false;
@@ -188,28 +187,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 const status = card.querySelector("[data-upload-status]");
                 upload.addEventListener("change", async () => {
                     if (!upload.files.length) return;
-                    const payload = new FormData();
-                    payload.set("file", upload.files[0]);
-                    payload.set("kind", block.kind);
                     uploadButton.disabled = true;
                     status.textContent = "Загружаем файл…";
                     pendingUploads++;
                     try {
-                        const response = await fetch(uploadUrl, {
-                            method: "POST",
-                            body: payload,
-                            credentials: "same-origin",
-                            headers: {
-                                "X-CSRFToken": document.querySelector('#page_form [name="csrfmiddlewaretoken"]').value
-                            }
-                        });
-                        let data;
-                        try {
-                            data = await response.json();
-                        } catch (_) {
-                            throw new Error("Не удалось загрузить файл. Проверьте права и соединение.");
-                        }
-                        if (!response.ok) throw new Error(data.error || "Не удалось загрузить файл.");
+                        const data = await window.uploadContentFile(uploadUrl, upload.files[0], block.kind,
+                            document.querySelector('#page_form [name="csrfmiddlewaretoken"]').value);
                         const option = new Option(data.name, data.id);
                         option.dataset.filename = upload.files[0].name;
                         document.getElementById("block-file-options").add(option);
@@ -247,12 +230,14 @@ document.addEventListener("DOMContentLoaded", () => {
             action.disabled = selected + step < 0 || selected + step >= blocks.length;
             tools.append(action);
         });
+        const visibility = button("Видимость блока", null, () => {
+            block.visible = !block.visible;
+            save();
+            render();
+        });
+        window.schemaControls.visibility(card, block.visible, visibility, "блок");
         tools.append(
-            button(block.visible ? "Скрыть блок" : "Показать блок", block.visible ? "visibility" : "visibility_off", () => {
-                block.visible = !block.visible;
-                save();
-                render();
-            }),
+            visibility,
             button("Дублировать блок", "content_copy", () => {
                 blocks.splice(selected + 1, 0, {
                     ...block

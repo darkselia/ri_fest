@@ -291,7 +291,7 @@
                 row.services ||= [];
                 const rowId = identity(row);
                 const card = root.querySelector("[data-schema-card]").content.firstElementChild.cloneNode(true);
-                if (!row.is_active) card.classList.add("schema-card--hidden");
+                window.schemaControls.visibility(card, row.is_active, null, "вопрос");
                 if (row.field_type === "info") card.classList.add("schema-card--info");
                 if (row.field_type !== "info") questionNumber += 1;
                 const entry = root.querySelector("[data-schema-row]").content.firstElementChild.cloneNode(true);
@@ -545,6 +545,7 @@
                             render();
                         }
                     });
+                    window.schemaControls.visibility(card, row.is_active, visibility, "вопрос");
                     visibility.dataset.questionVisibility = "";
                     tools.append(visibility,
                         iconButton("Дублировать вопрос", "content_copy", () => {

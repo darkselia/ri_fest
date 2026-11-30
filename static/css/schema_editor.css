@@ -97,14 +97,14 @@
     text-decoration: line-through;
 }
 
-.schema-card.schema-card--hidden > .schema-card__head .schema-control,
-.schema-card.schema-card--hidden > .schema-control,
-.schema-card.schema-card--hidden > .schema-options .schema-control {
+.schema-card.schema-card--hidden > :not(.schema-card__title):not(.schema-flags),
+.schema-card.schema-card--hidden > .schema-flags > :not(.schema-card__tools) {
     opacity: .6;
     filter: blur(.6px);
 }
 
-.schema-card.schema-card--hidden .schema-control:focus-within {
+.schema-card.schema-card--hidden > :not(.schema-card__title):not(.schema-flags):focus-within,
+.schema-card.schema-card--hidden > .schema-flags > :not(.schema-card__tools):focus-within {
     opacity: 1;
     filter: none;
 }

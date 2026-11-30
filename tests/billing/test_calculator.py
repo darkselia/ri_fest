@@ -288,12 +288,12 @@ def test_service_filter_only_uses_selected_festival(priced, client, django_user_
     client.force_login(staff)
     url = reverse("admin:applications_application_changelist")
     all_festivals = client.get(url)
-    assert "Услуга" not in [
+    assert "Услуги" not in [
         spec.title for spec in all_festivals.context["cl"].filter_specs
     ]
     filtered = client.get(url, {"festival__id__exact": festival.pk})
     spec = next(
-        spec for spec in filtered.context["cl"].filter_specs if spec.title == "Услуга"
+        spec for spec in filtered.context["cl"].filter_specs if spec.title == "Услуги"
     )
     assert all(festival.name not in label for _, label in spec.lookup_choices)
     assert any(str(value) == str(option.pk) for value, _ in spec.lookup_choices)

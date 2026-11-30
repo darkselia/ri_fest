@@ -2,12 +2,10 @@
 <div class="flex items-center gap-2">
     {% component "unfold/components/button.html" with href=download_url variant="default" size="sm" attrs=button_attrs %}
         <span class="material-symbols-outlined" aria-hidden="true">download</span>
-
     {% endcomponent %}
     {% if delete_url %}
         {% component "unfold/components/button.html" with href=delete_url variant="default" size="sm" attrs=delete_attrs %}
             <span class="material-symbols-outlined" aria-hidden="true">delete</span>
-
         {% endcomponent %}
     {% endif %}
 </div>

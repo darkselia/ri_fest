@@ -5,7 +5,9 @@ document.querySelectorAll("[data-table]").forEach(table => {
     const sheets = [...table.querySelectorAll("[data-table-sheet]")];
     const select = index => {
         buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
-        sheets.forEach((sheet, i) => { sheet.hidden = i !== index; });
+        sheets.forEach((sheet, i) => {
+            sheet.hidden = i !== index;
+        });
     };
     buttons.forEach((button, index) => button.addEventListener("click", () => select(index)));
     select(0);

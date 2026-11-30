@@ -57,7 +57,8 @@
                     <div class="schema-outline__item">
                         <button type="button" class="schema-outline__choose">
                             <span class="schema-outline__heading"><span class="schema-outline__number"></span><span class="schema-outline__summary"></span></span>
-                            <span class="schema-hidden-note" hidden>Скрыт</span><span class="schema-outline__type"></span>
+                            <span class="schema-hidden-note"
+                                  hidden>Скрыт</span><span class="schema-outline__type"></span>
                         </button>
                     </div>
                 </template>
@@ -67,11 +68,25 @@
                     </section>
                 </template>
                 <template data-schema-periods>
-                    <div class="schema-options"><h3 class="font-semibold">Тарифы платы по дате</h3><p class="help">Укажите, до какого числа включительно действует каждая цена. После этой даты применяется следующий тариф по часовому поясу фестиваля. Последний тариф задаётся без конечной даты.</p></div>
+                    <div class="schema-options">
+                        <h3 class="font-semibold">Тарифы платы по дате</h3>
+                        <p class="help">Укажите, до какого числа включительно действует каждая цена. После этой даты применяется следующий тариф по часовому поясу фестиваля. Последний тариф задаётся без конечной даты.</p>
+                    </div>
                 </template>
-                <template data-schema-period><div class="schema-option schema-fee-period"><span data-period-title></span></div></template>
-                <template data-schema-variants><div class="schema-options"><h3 class="font-semibold" data-variants-title></h3><div data-variants-list></div></div></template>
-                <template data-schema-option><div class="schema-option"></div></template>
+                <template data-schema-period>
+                    <div class="schema-option schema-fee-period">
+                        <span data-period-title></span>
+                    </div>
+                </template>
+                <template data-schema-variants>
+                    <div class="schema-options">
+                        <h3 class="font-semibold" data-variants-title></h3>
+                        <div data-variants-list></div>
+                    </div>
+                </template>
+                <template data-schema-option>
+                    <div class="schema-option"></div>
+                </template>
                 <template data-editor-button>
                     {% component "unfold/components/button.html" with type="button" variant="default" %}
                         <span data-button-label></span>
