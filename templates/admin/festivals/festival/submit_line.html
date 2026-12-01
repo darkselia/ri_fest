@@ -5,15 +5,24 @@
         <div class="flex flex-wrap gap-3 w-full"
              role="group"
              aria-label="Сохранение фестиваля">
-            {% component "unfold/components/button.html" with submit=1 form="festival_form" name="_save" value="1" variant="default" %}{% if festival_is_draft %}Сохранить черновик{% else %}Сохранить{% endif %}{% endcomponent %}
             {% if can_publish_festival %}
                 <span class="publish-control"
                       tabindex="0"
                       aria-describedby="publish-reasons">
-                    {% component "unfold/components/button.html" with submit=1 form="festival_form" name="_publish" value="1" attrs=publish_attrs extra_attrs='data-publish' %}Сохранить и опубликовать{% endcomponent %}
-                    <span id="publish-reasons" role="tooltip">{% for reason in publication_errors %}{{ reason }}{% if not forloop.last %}; {% endif %}{% endfor %}</span>
+                    {% component "unfold/components/button.html" with submit=1 form="festival_form" name="_publish" value="1" attrs=publish_attrs extra_attrs='data-publish' %}
+                        Сохранить и опубликовать{% endcomponent %}
+                    <span id="publish-reasons" role="tooltip">{% for reason in publication_errors %}{{ reason }}
+                        {% if not forloop.last %}; {% endif %}{% endfor %}</span>
                 </span>
             {% endif %}
+            {% if festival_is_draft %}
+                {% component "unfold/components/button.html" with submit=1 form="festival_form" name="_save" value="1" variant="default" %}
+                    Сохранить черновик{% endcomponent %}
+            {% else %}
+                {% component "unfold/components/button.html" with submit=1 form="festival_form" name="_save" value="1" %}
+                    Сохранить{% endcomponent %}
+            {% endif %}
+
         </div>
     {% else %}
         {{ block.super }}
