@@ -11,8 +11,15 @@ def test_fee_end_dates_preserve_prices_ids_and_round_trip():
     executor = MigrationExecutor(connection)
     latest = executor.loader.graph.leaf_nodes()
     previous = [
-        target for target in latest if target[0] not in ("applications", "billing")
-    ] + [("billing", "0001_initial"), ("applications", "0012_date_fees")]
+        target
+        for target in latest
+        if target[0] not in ("applications", "billing", "festivals", "accounts")
+    ] + [
+        ("billing", "0001_initial"),
+        ("applications", "0012_date_fees"),
+        ("festivals", "0007_remove_festival_theme"),
+        ("accounts", "0005_user_hide_archived_festivals"),
+    ]
     try:
         executor.migrate(previous)
         apps = executor.loader.project_state(previous).apps

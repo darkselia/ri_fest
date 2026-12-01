@@ -149,7 +149,7 @@ def test_multiple_blocks_no_answers_and_independent_copy(client, cabinet, admin)
         response.status_code == 200 and response.text.count("Если оплатить сейчас") == 2
     )
     assert f'name="field_{fields[0].pk}"' not in response.text
-    other = Festival.objects.create(name="Независимая копия")
+    other = Festival.objects.create(name="Независимая копия", team=festival.team)
     save_rows(other, admin, copied_schema(festival))
     assert other.form_fields.filter(field_type="datefee").count() == 2
     assert not set(
@@ -290,7 +290,7 @@ def test_database_constraints_and_festival_cleanup(cabinet, admin):
     ):
         with pytest.raises(IntegrityError), transaction.atomic():
             FeePeriod.objects.create(field=field, **kwargs)
-    other = Festival.objects.create(name="Другой")
+    other = Festival.objects.create(name="Другой", team=festival.team)
     save_rows(other, admin, [fee()])
     assert readiness(
         export_schema(other)

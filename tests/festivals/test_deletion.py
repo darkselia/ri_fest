@@ -232,7 +232,7 @@ def test_transition_rollback_restores_applications(
 
 
 def test_confirmation_is_bound_to_action_and_target(draft, organizer, now):
-    other = Festival.objects.create(name="Другая запись")
+    other = Festival.objects.create(name="Другая запись", team=draft.team)
     preview = token(draft, organizer, "unpublish")
     with pytest.raises(FestivalActionConflict):
         delete_festival(draft.pk, actor=organizer, confirmation=preview)

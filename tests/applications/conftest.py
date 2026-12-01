@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 import pytest
 
 from applications.models import FormField, ServiceOption
-from festivals.models import Festival
+from festivals.models import Festival, OrganizerTeam
 
 
 @pytest.fixture
@@ -17,6 +17,7 @@ def cabinet(django_user_model, monkeypatch):
         "cabinet-other@example.invalid", "synthetic-password"
     )
     festival = Festival.objects.create(
+        team=OrganizerTeam.objects.get(is_site=True),
         name="Вымышленный фестиваль",
         status="open",
         start_date=date(2030, 1, 28),

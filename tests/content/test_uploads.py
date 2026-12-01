@@ -110,7 +110,7 @@ def test_accepts_workbook():
 
 @pytest.mark.django_db
 def test_organizers_receive_file_permissions():
-    group = Group.objects.get(name="Организаторы")
+    group = Group.objects.get(name="Организаторы РИ-фест")
     assert set(
         group.permissions.filter(
             content_type__app_label="content", content_type__model="contentfile"
@@ -280,6 +280,9 @@ def test_file_actions_and_protected_versions(
     viewer = django_user_model.objects.create_user(
         "view-file@example.invalid", is_staff=True
     )
+    group = Group.objects.get(name="Организаторы РИ-фест")
+    group.permissions.remove(Permission.objects.get(codename="delete_contentfile"))
+    viewer.groups.add(group)
     viewer.user_permissions.add(Permission.objects.get(codename="view_contentfile"))
     client.force_login(viewer)
     listing = client.get(

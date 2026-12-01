@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from applications.models import Application
 from content.models import ContentFile, Page, PageBlock, PageVersion
-from festivals.models import Festival
+from festivals.models import Festival, OrganizerTeam
 
 
 @pytest.mark.django_db
@@ -244,6 +244,7 @@ def test_published_file_access_follows_page_and_file_is_protected(
 def test_festival_card_displays_only_active_count_and_hides_drafts(client, organizer):
     today = timezone.now().date()
     festival = Festival.objects.create(
+        team=OrganizerTeam.objects.get(is_site=True),
         name="Тест фестиваля",
         status="open",
         published_at=timezone.now(),
@@ -272,6 +273,54 @@ def test_festival_card_displays_only_active_count_and_hides_drafts(client, organ
     festival.status = "draft"
     festival.save(update_fields=["status"])
     assert "Тест фестиваля" not in client.get(url).content.decode()
+
+
+@pytest.mark.django_db
+def test_festival_card_uses_effective_archive_and_preserves_other_blocks(
+    client, organizer, django_user_model
+):
+    today = timezone.localdate()
+    festival = Festival.objects.create(
+        team=OrganizerTeam.objects.get(is_site=True),
+        name="Проверочный фестиваль",
+        status="open",
+        published_at=timezone.now(),
+        start_date=today + timedelta(days=10),
+        end_date=today + timedelta(days=11),
+    )
+    other = Festival.objects.create(name="Другой фестиваль", team=festival.team)
+    another_user = django_user_model.objects.create_user("other-card@example.invalid")
+    Application.objects.create(owner=organizer, festival=festival, status="active")
+    Application.objects.create(
+        owner=another_user, festival=festival, status="withdrawn"
+    )
+    Application.objects.create(owner=organizer, festival=other, status="active")
+    page = Page.objects.create(slug="card-check", published_slug="card-check")
+    version = PageVersion.objects.create(page=page, state="published", title="Страница")
+    block = PageBlock.objects.create(
+        version=version, position=0, kind="festival", festival=festival
+    )
+    PageBlock.objects.create(
+        version=version, position=1, kind="text", text="<p>Другое содержимое</p>"
+    )
+    url = reverse("content_page", args=[page.slug])
+    assert "Активных анкет: 1" in client.get(url).content.decode()
+
+    Festival.objects.filter(pk=festival.pk).update(
+        start_date=today - timedelta(days=2), end_date=today - timedelta(days=1)
+    )
+    html = client.get(url).content.decode()
+    assert "Фестиваль завершён" in html
+    assert "Активных анкет: 0" in html
+    assert (
+        Application.objects.get(owner=organizer, festival=festival).status == "active"
+    )
+
+    block.festival = None
+    block.save(update_fields=["festival"])
+    html = client.get(url).content.decode()
+    assert "Проверочный фестиваль" not in html
+    assert "Другое содержимое" in html
 
 
 @pytest.mark.django_db
@@ -313,7 +362,7 @@ def test_invalid_block_reports_position_without_saving(client, organizer):
 @pytest.fixture(autouse=True)
 def site_setup(db):
     Page.objects.get_or_create(is_home=True, defaults={"slug": "home"})
-    group, _ = Group.objects.get_or_create(name="Организаторы")
+    group, _ = Group.objects.get_or_create(name="Организаторы РИ-фест")
     group.permissions.add(
         *Permission.objects.filter(
             content_type__app_label="content", content_type__model="page"
@@ -328,7 +377,7 @@ def organizer(db, django_user_model):
     )
     user.is_staff = True
     user.save(update_fields=["is_staff"])
-    user.groups.add(Group.objects.get(name="Организаторы"))
+    user.groups.add(Group.objects.get(name="Организаторы РИ-фест"))
     return user
 
 

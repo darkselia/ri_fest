@@ -11,8 +11,14 @@ from django.utils import timezone
 def test_legacy_archive_reconstructed_from_available_data():
     executor = MigrationExecutor(connection)
     latest = executor.loader.graph.leaf_nodes()
-    previous = [node for node in latest if node[0] != "applications"] + [
-        ("applications", "0015_financial_snapshot")
+    previous = [
+        node
+        for node in latest
+        if node[0] not in ("applications", "festivals", "accounts")
+    ] + [
+        ("applications", "0015_financial_snapshot"),
+        ("festivals", "0007_remove_festival_theme"),
+        ("accounts", "0005_user_hide_archived_festivals"),
     ]
     try:
         executor.migrate(previous)

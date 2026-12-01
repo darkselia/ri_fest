@@ -115,8 +115,8 @@ def test_option_hiding_rechecks_confirmed_selections(cabinet, django_user_model)
     )
 
 
-def test_admin_status_order_and_null_dates(cabinet):
-    owner, _, first, _, _, _ = cabinet
+def test_admin_status_order_and_null_dates(cabinet, django_user_model):
+    _, _, first, _, _, _ = cabinet
     first.start_date = date(2030, 2, 1)
     first.end_date = date(2030, 2, 3)
     first.save()
@@ -144,7 +144,9 @@ def test_admin_status_order_and_null_dates(cabinet):
         published_at=first.published_at,
     )
     request = RequestFactory().get("/admin/festivals/festival/")
-    request.user = owner
+    request.user = django_user_model.objects.create_superuser(
+        "sort-admin@example.invalid"
+    )
     assert list(
         admin.site._registry[Festival]
         .get_queryset(request)

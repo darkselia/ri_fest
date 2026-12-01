@@ -70,7 +70,7 @@ def test_inactive_account_cannot_log_in(client, member):
 
 
 def test_login_ignores_privilege_fields_from_browser(client, member):
-    group = Group.objects.get(name="Организаторы")
+    group = Group.objects.get(name="Организаторы РИ-фест")
     response = client.post(
         reverse("accounts:login"),
         {
@@ -102,13 +102,14 @@ def test_admin_login_uses_shared_form(client):
     assert response.url == reverse("accounts:login") + "?next=/admin/"
 
 
-def test_group_membership_without_staff_does_not_open_admin(client, member):
-    member.groups.add(Group.objects.get(name="Организаторы"))
+def test_organizer_team_membership_opens_admin(client, member):
+    member.groups.add(Group.objects.get(name="Организаторы РИ-фест"))
     response = client.post(reverse("accounts:login"), login_data())
     assert response.url == reverse("accounts:home")
-    response = client.get(reverse("admin:index"), follow=True)
+    response = client.get(reverse("admin:index"))
     assert response.status_code == 200
-    assert response.redirect_chain[-1][0] == reverse("accounts:home")
+    member.refresh_from_db()
+    assert member.is_staff
 
 
 def test_account_requires_login_and_shows_current_user(client, member):

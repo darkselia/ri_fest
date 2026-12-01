@@ -1,5 +1,5 @@
 import pytest
-from django.contrib.auth.models import Permission
+from django.contrib.auth.models import Group, Permission
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -12,6 +12,7 @@ from applications.models import (
     FormOption,
     ServiceOption,
 )
+from festivals.models import OrganizerTeam
 
 pytestmark = pytest.mark.django_db
 
@@ -345,6 +346,10 @@ def test_answer_table_empty_result_shows_reset_with_selected_festival(
     viewer = django_user_model.objects.create_user(
         "viewer-empty@example.invalid", "synthetic-password", is_staff=True
     )
+    team = OrganizerTeam.objects.create(group=Group.objects.create(name="Просмотр"))
+    festival.team = team
+    festival.save(update_fields=["team"])
+    viewer.groups.add(team.group)
     viewer.user_permissions.add(
         Permission.objects.get(
             content_type__app_label="applications", codename="view_application"

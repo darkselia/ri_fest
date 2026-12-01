@@ -33,13 +33,14 @@ pytestmark = pytest.mark.django_db
 
 
 def test_reset_demo_preserves_accounts_and_creates_all_states(
-    cabinet, django_user_model
+    cabinet, django_user_model, settings
 ):
+    settings.DEBUG = True
     owner, other, festival, _, _, _ = cabinet
     Application.objects.create(owner=owner, festival=festival)
     call_command("reset_festival_demo", apply=True, stdout=StringIO())
     assert django_user_model.objects.filter(pk__in=[owner.pk, other.pk]).count() == 2
-    assert not Festival.objects.filter(pk=festival.pk).exists()
+    assert Festival.objects.filter(pk=festival.pk).exists()
     assert set(Application.objects.values_list("status", flat=True)) == {
         "draft",
         "active",

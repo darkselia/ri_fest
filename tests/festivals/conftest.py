@@ -4,7 +4,7 @@ import pytest
 from django.contrib.auth.models import Group
 
 from applications.models import FormField
-from festivals.models import Festival
+from festivals.models import Festival, OrganizerTeam
 
 NOW = datetime(2030, 1, 1, tzinfo=timezone.utc)
 
@@ -20,13 +20,14 @@ def organizer(django_user_model):
     user = django_user_model.objects.create_user(
         "festival-organizer@example.invalid", is_staff=True
     )
-    user.groups.add(Group.objects.get(name="Организаторы"))
+    user.groups.add(Group.objects.get(name="Организаторы РИ-фест"))
     return user
 
 
 @pytest.fixture
 def draft():
     festival = Festival.objects.create(
+        team=OrganizerTeam.objects.get(is_site=True),
         name="Синтетический фестиваль",
         start_date=date(2030, 1, 28),
         end_date=date(2030, 1, 31),

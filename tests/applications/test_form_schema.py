@@ -13,7 +13,7 @@ from django.urls import reverse
 
 from applications.models import Application, FormField, FormOption
 from applications.services import delete_form_field, save_form_field, schema_errors
-from festivals.models import Festival
+from festivals.models import Festival, OrganizerTeam
 from festivals.services import (
     delete_festival,
     festival_action_preview,
@@ -37,7 +37,7 @@ def actor(django_user_model):
         "schema@example.invalid", is_staff=True
     )
     # Transaction tests can flush seeded groups from the reused PostgreSQL DB.
-    group, _ = Group.objects.get_or_create(name="Организаторы")
+    group, _ = Group.objects.get_or_create(name="Организаторы РИ-фест")
     group.permissions.add(
         *Permission.objects.filter(
             Q(content_type__app_label="festivals", content_type__model="festival")
@@ -54,6 +54,7 @@ def actor(django_user_model):
 @pytest.fixture
 def festival():
     return Festival.objects.create(
+        team=OrganizerTeam.objects.get(is_site=True),
         name="Вымышленный фестиваль",
         start_date=date(2030, 1, 28),
         end_date=date(2030, 1, 31),
@@ -128,7 +129,10 @@ def test_all_supported_types_can_be_ready(festival, actor, field_type):
 
 def test_empty_and_inactive_schemas_cannot_publish_and_are_independent(festival, actor):
     other = Festival.objects.create(
-        name="Второй", start_date=festival.start_date, end_date=festival.end_date
+        name="Второй",
+        team=festival.team,
+        start_date=festival.start_date,
+        end_date=festival.end_date,
     )
     with pytest.raises(ValidationError, match="активный вопрос"):
         publish_festival(festival.pk, actor=actor)
@@ -284,6 +288,11 @@ def test_permissions_are_explicit_for_questions_and_options(
     outsider = django_user_model.objects.create_user(
         "no-permissions@example.invalid", is_staff=True
     )
+    group = Group.objects.create(name="Команда ограниченной проверки")
+    team = OrganizerTeam.objects.create(group=group)
+    festival.team = team
+    festival.save(update_fields=["team"])
+    outsider.groups.add(group)
     with pytest.raises(PermissionDenied):
         question(festival, outsider)
     outsider.user_permissions.add(Permission.objects.get(codename="add_formfield"))
@@ -299,7 +308,7 @@ def test_permissions_are_explicit_for_questions_and_options(
         )
     assert not field.options.exists()
     assert (
-        Group.objects.get(name="Организаторы")
+        Group.objects.get(name="Организаторы РИ-фест")
         .permissions.filter(
             content_type__app_label="applications",
             content_type__model__in=["formfield", "formoption"],
@@ -323,7 +332,7 @@ def test_permission_migration_recreates_missing_group_and_is_repeatable():
 def test_permanent_festival_deletion_cleans_schema_and_preserves_other(festival, actor):
     field = question(festival, actor)
     option = FormOption.objects.create(field=field, label="Вариант")
-    other = Festival.objects.create(name="Остаётся")
+    other = Festival.objects.create(name="Остаётся", team=festival.team)
     preserved = question(other, actor)
     preview = festival_action_preview(festival.pk, actor=actor, action="delete")
     delete_festival(festival.pk, actor=actor, confirmation=preview["confirmation"])
@@ -466,6 +475,6 @@ def test_question_only_editor_gets_validation_without_inline_permissions(
         reverse("admin:festivals_festival_change", args=[festival.pk]),
         festival_payload(festival, []),
     )
-    assert response.status_code == 403
+    assert response.status_code == 404
     field.refresh_from_db()
     assert field.field_type == "text"

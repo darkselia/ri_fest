@@ -19,7 +19,7 @@ from applications.schema import (
     export_schema,
     schema_revision,
 )
-from festivals.models import Festival
+from festivals.models import Festival, OrganizerTeam
 from festivals.services import save_festival
 
 pytestmark = pytest.mark.django_db
@@ -36,7 +36,7 @@ def actor(django_user_model):
     user = django_user_model.objects.create_user(
         "editor@example.invalid", is_staff=True
     )
-    group, _ = Group.objects.get_or_create(name="Организаторы")
+    group, _ = Group.objects.get_or_create(name="Организаторы РИ-фест")
     group.permissions.add(
         *Permission.objects.filter(
             content_type__app_label__in=["festivals", "applications"]
@@ -51,7 +51,10 @@ def actor(django_user_model):
 @pytest.fixture
 def festival():
     return Festival.objects.create(
-        name="Образец", start_date=date(2030, 1, 28), end_date=date(2030, 1, 31)
+        team=OrganizerTeam.objects.get(is_site=True),
+        name="Образец",
+        start_date=date(2030, 1, 28),
+        end_date=date(2030, 1, 31),
     )
 
 
@@ -242,7 +245,7 @@ def test_repeated_price_fields_copy_and_free_services(festival, actor):
     ] == Decimal("2070")
     with pytest.raises(ValidationError):
         calculate_services(festival, {})
-    other = Festival.objects.create(name="Копия")
+    other = Festival.objects.create(name="Копия", team=festival.team)
     save_rows(other, actor, copied_schema(festival))
     assert other.form_fields.filter(field_type="service").count() == 3
     assert set(other.form_fields.values_list("key", flat=True)).isdisjoint(
@@ -370,7 +373,7 @@ def test_stale_revision_foreign_ids_and_permission_fail_without_partial_save(
                 "_schema_revision": revision,
             },
         )
-    other = Festival.objects.create(name="Другой")
+    other = Festival.objects.create(name="Другой", team=festival.team)
     with pytest.raises(ValidationError):
         save_rows(other, actor, rows)
     restricted = django_user_model.objects.create_user(

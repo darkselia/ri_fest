@@ -4,7 +4,7 @@ import pytest
 from django.contrib.auth.models import Group, Permission
 
 from applications.models import Application, FormField
-from festivals.models import Festival
+from festivals.models import Festival, OrganizerTeam
 
 PASSWORD = "synthetic-billing-password-42"
 
@@ -19,7 +19,7 @@ def billing_case(django_user_model, monkeypatch):
     organizer = django_user_model.objects.create_user(
         "billing-organizer@example.invalid", PASSWORD, is_staff=True
     )
-    group, _ = Group.objects.get_or_create(name="Организаторы")
+    group, _ = Group.objects.get_or_create(name="Организаторы РИ-фест")
     group.permissions.add(
         *Permission.objects.filter(
             content_type__app_label__in=("applications", "festivals")
@@ -27,6 +27,7 @@ def billing_case(django_user_model, monkeypatch):
     )
     organizer.groups.add(group)
     festival = Festival.objects.create(
+        team=OrganizerTeam.objects.get(is_site=True),
         name="Вымышленный фестиваль оплаты",
         status="open",
         published_at=now,

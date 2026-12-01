@@ -52,7 +52,7 @@ def test_signup_normalizes_email_sends_link_after_commit_and_has_no_privileges(
     signup, client, settings
 ):
     settings.EMAIL_VERIFICATION_REQUIRED = True
-    group = Group.objects.get(name="Организаторы")
+    group = Group.objects.get(name="Организаторы РИ-фест")
     response = signup(
         {
             **signup_data(" New@Example.INVALID "),

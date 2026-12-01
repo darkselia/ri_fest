@@ -10,8 +10,15 @@ def test_unification_and_simplification_preserve_records_and_selections():
     executor = MigrationExecutor(connection)
     latest = executor.loader.graph.leaf_nodes()
     previous = [
-        target for target in latest if target[0] not in ("applications", "billing")
-    ] + [("billing", "0001_initial"), ("applications", "0005_service_fields")]
+        target
+        for target in latest
+        if target[0] not in ("applications", "billing", "festivals", "accounts")
+    ] + [
+        ("billing", "0001_initial"),
+        ("applications", "0005_service_fields"),
+        ("festivals", "0007_remove_festival_theme"),
+        ("accounts", "0005_user_hide_archived_festivals"),
+    ]
     try:
         executor.migrate(previous)
         apps = executor.loader.project_state(previous).apps

@@ -98,7 +98,7 @@ def test_organizer_can_access_site_settings(client, django_user_model):
     organizer = django_user_model.objects.create_user(
         "organizer-settings@example.invalid", is_staff=True
     )
-    organizer.groups.add(Group.objects.get(name="Организаторы"))
+    organizer.groups.add(Group.objects.get(name="Организаторы РИ-фест"))
     client.force_login(organizer)
     url = reverse("admin:content_sitesettings_change", args=[1])
     assert client.get(url).status_code == 200
@@ -129,6 +129,14 @@ def test_settings_editor_without_file_permission_cannot_select_files(
     editor = django_user_model.objects.create_user(
         "editor@example.invalid", is_staff=True
     )
+    site_group = Group.objects.get(name="Организаторы РИ-фест")
+    site_group.permissions.remove(
+        *Permission.objects.filter(
+            content_type__app_label="content",
+            content_type__model__in=["contentfile", "page"],
+        )
+    )
+    editor.groups.add(site_group)
     editor.user_permissions.add(Permission.objects.get(codename="change_sitesettings"))
     client.force_login(editor)
     response = client.get(reverse("admin:content_sitesettings_change", args=[1]))

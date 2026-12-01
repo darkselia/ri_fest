@@ -23,7 +23,7 @@ from applications.schema import (
     write_schema,
 )
 from applications.services import save_application, withdraw_application
-from festivals.models import Festival
+from festivals.models import Festival, OrganizerTeam
 from festivals.services import save_festival
 
 pytestmark = pytest.mark.django_db
@@ -211,12 +211,16 @@ def test_demo_seed_refresh_is_repeatable(settings, cabinet, django_user_model):
     demo_owner = django_user_model.objects.create_user(
         "demo-participant-01@example.invalid", "existing-password"
     )
+    team = OrganizerTeam.objects.get(is_test=True)
+    demo_owner.groups.add(team.group)
     password = demo_owner.password
     outside = Application.objects.create(owner=demo_owner, festival=other_festival)
     ApplicationAnswer.objects.create(
         application=outside, field=field, value="Сохранить"
     )
-    legacy = Festival.objects.create(name="Северный ветер: игры у озера")
+    legacy = Festival.objects.create(
+        name="Северный ветер: игры у озера", team=team, is_demo_seed=True
+    )
     legacy_field = legacy.form_fields.create(field_type="text", label="Вопрос")
     legacy_application = Application.objects.create(owner=owner, festival=legacy)
     ApplicationAnswer.objects.create(

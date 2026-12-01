@@ -19,7 +19,7 @@ from applications.schema import (
     prepare_schema,
 )
 from applications.services import save_application_answers
-from festivals.models import Festival
+from festivals.models import Festival, OrganizerTeam
 
 pytestmark = pytest.mark.django_db
 
@@ -31,6 +31,7 @@ def sample(django_user_model):
     )
     today = timezone.localdate()
     festival = Festival.objects.create(
+        team=OrganizerTeam.objects.get(is_site=True),
         name="Фестиваль",
         status="open",
         start_date=today + timedelta(days=3),

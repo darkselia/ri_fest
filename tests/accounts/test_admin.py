@@ -1,8 +1,31 @@
 import pytest
+from django.contrib import admin
 from django.contrib.auth.models import Group
+from django.test import RequestFactory
 from django.urls import reverse
 
 pytestmark = pytest.mark.django_db
+
+
+def test_user_list_shows_groups_for_staff_without_extra_queries(
+    client, superuser, organizer, member, django_user_model, django_assert_num_queries
+):
+    group = Group.objects.create(name="Дополнительная группа")
+    organizer.groups.add(group)
+    member.groups.add(group)
+    django_user_model.objects.filter(pk=member.pk).update(is_staff=False)
+    client.force_login(superuser)
+    response = client.get(reverse("admin:accounts_user_changelist"))
+    assert response.status_code == 200
+    assert "Группы" in response.content.decode()
+    model_admin = admin.site._registry[django_user_model]
+    request = RequestFactory().get("/admin/accounts/user/")
+    request.user = superuser
+    with django_assert_num_queries(2):
+        users = {user.pk: user for user in model_admin.get_queryset(request)}
+        groups = {pk: model_admin.staff_groups(user) for pk, user in users.items()}
+    assert groups[organizer.pk] == "Дополнительная группа, Организаторы РИ-фест"
+    assert groups[member.pk] == "—"
 
 
 def test_superuser_creates_user_through_admin(client, superuser, django_user_model):
@@ -32,7 +55,7 @@ def test_superuser_creates_user_through_admin(client, superuser, django_user_mod
 
 def test_superuser_assigns_organizer_through_admin(client, superuser, member):
     client.force_login(superuser)
-    group = Group.objects.get(name="Организаторы")
+    group = Group.objects.get(name="Организаторы РИ-фест")
     response = client.post(
         reverse("admin:accounts_user_change", args=[member.pk]),
         {
@@ -97,7 +120,7 @@ def test_organizer_cannot_manage_accounts_or_groups(
     if page in {"accounts_user_change", "accounts_user_delete"}:
         args = [member.pk]
     elif page == "auth_group_change":
-        args = [Group.objects.get(name="Организаторы").pk]
+        args = [Group.objects.get(name="Организаторы РИ-фест").pk]
     response = getattr(client, method)(reverse(f"admin:{page}", args=args))
     assert response.status_code == 403
     member.refresh_from_db()

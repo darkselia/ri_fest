@@ -95,6 +95,7 @@ def test_dashboard_partition_effective_archive_without_writes(client, cabinet):
     sent = Application.objects.create(owner=owner, festival=festival, status="active")
     Application.objects.create(owner=other, festival=festival)
     past = Festival.objects.create(
+        team=festival.team,
         name="Завершённый",
         status="open",
         start_date=date(2029, 1, 1),

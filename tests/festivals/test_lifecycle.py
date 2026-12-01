@@ -28,8 +28,10 @@ def return_to_draft(festival_id, *, actor, at=None):
     return unpublish_festival(festival_id, actor=actor, at=at, confirmation=token)
 
 
-def test_incomplete_draft_and_default_timezone(organizer, now):
-    festival = save_festival(None, actor=organizer, changes={"name": "Черновик"})
+def test_incomplete_draft_and_default_timezone(organizer, draft, now):
+    festival = save_festival(
+        None, actor=organizer, changes={"name": "Черновик", "team_id": draft.team_id}
+    )
     assert festival.timezone == "Asia/Krasnoyarsk"
     assert get_effective_status(festival, at=now + timedelta(days=500)) == "draft"
     with pytest.raises(ValidationError):
@@ -95,7 +97,10 @@ def test_single_day_is_allowed(draft, organizer, now):
 def test_multiple_current_festivals_are_allowed(draft, organizer, now):
     festival = publish_festival(draft.pk, actor=organizer)
     other = Festival.objects.create(
-        name="Другой", start_date=draft.start_date, end_date=draft.end_date
+        name="Другой",
+        team=draft.team,
+        start_date=draft.start_date,
+        end_date=draft.end_date,
     )
     FormField.objects.create(festival=other, label="Имя", field_type="text")
     assert publish_festival(other.pk, actor=organizer).status == "open"
@@ -294,7 +299,10 @@ def test_republication_is_independent_of_other_festivals(draft, organizer, now):
     publish_festival(draft.pk, actor=organizer)
     return_to_draft(draft.pk, actor=organizer)
     other = Festival.objects.create(
-        name="Другой", start_date=draft.start_date, end_date=draft.end_date
+        name="Другой",
+        team=draft.team,
+        start_date=draft.start_date,
+        end_date=draft.end_date,
     )
     FormField.objects.create(festival=other, label="Имя", field_type="text")
     publish_festival(other.pk, actor=organizer)

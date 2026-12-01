@@ -106,8 +106,8 @@ def test_authentication_rejects_wrong_password_and_inactive_user(member):
 
 
 def test_organizers_group_is_seeded_without_account_permissions():
-    group = Group.objects.get(name="Организаторы")
-    assert Group.objects.filter(name="Организаторы").count() == 1
+    group = Group.objects.get(name="Организаторы РИ-фест")
+    assert Group.objects.filter(name="Организаторы РИ-фест").count() == 1
     assert not group.permissions.exclude(
         content_type__app_label__in=("festivals", "applications", "content")
     ).exists()

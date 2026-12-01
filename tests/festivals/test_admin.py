@@ -10,7 +10,7 @@ from django.utils.formats import date_format
 from django.utils.translation import override
 
 from applications.models import FormField
-from festivals.models import Festival
+from festivals.models import Festival, OrganizerTeam
 from festivals.services import (
     festival_action_preview,
     publish_festival,
@@ -166,6 +166,10 @@ def test_return_links_are_in_history_toolbar_without_duplicates(
         actor = django_user_model.objects.create_user(
             "tools-viewer@example.invalid", is_staff=True
         )
+        team = OrganizerTeam.objects.create(group=Group.objects.create(name="Просмотр"))
+        draft.team = team
+        draft.save(update_fields=["team"])
+        actor.groups.add(team.group)
         actor.user_permissions.add(
             Permission.objects.get(
                 content_type__app_label="festivals", codename="view_festival"
@@ -299,7 +303,7 @@ def test_archive_csrf_and_permission(client, organizer, draft, now, django_user_
 
 
 def test_group_has_expected_festival_permissions():
-    group = Group.objects.get(name="Организаторы")
+    group = Group.objects.get(name="Организаторы РИ-фест")
     assert set(
         group.permissions.filter(content_type__app_label="festivals").values_list(
             "codename", flat=True
@@ -316,7 +320,10 @@ def test_group_has_expected_festival_permissions():
 
 def test_removed_bulk_publication_does_nothing(client, organizer, draft, now):
     second = Festival.objects.create(
-        name="Другой", start_date=date(2030, 1, 28), end_date=date(2030, 1, 31)
+        name="Другой",
+        team=draft.team,
+        start_date=date(2030, 1, 28),
+        end_date=date(2030, 1, 31),
     )
     client.force_login(organizer)
     response = client.post(
@@ -335,7 +342,10 @@ def test_list_has_no_actions_and_sorts_by_requested_columns(
 ):
     client.force_login(organizer)
     later = Festival.objects.create(
-        name="Альфа", start_date=date(2030, 2, 1), end_date=date(2030, 2, 2)
+        name="Альфа",
+        team=draft.team,
+        start_date=date(2030, 2, 1),
+        end_date=date(2030, 2, 2),
     )
     list_url = reverse("admin:festivals_festival_changelist")
     response = client.get(list_url)
@@ -369,6 +379,10 @@ def test_return_to_draft_requires_csrf_and_permission(
     viewer = django_user_model.objects.create_user(
         "viewer@example.invalid", is_staff=True
     )
+    team = OrganizerTeam.objects.create(group=Group.objects.create(name="Просмотр"))
+    draft.team = team
+    draft.save(update_fields=["team"])
+    viewer.groups.add(team.group)
     viewer.user_permissions.add(
         Permission.objects.get(
             content_type__app_label="festivals", codename="view_festival"
@@ -457,7 +471,10 @@ def test_publish_invalid_form_keeps_values(client, organizer, draft, now, create
 def test_publish_business_error_keeps_draft(client, organizer, draft, now, conflict):
     if conflict:
         other = Festival.objects.create(
-            name="Другой", start_date=draft.start_date, end_date=draft.end_date
+            name="Другой",
+            team=draft.team,
+            start_date=draft.start_date,
+            end_date=draft.end_date,
         )
         FormField.objects.create(festival=other, label="Имя", field_type="text")
         publish_festival(other.pk, actor=organizer)
@@ -516,6 +533,12 @@ def test_publish_csrf_and_permission(
         Permission.objects.get(
             content_type__app_label="festivals", codename="change_festival"
         ),
+    )
+    staff.groups.add(draft.team.group)
+    draft.team.group.permissions.remove(
+        Permission.objects.get(
+            content_type__app_label="festivals", codename="publish_festival"
+        )
     )
     client.force_login(staff)
     assert 'name="_publish"' not in client.get(url).content.decode()
