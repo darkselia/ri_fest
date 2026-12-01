@@ -94,6 +94,9 @@ def change_paid_amount(
             or not payment_allowed(application)
         ):
             raise PermissionDenied("Изменение оплаты этой анкеты недоступно.")
+        from festivals.access import require_management
+
+        require_management(employee, festival)
         latest = (
             application.payment_audit.order_by("-pk")
             .values_list("pk", flat=True)

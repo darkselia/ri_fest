@@ -1,10 +1,12 @@
 from django.contrib import admin
 from django.contrib.auth.views import LogoutView
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect
+from django.template.response import TemplateResponse
 from django.urls import include, path
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import get_language
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 from django.views.generic import RedirectView
 from django.views.i18n import JavaScriptCatalog
 
@@ -44,9 +46,44 @@ def admin_festival_preference(request):
     return redirect(next_url)
 
 
+@require_http_methods(["GET", "POST"])
+def admin_team_preference(request):
+    from festivals.models import OrganizerTeam
+
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    teams = OrganizerTeam.objects.select_related("group").order_by("group__name")
+    if request.method == "POST":
+        selected = request.POST.getlist("hidden_teams")
+        if any(not value.isdecimal() for value in selected):
+            raise PermissionDenied
+        selected_ids = {int(value) for value in selected}
+        if selected_ids != set(
+            teams.filter(pk__in=selected_ids).values_list("pk", flat=True)
+        ):
+            raise PermissionDenied
+        request.user.hidden_teams.set(selected_ids)
+        return redirect("admin_team_preference")
+    hidden = set(request.user.hidden_teams.values_list("pk", flat=True))
+    return TemplateResponse(
+        request,
+        "admin/team_preference.html",
+        {
+            **admin.site.each_context(request),
+            "title": "Видимость групп",
+            "teams": [(team, team.pk in hidden) for team in teams],
+        },
+    )
+
+
 urlpatterns = [
     path("", page_view, name="home"),
     path("site-image/<str:kind>/", site_image, name="site_image"),
+    path(
+        "admin/team-preference/",
+        admin.site.admin_view(admin_team_preference),
+        name="admin_team_preference",
+    ),
     path("info/<slug:slug>/", page_view, name="content_page"),
     path(
         "info/files/<int:page_id>/<int:block_id>/", page_file, name="content_page_file"

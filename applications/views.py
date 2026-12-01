@@ -10,6 +10,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from billing.calculator import calc_application_total
+from festivals.access import visible_festivals
 from festivals.models import Festival
 from festivals.services import get_effective_status
 
@@ -26,10 +27,11 @@ from .services import (
 )
 
 
-def available_festivals():
+def available_festivals(user):
     return [
         festival
-        for festival in Festival.objects.filter(status__in=["open", "running"])
+        for festival in visible_festivals(user)
+        .filter(status__in=["open", "running"])
         .prefetch_related(
             "form_fields__options",
             "form_fields__service_options",
@@ -81,7 +83,8 @@ def dashboard_context(user, params):
         tab = "all"
     festivals = {
         festival.pk: festival
-        for festival in Festival.objects.filter(applications__owner=user)
+        for festival in visible_festivals(user)
+        .filter(applications__owner=user)
         .distinct()
         .prefetch_related(
             "form_fields__options",
@@ -94,7 +97,9 @@ def dashboard_context(user, params):
         for pk, festival in festivals.items()
         if get_effective_status(festival) == "archived"
     ]
-    query = Application.objects.for_owner(user)
+    query = Application.objects.for_owner(user).filter(
+        festival__in=visible_festivals(user)
+    )
     archive_filter = Q(status__in=["archived", "withdrawn"]) | Q(
         status="active", festival_id__in=archived_ids
     )
@@ -154,7 +159,10 @@ def dashboard_context(user, params):
 
 def own_application(user, pk):
     return get_object_or_404(
-        Application.objects.for_owner(user).select_related("festival"), pk=pk
+        Application.objects.for_owner(user)
+        .filter(festival__in=visible_festivals(user))
+        .select_related("festival"),
+        pk=pk,
     )
 
 
@@ -163,7 +171,7 @@ def own_application(user, pk):
 @require_http_methods(["GET", "POST"])
 def edit_application(request, pk=None):
     application = own_application(request.user, pk) if pk else None
-    festivals = [] if application else available_festivals()
+    festivals = [] if application else available_festivals(request.user)
     festival = application.festival if application else None
     snapshot = None
     if request.method == "POST" and not application:
@@ -194,11 +202,15 @@ def edit_application(request, pk=None):
             and selected
             and selected.isdecimal()
         ):
-            festival = Festival.objects.filter(
-                pk=int(selected), status__in=["open", "running", "archived"]
-            ).first()
+            festival = (
+                visible_festivals(request.user)
+                .filter(pk=int(selected), status__in=["open", "running", "archived"])
+                .first()
+            )
             if snapshot is not None:
-                festival = Festival.objects.filter(pk=int(selected)).first()
+                festival = (
+                    visible_festivals(request.user).filter(pk=int(selected)).first()
+                )
     context = {
         "account_tab": "applications",
         "application": application,

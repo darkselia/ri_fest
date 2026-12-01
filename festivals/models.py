@@ -12,6 +12,29 @@ def validate_timezone(value):
         raise ValidationError("Укажите существующий часовой пояс.") from None
 
 
+class OrganizerTeam(models.Model):
+    group = models.OneToOneField(
+        "auth.Group", on_delete=models.CASCADE, related_name="organizer_team"
+    )
+    is_test = models.BooleanField(default=False)
+    is_site = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "команда организаторов"
+        verbose_name_plural = "команды организаторов"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["is_test"], condition=Q(is_test=True), name="one_test_team"
+            ),
+            models.UniqueConstraint(
+                fields=["is_site"], condition=Q(is_site=True), name="one_site_team"
+            ),
+        ]
+
+    def __str__(self):
+        return self.group.name
+
+
 class Festival(models.Model):
     class Status(models.TextChoices):
         DRAFT = "draft", "Черновик"
@@ -19,6 +42,15 @@ class Festival(models.Model):
         RUNNING = "running", "Проходит"
         ARCHIVED = "archived", "Архивирован"
 
+    team = models.ForeignKey(
+        OrganizerTeam,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="festivals",
+        verbose_name="Команда организаторов",
+    )
+    is_demo_seed = models.BooleanField(default=False, editable=False)
     name = models.CharField("Название", max_length=255)
     start_date = models.DateField("Дата начала", blank=True, null=True)
     end_date = models.DateField("Дата окончания", blank=True, null=True)

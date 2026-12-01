@@ -19,6 +19,9 @@ class User(AbstractUser):
     )
     email_change_id = models.UUIDField(null=True, blank=True, editable=False)
     hide_archived_festivals = models.BooleanField(default=False, editable=False)
+    hidden_teams = models.ManyToManyField(
+        "festivals.OrganizerTeam", blank=True, related_name="hidden_by", editable=False
+    )
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []

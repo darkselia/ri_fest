@@ -1,8 +1,9 @@
+from django import forms
 from django.contrib import admin
 from django.contrib.auth import logout
 from django.contrib.auth.admin import GroupAdmin as DjangoGroupAdmin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
@@ -22,9 +23,91 @@ from .services import AccountDeletionConflict, delete_account
 admin.site.unregister(Group)
 
 
+class OrganizerGroupForm(forms.ModelForm):
+    class Meta:
+        model = Group
+        fields = ("name",)
+
+    def clean_name(self):
+        from festivals.models import OrganizerTeam
+
+        name = self.cleaned_data["name"]
+        flag = {"Тестовая": "is_test", "Организаторы РИ-фест": "is_site"}.get(name)
+        if (
+            flag
+            and OrganizerTeam.objects.filter(**{flag: True})
+            .exclude(group_id=self.instance.pk)
+            .exists()
+        ):
+            raise ValidationError("Эта специальная команда уже существует.")
+        return name
+
+
 @admin.register(Group)
 class GroupAdmin(DjangoGroupAdmin, ModelAdmin):
-    pass
+    form = OrganizerGroupForm
+    fields = ("name",)
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def save_model(self, request, obj, form, change):
+        from festivals.models import OrganizerTeam
+
+        super().save_model(request, obj, form, change)
+        if not change:
+            OrganizerTeam.objects.create(
+                group=obj,
+                is_test=obj.name == "Тестовая",
+                is_site=obj.name == "Организаторы РИ-фест",
+            )
+
+    def save_related(self, request, form, formsets, change):
+        from festivals.models import OrganizerTeam
+
+        super().save_related(request, form, formsets, change)
+        team = OrganizerTeam.objects.filter(group=form.instance).first()
+        if team:
+            allowed = {
+                "festival": ("add", "view", "change", "delete", "publish", "restore"),
+                "application": ("add", "view", "change"),
+                "formfield": ("add", "view", "change", "delete"),
+                "formoption": ("add", "view", "change", "delete"),
+                "serviceoption": ("add", "view", "change", "delete"),
+            }
+            if team.is_site:
+                allowed.update(
+                    page=("add", "view", "change", "delete"),
+                    contentfile=("add", "view", "change", "delete"),
+                    sitesettings=("view", "change"),
+                )
+            for model, actions in allowed.items():
+                app_label = (
+                    "festivals"
+                    if model == "festival"
+                    else "content"
+                    if model in {"page", "contentfile", "sitesettings"}
+                    else "applications"
+                )
+                form.instance.permissions.add(
+                    *Permission.objects.filter(
+                        content_type__app_label=app_label,
+                        content_type__model=model,
+                        codename__in=[f"{action}_{model}" for action in actions],
+                    )
+                )
 
 
 @admin.register(User)
@@ -36,7 +119,14 @@ class UserAdmin(DjangoUserAdmin, ModelAdmin):
     form = AccountChangeForm
     change_password_form = AdminPasswordChangeForm
     ordering = ("email",)
-    list_display = ("email", "first_name", "last_name", "is_staff", "is_active")
+    list_display = (
+        "email",
+        "first_name",
+        "last_name",
+        "is_staff",
+        "staff_groups",
+        "is_active",
+    )
     search_fields = ("email", "first_name", "last_name")
     list_filter = ("is_active", "is_staff", "is_superuser", "groups")
     readonly_fields = (
@@ -80,6 +170,15 @@ class UserAdmin(DjangoUserAdmin, ModelAdmin):
         ),
     )
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("groups")
+
+    @admin.display(description="Группы")
+    def staff_groups(self, obj):
+        if obj.is_staff:
+            return ", ".join(sorted(group.name for group in obj.groups.all())) or "—"
+        return "—"
+
     def get_changelist_instance(self, request):
         changelist = super().get_changelist_instance(request)
         for spec in changelist.filter_specs:
@@ -96,6 +195,16 @@ class UserAdmin(DjangoUserAdmin, ModelAdmin):
         if change and "email" in form.changed_data:
             obj.email_verified_at = None
         super().save_model(request, obj, form, change)
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        user = form.instance
+        if (
+            not user.is_staff
+            and user.groups.filter(organizer_team__isnull=False).exists()
+        ):
+            user.is_staff = True
+            user.save(update_fields=["is_staff"])
 
     def has_module_permission(self, request):
         return request.user.is_superuser

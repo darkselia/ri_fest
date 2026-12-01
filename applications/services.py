@@ -257,9 +257,14 @@ def _save_application(
                 or not employee.has_perm(f"applications.{permission}_application")
             ):
                 raise PermissionDenied
+            from festivals.access import require_management, require_visibility
+
+            require_management(employee, festival)
             current = locked_users.get(owner_id)
             if current is None or not current.is_active:
                 raise PermissionDenied("Аккаунт владельца недоступен.")
+            if application_id is None:
+                require_visibility(current, festival)
         else:
             current = (
                 get_user_model()
@@ -267,6 +272,10 @@ def _save_application(
                 .filter(pk=actor.pk, is_active=True)
                 .first()
             )
+            if current is not None:
+                from festivals.access import require_visibility
+
+                require_visibility(current, festival)
         application = (
             Application.objects.select_for_update().get(
                 pk=application_id, festival=festival
@@ -390,6 +399,9 @@ def delete_application(application_id, *, actor):
         )
         if current is None:
             raise PermissionDenied
+        from festivals.access import require_visibility
+
+        require_visibility(current, festival)
         synchronize_locked_festival(festival, at=moment())
         application = (
             Application.objects.select_for_update()
@@ -420,6 +432,12 @@ def withdraw_application(
         )
         if current is None:
             raise PermissionDenied
+        from festivals.access import require_management, require_visibility
+
+        if organizer:
+            require_management(current, festival)
+        else:
+            require_visibility(current, festival)
         if organizer and (
             not current.is_staff
             or not current.has_perm("applications.change_application")
@@ -504,6 +522,9 @@ def edit_schema(festival_id, *, actor, action, at=None):
     """Serialize schema writes with publication, state transitions and deletion."""
     with transaction.atomic():
         festival = Festival.objects.select_for_update().get(pk=festival_id)
+        from festivals.access import require_management
+
+        require_management(actor, festival)
         require_schema_permission(actor, action)
         assert_festival_mutable(festival, at=moment(at))
         if festival.status != Festival.Status.DRAFT and schema_errors(festival):

@@ -6,6 +6,7 @@ from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_safe
 
 from applications.models import Application
+from festivals.access import visible_festivals
 from festivals.models import Festival
 from festivals.services import get_effective_status
 
@@ -14,7 +15,7 @@ from .models import PageBlock, PageVersion, SiteSettings
 from .tables import read_table
 
 
-def prepare_blocks(blocks):
+def prepare_blocks(blocks, user):
     prepared = []
     for block in blocks:
         if not block.visible:
@@ -27,7 +28,10 @@ def prepare_blocks(blocks):
             except ValidationError:
                 block.table_error = True
         if block.kind == "festival":
-            if not block.festival:
+            if (
+                not block.festival
+                or not visible_festivals(user).filter(pk=block.festival_id).exists()
+            ):
                 continue
             status = get_effective_status(block.festival)
             if status == Festival.Status.DRAFT:
@@ -64,7 +68,9 @@ def page_view(request, slug=None):
         )
     if version.login_required and not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path())
-    blocks = prepare_blocks(version.blocks.select_related("file", "festival"))
+    blocks = prepare_blocks(
+        version.blocks.select_related("file", "festival"), request.user
+    )
     return render(request, "content/page.html", {"version": version, "blocks": blocks})
 
 

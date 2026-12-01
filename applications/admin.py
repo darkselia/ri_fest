@@ -49,6 +49,7 @@ from billing.registry import (
     annotate_registry,
 )
 from billing.services import change_paid_amount, payment_allowed
+from festivals.access import managed_festivals
 from festivals.models import Festival
 from festivals.services import get_effective_status
 
@@ -81,10 +82,10 @@ class WithdrawalDialogForm(BaseDialogForm):
         }
 
 
-def ordered_festivals():
+def ordered_festivals(user):
     rank = {"open": 0, "running": 1, "draft": 2, "archived": 3}
     return sorted(
-        Festival.objects.all(),
+        managed_festivals(user, apply_preference=True),
         key=lambda f: (
             rank[get_effective_status(f)],
             str(f.start_date or "9999"),
@@ -97,7 +98,9 @@ def selectable_festivals(user):
     excluded = {Festival.Status.DRAFT}
     if user.hide_archived_festivals:
         excluded.add(Festival.Status.ARCHIVED)
-    return [f for f in ordered_festivals() if get_effective_status(f) not in excluded]
+    return [
+        f for f in ordered_festivals(user) if get_effective_status(f) not in excluded
+    ]
 
 
 class AnswerText(Func):
@@ -140,7 +143,9 @@ class ApplicationStateFilter(admin.SimpleListFilter):
 
     def queryset(self, request, queryset):
         ended = [
-            f.pk for f in ordered_festivals() if get_effective_status(f) == "archived"
+            f.pk
+            for f in ordered_festivals(request.user)
+            if get_effective_status(f) == "archived"
         ]
         if self.value() == "archived":
             return queryset.filter(
@@ -181,7 +186,10 @@ class ServiceFilter(admin.SimpleListFilter):
 
     def lookups(self, request, model_admin):
         selected = request.GET.get("festival__id__exact", "")
-        if not selected.isdecimal():
+        if (
+            not selected.isdecimal()
+            or not managed_festivals(request.user).filter(pk=selected).exists()
+        ):
             return []
         options = (
             ServiceOption.objects.filter(field__festival_id=int(selected))
@@ -219,7 +227,7 @@ class ServiceFilter(admin.SimpleListFilter):
                 return queryset.none()
             archived = [
                 f.pk
-                for f in ordered_festivals()
+                for f in ordered_festivals(request.user)
                 if get_effective_status(f) == "archived"
             ]
             snapshot = Q(
@@ -259,7 +267,10 @@ class FeeStatusFilter(admin.SimpleListFilter):
 
     def lookups(self, request, model_admin):
         selected = request.GET.get("festival__id__exact", "")
-        if not selected.isdecimal():
+        if (
+            not selected.isdecimal()
+            or not managed_festivals(request.user).filter(pk=selected).exists()
+        ):
             return []
         fields = FormField.objects.filter(
             festival_id=int(selected), field_type="datefee", is_active=True
@@ -317,7 +328,9 @@ class FeeStatusFilter(admin.SimpleListFilter):
         ).exists():
             return queryset.none()
         archived = [
-            f.pk for f in ordered_festivals() if get_effective_status(f) == "archived"
+            f.pk
+            for f in ordered_festivals(request.user)
+            if get_effective_status(f) == "archived"
         ]
         snapshot = Q(
             festival_id__in=archived,
@@ -434,7 +447,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
         if selected and not selected.isdecimal():
             raise SuspiciousOperation("Неизвестный фестиваль.")
         festival = (
-            get_object_or_404(Festival, pk=int(selected))
+            get_object_or_404(managed_festivals(request.user), pk=int(selected))
             if selected.isdecimal()
             else None
         )
@@ -784,8 +797,12 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             .exclude(status="draft")
             .select_related("owner", "festival")
         )
+        queryset = queryset.filter(festival__in=managed_festivals(request.user))
         match = request.resolver_match
         if match and match.url_name == "applications_application_changelist":
+            queryset = queryset.filter(
+                festival__in=managed_festivals(request.user, apply_preference=True)
+            )
             queryset = annotate_registry(queryset)
             queryset = queryset.prefetch_related(
                 Prefetch(
@@ -1138,7 +1155,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
     def owner_selector(self, request):
         festivals = [
             f
-            for f in ordered_festivals()
+            for f in ordered_festivals(request.user)
             if get_effective_status(f) in ("open", "running")
         ]
         selector = forms.Form(request.GET or None)

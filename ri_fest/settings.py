@@ -40,6 +40,20 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
 ]
 
+
+def can_manage_site(request):
+    user = request.user
+    return (
+        user.is_authenticated
+        and user.is_active
+        and user.is_staff
+        and (
+            user.is_superuser
+            or user.groups.filter(organizer_team__is_site=True).exists()
+        )
+    )
+
+
 UNFOLD = {
     "SITE_TITLE": "РИ-фест",
     "SITE_HEADER": "РИ-фест",
@@ -108,18 +122,24 @@ UNFOLD = {
                         "title": "Страницы",
                         "icon": "article",
                         "link": reverse_lazy("admin:content_page_changelist"),
-                        "permission": lambda request: any(
-                            request.user.has_perm(f"content.{action}_page")
-                            for action in ("view", "add", "change", "delete")
+                        "permission": lambda request: (
+                            can_manage_site(request)
+                            and any(
+                                request.user.has_perm(f"content.{action}_page")
+                                for action in ("view", "add", "change", "delete")
+                            )
                         ),
                     },
                     {
                         "title": "Файлы",
                         "icon": "folder",
                         "link": reverse_lazy("admin:content_contentfile_changelist"),
-                        "permission": lambda request: any(
-                            request.user.has_perm(f"content.{action}_contentfile")
-                            for action in ("view", "add", "change", "delete")
+                        "permission": lambda request: (
+                            can_manage_site(request)
+                            and any(
+                                request.user.has_perm(f"content.{action}_contentfile")
+                                for action in ("view", "add", "change", "delete")
+                            )
                         ),
                     },
                     {
@@ -128,9 +148,12 @@ UNFOLD = {
                         "link": reverse_lazy(
                             "admin:content_sitesettings_change", args=[1]
                         ),
-                        "permission": lambda request: any(
-                            request.user.has_perm(f"content.{action}_sitesettings")
-                            for action in ("view", "change")
+                        "permission": lambda request: (
+                            can_manage_site(request)
+                            and any(
+                                request.user.has_perm(f"content.{action}_sitesettings")
+                                for action in ("view", "change")
+                            )
                         ),
                     },
                 ],
@@ -152,6 +175,12 @@ UNFOLD = {
                             request.user.has_perm(f"auth.{action}_group")
                             for action in ("view", "add", "change", "delete")
                         ),
+                    },
+                    {
+                        "title": "Видимость групп",
+                        "icon": "visibility",
+                        "link": reverse_lazy("admin_team_preference"),
+                        "permission": lambda request: request.user.is_superuser,
                     },
                 ],
             },

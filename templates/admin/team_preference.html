@@ -1,0 +1,25 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+{% block content %}
+    <div class="admin-panel p-4">
+        <h1 class="font-semibold text-xl">Видимость групп</h1>
+        <p class="mt-3">Отметьте группы, которые нужно скрыть в ваших списках Admin. Это не меняет права и не влияет на других пользователей.</p>
+        <form method="post" class="mt-4">
+            {% csrf_token %}
+            <fieldset>
+                <legend class="font-semibold">Скрытые группы</legend>
+                {% for team, is_hidden in teams %}
+                    <label class="flex items-center gap-2 mt-3">
+                        <input type="checkbox" name="hidden_teams" value="{{ team.pk }}" {% if is_hidden %}checked{% endif %}>
+                        {{ team.group.name }}
+                    </label>
+                {% empty %}
+                    <p class="mt-3">Групп пока нет.</p>
+                {% endfor %}
+            </fieldset>
+            <div class="mt-4">
+                {% component "unfold/components/button.html" with submit=1 %}Сохранить{% endcomponent %}
+            </div>
+        </form>
+    </div>
+{% endblock %}

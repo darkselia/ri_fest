@@ -111,6 +111,9 @@ def change_fee_lock(
             or not fee_lock_allowed(application)
         ):
             raise PermissionDenied("Изменение отметок оплаты этой анкеты недоступно.")
+        from festivals.access import require_management
+
+        require_management(employee, festival)
         field = FormField.objects.filter(
             pk=field_id, festival=festival, is_active=True, field_type="datefee"
         ).first()

@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 
 from django import forms
 from django.contrib import admin, messages
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Case, F, IntegerField, Value, When
@@ -34,7 +35,7 @@ from applications.schema import (
 )
 from applications.services import require_schema_permission, schema_errors
 
-from .models import Festival
+from .models import Festival, OrganizerTeam
 from .services import (
     EDITABLE_FIELDS,
     FestivalActionConflict,
@@ -164,11 +165,31 @@ class FestivalForm(forms.ModelForm):
 
     class Meta:
         model = Festival
-        fields = EDITABLE_FIELDS
+        fields = (*EDITABLE_FIELDS, "team")
         widgets = {"start_date": NativeDateInput, "end_date": NativeDateInput}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        from .access import selectable_teams
+
+        actor = getattr(self, "schema_actor", None)
+        if "team" in self.fields:
+            if actor is None:
+                self.fields["team"].queryset = OrganizerTeam.objects.none()
+            else:
+                self.fields["team"].queryset = selectable_teams(actor)
+                self.fields["team"].required = True
+                if self.instance.pk and not actor.is_superuser:
+                    self.fields["team"].disabled = True
+                elif not self.instance.pk and not actor.is_superuser:
+                    team_ids = list(
+                        self.fields["team"].queryset.values_list("pk", flat=True)[:2]
+                    )
+                    if len(team_ids) == 1:
+                        self.initial["team"] = team_ids[0]
+                        if self.is_bound and not self.data.get("team"):
+                            self.data = self.data.copy()
+                            self.data["team"] = str(team_ids[0])
         self.fields["timezone"].choices = timezone_choices(self.instance.timezone)
         self.initial.setdefault("timezone", self.instance.timezone)
         self.initial.setdefault("schema", export_schema(self.instance))
@@ -202,6 +223,8 @@ class FestivalForm(forms.ModelForm):
             for name in EDITABLE_FIELDS
             if name in self.cleaned_data
         }
+        if "team" in self.cleaned_data and self.cleaned_data["team"]:
+            changes["team_id"] = self.cleaned_data["team"].pk
         if self.cleaned_data.get("schema") is not None:
             changes.update(
                 _schema=self.cleaned_data["schema"],
@@ -253,7 +276,7 @@ class FestivalAdmin(ModelAdmin):
     list_filter_sheet = False
     search_help_text = "Поиск по названию"
     readonly_fields = ("status", "published_at")
-    fields = (*EDITABLE_FIELDS, *readonly_fields)
+    fields = ("team", *EDITABLE_FIELDS, *readonly_fields)
     actions = None
 
     def get_form(self, request, obj=None, **kwargs):
@@ -261,10 +284,33 @@ class FestivalAdmin(ModelAdmin):
         form.schema_actor = request.user
         return form
 
+    def get_queryset(self, request):
+        from .access import managed_festivals
+
+        match = request.resolver_match
+        return managed_festivals(
+            request.user,
+            super().get_queryset(request),
+            apply_preference=bool(
+                match and match.url_name == "festivals_festival_changelist"
+            ),
+        )
+
+    def has_view_permission(self, request, obj=None):
+        from .access import managed_festivals
+
+        return super().has_view_permission(request, obj) and (
+            obj is None or managed_festivals(request.user).filter(pk=obj.pk).exists()
+        )
+
     def has_delete_permission(self, request, obj=None):
         return False
 
     def has_change_permission(self, request, obj=None):
+        from .access import managed_festivals
+
+        if obj and not managed_festivals(request.user).filter(pk=obj.pk).exists():
+            return False
         persisted = (
             Festival.objects.filter(pk=obj.pk).first() if obj and obj.pk else None
         )
@@ -296,8 +342,13 @@ class FestivalAdmin(ModelAdmin):
         if request.method == "POST":
             with transaction.atomic():
                 if object_id is not None:
+                    from .access import managed_festivals
+
                     get_object_or_404(
-                        Festival.objects.select_for_update(), pk=object_id
+                        managed_festivals(
+                            request.user, Festival.objects.select_for_update()
+                        ),
+                        pk=object_id,
                     )
                 return self.festival_changeform_view(
                     request, object_id, form_url, extra_context
@@ -310,7 +361,9 @@ class FestivalAdmin(ModelAdmin):
         self, request, object_id=None, form_url="", extra_context=None
     ):
         if request.method == "POST" and object_id is not None:
-            festival = get_object_or_404(Festival, pk=object_id)
+            from .access import managed_festivals
+
+            festival = get_object_or_404(managed_festivals(request.user), pk=object_id)
             if "_confirm_festival_save" in request.POST:
                 return self.pending_save_view(request, festival)
             if self.has_change_permission(request, festival):
@@ -442,8 +495,12 @@ class FestivalAdmin(ModelAdmin):
             )
         )
         context["schema_types"] = list(FormField.Type.choices)
+        from .access import managed_festivals
+
         context["schema_sources"] = (
-            Festival.objects.exclude(pk=obj.pk if obj else None)
+            managed_festivals(request.user, apply_preference=True).exclude(
+                pk=obj.pk if obj else None
+            )
             if request.user.has_perm("festivals.view_festival")
             else []
         )
@@ -486,6 +543,11 @@ class FestivalAdmin(ModelAdmin):
 
     def get_urls(self):
         return [
+            path(
+                "<int:object_id>/transfer-team/",
+                self.admin_site.admin_view(self.transfer_team_view),
+                name="festivals_festival_transfer_team",
+            ),
             path(
                 "publication-readiness/",
                 self.admin_site.admin_view(self.publication_readiness_view),
@@ -539,6 +601,56 @@ class FestivalAdmin(ModelAdmin):
         ] + super().get_urls()
 
     @method_decorator(csrf_protect)
+    def transfer_team_view(self, request, object_id):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        festival = get_object_or_404(Festival, pk=object_id)
+        teams = OrganizerTeam.objects.select_related("group").order_by("group__name")
+        error = ""
+        if request.method == "POST":
+            team_id = request.POST.get("team", "")
+            team = (
+                teams.filter(pk=int(team_id)).first() if team_id.isdecimal() else None
+            )
+            if team is None:
+                error = "Выберите существующую команду."
+            else:
+                with transaction.atomic():
+                    festival = get_object_or_404(
+                        Festival.objects.select_for_update(), pk=object_id
+                    )
+                    actor = (
+                        get_user_model()
+                        .objects.select_for_update()
+                        .get(pk=request.user.pk)
+                    )
+                    if not actor.is_active or not actor.is_superuser:
+                        raise PermissionDenied
+                    team = get_object_or_404(
+                        OrganizerTeam.objects.select_for_update(), pk=team.pk
+                    )
+                    festival.team = team
+                    festival.save(update_fields=["team"])
+                    self.log_change(request, festival, f"Команда изменена: {team}.")
+                self.message_user(
+                    request, "Команда фестиваля изменена.", messages.SUCCESS
+                )
+                return redirect("admin:festivals_festival_change", object_id)
+        elif request.method != "GET":
+            return HttpResponse(status=405)
+        return TemplateResponse(
+            request,
+            "admin/festivals/transfer_team.html",
+            {
+                **self.admin_site.each_context(request),
+                "title": "Перенос фестиваля",
+                "festival": festival,
+                "teams": teams,
+                "error": error,
+            },
+        )
+
+    @method_decorator(csrf_protect)
     def publication_readiness_view(self, request):
         if request.method != "POST":
             return JsonResponse({"error": "Используйте POST."}, status=405)
@@ -555,8 +667,12 @@ class FestivalAdmin(ModelAdmin):
                 raise ValueError
         except (ValueError, TypeError):
             return JsonResponse({"error": "Некорректные данные формы."}, status=400)
+        from .access import managed_festivals
+
         festival = (
-            get_object_or_404(Festival, pk=festival_id) if festival_id else Festival()
+            get_object_or_404(managed_festivals(request.user), pk=festival_id)
+            if festival_id
+            else Festival()
         )
         allowed = (
             self.has_change_permission(request, festival)
@@ -594,8 +710,11 @@ class FestivalAdmin(ModelAdmin):
         if not request.user.has_perm("festivals.view_festival"):
             raise PermissionDenied
         with transaction.atomic():
+            from .access import managed_festivals
+
             source = get_object_or_404(
-                Festival.objects.select_for_update(), pk=source_id
+                managed_festivals(request.user, Festival.objects.select_for_update()),
+                pk=source_id,
             )
             return JsonResponse({"schema": copied_schema(source)})
 
@@ -610,7 +729,11 @@ class FestivalAdmin(ModelAdmin):
             if not isinstance(data, dict):
                 raise ValueError
             if data.get("festival_id"):
-                festival = get_object_or_404(Festival, pk=data["festival_id"])
+                from .access import managed_festivals
+
+                festival = get_object_or_404(
+                    managed_festivals(request.user), pk=data["festival_id"]
+                )
                 if not self.has_view_permission(request, festival):
                     raise PermissionDenied
             else:

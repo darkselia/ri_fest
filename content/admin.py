@@ -32,7 +32,7 @@ from unfold.widgets import (
     UnfoldBooleanWidget,
 )
 
-from festivals.models import Festival
+from festivals.access import managed_festivals
 
 from .blocks import IMAGE_EXTENSIONS, replace_blocks, serialize_blocks, validate_blocks
 from .models import ContentFile, Page, PageBlock, PageVersion, SiteLink, SiteSettings
@@ -122,8 +122,43 @@ DELETE_FILE_DIALOG = {
 }
 
 
+class SiteContentPermissionMixin:
+    @staticmethod
+    def can_manage_site(request):
+        user = request.user
+        return (
+            user.is_active
+            and user.is_staff
+            and (
+                user.is_superuser
+                or user.groups.filter(organizer_team__is_site=True).exists()
+            )
+        )
+
+    def has_module_permission(self, request):
+        return self.can_manage_site(request) and super().has_module_permission(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self.can_manage_site(request) and super().has_view_permission(
+            request, obj
+        )
+
+    def has_add_permission(self, request):
+        return self.can_manage_site(request) and super().has_add_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self.can_manage_site(request) and super().has_change_permission(
+            request, obj
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return self.can_manage_site(request) and super().has_delete_permission(
+            request, obj
+        )
+
+
 @admin.register(ContentFile)
-class ContentFileAdmin(ModelAdmin):
+class ContentFileAdmin(SiteContentPermissionMixin, ModelAdmin):
     class Media:
         js = ("js/admin_confirmation_dialog.js",)
 
@@ -496,7 +531,7 @@ class FooterLinkInline(SiteLinkInline):
 
 
 @admin.register(SiteSettings)
-class SiteSettingsAdmin(ModelAdmin):
+class SiteSettingsAdmin(SiteContentPermissionMixin, ModelAdmin):
     form = SiteSettingsForm
     change_form_template = "admin/content/sitesettings/change_form.html"
     fieldsets = (("Основные настройки", {"fields": ("name", "logo", "favicon")}),)
@@ -596,7 +631,7 @@ class PageForm(forms.ModelForm):
 
 
 @admin.register(Page)
-class PageAdmin(ModelAdmin):
+class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
     form = PageForm
     change_form_template = "admin/content/page/change_form.html"
     list_display = ("page_title", "address", "publication_status")
@@ -705,6 +740,13 @@ class PageAdmin(ModelAdmin):
             items = validate_blocks(request.POST.get("blocks", "[]"))
         except ValidationError as error:
             return HttpResponse(" ".join(error.messages), status=400)
+        festival_ids = {item["festival_id"] for item in items if item["festival_id"]}
+        if festival_ids - set(
+            managed_festivals(request.user)
+            .filter(pk__in=festival_ids)
+            .values_list("pk", flat=True)
+        ):
+            raise PermissionDenied
         if any(item["file_id"] for item in items) and not request.user.has_perm(
             "content.view_contentfile"
         ):
@@ -715,7 +757,7 @@ class PageAdmin(ModelAdmin):
             "content/page.html",
             {
                 "version": {"title": request.POST.get("title", "")},
-                "blocks": prepare_blocks(blocks),
+                "blocks": prepare_blocks(blocks, request.user),
                 "preview": True,
             },
         )
@@ -789,6 +831,21 @@ class PageAdmin(ModelAdmin):
                         blocks = []
                     if any(block["file_id"] for block in blocks):
                         raise PermissionDenied
+                if request.POST.get("blocks"):
+                    try:
+                        blocks = validate_blocks(request.POST["blocks"])
+                    except ValidationError:
+                        blocks = []
+                    festival_ids = {
+                        block["festival_id"] for block in blocks if block["festival_id"]
+                    }
+                    allowed_ids = (
+                        managed_festivals(request.user)
+                        .filter(pk__in=festival_ids)
+                        .values_list("pk", flat=True)
+                    )
+                    if festival_ids - set(allowed_ids):
+                        raise PermissionDenied
                 return super().changeform_view(
                     request,
                     object_id,
@@ -834,7 +891,7 @@ class PageAdmin(ModelAdmin):
             "content_files": ContentFile.objects.all()
             if request.user.has_perm("content.view_contentfile")
             else ContentFile.objects.none(),
-            "content_festivals": Festival.objects.all(),
+            "content_festivals": managed_festivals(request.user),
             "content_text_widget": WysiwygWidget().render("page_block_text", ""),
             "can_upload_content_file": request.user.has_perm("content.add_contentfile")
             and request.user.has_perm("content.view_contentfile"),

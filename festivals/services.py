@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from applications.models import Application, FormField
 
+from .access import require_management, selectable_teams
 from .models import Festival
 
 EDITABLE_FIELDS = ("name", "start_date", "end_date", "timezone")
@@ -96,11 +97,12 @@ def _candidate(festival, changes):
         "_schema",
         "_schema_revision",
         "_schema_hiding",
+        "team_id",
     }:
         raise ValidationError("Переданы недоступные для редактирования поля.")
     candidate = copy(festival)
     for field, value in changes.items():
-        if field in EDITABLE_FIELDS:
+        if field in (*EDITABLE_FIELDS, "team_id"):
             setattr(candidate, field, value)
     candidate.full_clean()
     return candidate
@@ -211,6 +213,7 @@ def synchronize_locked_festival(festival, *, at):
 
 
 def _check_action_permission(festival, actor, action, at):
+    require_management(actor, festival)
     if action == "unpublish":
         require_permission(actor, "publish")
         if get_effective_status(festival, at=at) == Festival.Status.ARCHIVED:
@@ -232,6 +235,7 @@ def _fingerprint(festival, applications, at):
         [getattr(festival, field) for field in EDITABLE_FIELDS],
         festival.status,
         festival.published_at,
+        festival.team_id,
         get_effective_status(festival, at=at),
         [
             [item.pk, item.owner_id, item.status, item.updated_at]
@@ -334,7 +338,18 @@ def save_festival(festival_id, *, actor, changes, at=None, confirmation=None):
             else Festival()
         )
         now = moment(at)
+        actor = get_user_model().objects.select_for_update().get(pk=actor.pk)
         require_permission(actor, "change" if festival_id else "add")
+        if festival_id:
+            require_management(actor, festival)
+        team_id = changes.get("team_id", festival.team_id)
+        if festival_id and team_id != festival.team_id and not actor.is_superuser:
+            raise PermissionDenied
+        unassigned_existing = festival_id and team_id is None and actor.is_superuser
+        if not unassigned_existing and (
+            not team_id or not selectable_teams(actor).filter(pk=team_id).exists()
+        ):
+            raise PermissionDenied("Выберите доступную команду организаторов.")
         assert_festival_mutable(festival, at=now)
         candidate = _candidate(festival, changes)
         prepared_schema = _schema_update(festival, changes, actor)
@@ -367,6 +382,7 @@ def publish_festival(festival_id, *, actor, at=None):
         festival = Festival.objects.select_for_update().get(pk=festival_id)
         now = moment(at)
         require_permission(actor, "publish")
+        require_management(actor, festival)
         if festival.status != Festival.Status.DRAFT:
             raise ValidationError("Опубликовать можно только черновик.")
         validate_calendar(festival)
