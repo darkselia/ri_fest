@@ -1,4 +1,4 @@
-:is(body.change-list, body.answer-list-page) :is(#content.container, .container:has(> #header-inner), .admin-bottom-bar > .container) {
+:is(body.app-applications.model-application.change-list, body.answer-list-page) :is(#content.container, .container:has(> #header-inner), .admin-bottom-bar > .container) {
     max-width: none;
 }
 

@@ -27,6 +27,10 @@ body.app-applications.model-application.change-list #result_list .column-modifie
     width: 140px;
 }
 
+body.app-accounts.model-user.change-list #result_list {
+    min-width: 1020px;
+}
+
 body.app-accounts.model-user.change-list #result_list .column-email {
     width: 280px;
 }
@@ -37,6 +41,10 @@ body.app-accounts.model-user.change-list #result_list :is(.column-first_name, .c
 
 body.app-accounts.model-user.change-list #result_list .column-is_staff {
     width: 170px;
+}
+
+body.app-accounts.model-user.change-list #result_list .column-staff_groups {
+    width: 180px;
 }
 
 body.app-accounts.model-user.change-list #result_list .column-is_active {

@@ -735,10 +735,6 @@ body.app-applications.model-application.change-list #result_list .field-particip
         position: fixed;
     }
 
-    body.change-list #content {
-        max-width: none;
-    }
-
     #submit-row {
         position: sticky;
         bottom: 0;
