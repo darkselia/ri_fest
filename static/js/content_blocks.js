@@ -137,7 +137,7 @@ document.addEventListener("DOMContentLoaded", () => {
             save();
             render();
         });
-        if (block.kind === "text") {
+        if (["text", "festival"].includes(block.kind)) {
             const text = document.querySelector("[data-page-text-widget]").content.cloneNode(true);
             const value = text.querySelector('input[type="hidden"]');
             const wysiwyg = text.querySelector("trix-editor");
@@ -154,7 +154,7 @@ document.addEventListener("DOMContentLoaded", () => {
             wrapper.append(text);
         }
         let fileSelect = null;
-        if (["image", "file", "table"].includes(block.kind)) {
+        if (["image", "file", "table", "festival"].includes(block.kind)) {
             const fileFields = card.querySelector("[data-file-fields]");
             fileFields.hidden = false;
             fileSelect = document.getElementById("block-file-options").cloneNode(true);
@@ -163,9 +163,10 @@ document.addEventListener("DOMContentLoaded", () => {
             fileSelect.dataset.theme = "admin-autocomplete";
             fileSelect.id = "page-block-file";
             fileSelect.setAttribute("aria-labelledby", "page-block-file-label");
-            fileSelect.setAttribute("aria-required", "true");
+            if (block.kind !== "festival") fileSelect.setAttribute("aria-required", "true");
+            if (block.kind === "festival") card.querySelector("#page-block-file-label").textContent = "Изображение афиши (необязательно)";
             card.querySelector("[data-file-select]").replaceWith(fileSelect);
-            if (block.kind === "image") {
+            if (["image", "festival"].includes(block.kind)) {
                 [...fileSelect.options].forEach(option => {
                     if (option.value && !/\.(png|jpe?g|webp|gif)$/i.test(option.dataset.filename || "")) option.remove();
                 });
@@ -180,7 +181,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const uploadUrl = document.querySelector("[data-content-upload-url]")?.dataset.contentUploadUrl;
             if (uploadUrl) {
                 const upload = card.querySelector("[data-upload]");
-                if (block.kind === "image") upload.accept = ".png,.jpg,.jpeg,.webp,.gif";
+                if (["image", "festival"].includes(block.kind)) upload.accept = ".png,.jpg,.jpeg,.webp,.gif";
                 if (block.kind === "table") upload.accept = ".xlsx,.csv";
                 const uploadButton = button("Загрузить с устройства", "upload_file", () => upload.click());
                 card.querySelector("[data-upload-button]").replaceWith(uploadButton);
@@ -191,7 +192,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     status.textContent = "Загружаем файл…";
                     pendingUploads++;
                     try {
-                        const data = await window.uploadContentFile(uploadUrl, upload.files[0], block.kind,
+                        const data = await window.uploadContentFile(uploadUrl, upload.files[0], block.kind === "festival" ? "image" : block.kind,
                             document.querySelector('#page_form [name="csrfmiddlewaretoken"]').value);
                         const option = new Option(data.name, data.id);
                         option.dataset.filename = upload.files[0].name;
@@ -208,8 +209,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 });
             }
             const description = card.querySelector("[data-image-description]");
-            description.hidden = block.kind !== "image";
+            description.hidden = !["image", "festival"].includes(block.kind);
+            if (block.kind === "festival") description.firstChild.textContent = "Адрес фестиваля";
             bind(description.querySelector("input"), "description");
+            const height = card.querySelector("[data-image-height]");
+            height.hidden = block.kind !== "image";
+            bind(height.querySelector("input"), "image_height");
         }
         if (block.kind === "festival") {
             const container = card.querySelector("[data-festival-fields]");
@@ -262,7 +267,7 @@ document.addEventListener("DOMContentLoaded", () => {
             });
             const selection = fileSelect.nextElementSibling?.querySelector(".select2-selection");
             selection?.setAttribute("aria-label", "Файл");
-            selection?.setAttribute("aria-required", "true");
+            if (block.kind !== "festival") selection?.setAttribute("aria-required", "true");
         }
     }
     document.querySelector("[data-block-add]").addEventListener("click", () => {

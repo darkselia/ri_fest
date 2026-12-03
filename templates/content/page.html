@@ -1,31 +1,38 @@
 {% extends "layouts/site.html" %}
 {% load static %}
 {% block title %}{{ version.title }} — {{ content_site_name|default:"РИ-фест" }}{% endblock %}
-{% block body_class %}content-page{% endblock %}
+{% block body_class %}content-page{% if version.page.is_home %} content-page--home{% endif %}{% endblock %}
 {% block content %}
     <div class="content-page__body">
         <h1>{{ version.title }}</h1>
         {% for block in blocks %}
-            <section class="content-block">
-                {% if block.title %}<h2>{{ block.title }}</h2>{% endif %}
+            <section class="content-block content-block--{{ block.kind }}">
+                {% if block.title and block.kind != 'festival' %}<h2>{{ block.title }}</h2>{% endif %}
                 {% if block.kind == "text" %}
                     {{ block.rendered_text }}
                 {% elif block.kind == "image" %}
                     {% if preview %}
                         <img src="{% url 'admin:content_contentfile_preview' block.file_id %}"
                              alt="{{ block.description }}"
+                             {% if block.image_height %}height="{{ block.image_height }}"{% endif %}
                              loading="lazy">
                     {% else %}
                         <img src="{% url 'content_page_file' version.page_id block.pk %}"
                              alt="{{ block.description }}"
+                             {% if block.image_height %}height="{{ block.image_height }}"{% endif %}
                              loading="lazy">
                     {% endif %}
                 {% elif block.kind == "file" %}
                     {% if preview %}
-                        <a href="{% url 'admin:content_contentfile_download' block.file_id %}">{{ block.file.original_name }}</a>
+                        {% url 'admin:content_contentfile_download' block.file_id as download_url %}
                     {% else %}
-                        <a href="{% url 'content_page_file' version.page_id block.pk %}">{{ block.file.original_name }}</a>
+                        {% url 'content_page_file' version.page_id block.pk as download_url %}
                     {% endif %}
+                    <div class="content-file">
+                        <span class="content-file__icon" aria-hidden="true"><svg viewBox="0 0 48 56"><path d="M6 2h24l12 12v37a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3M30 2v12h12"></path></svg><span>{{ block.file_type }}</span></span>
+                        <div class="content-file__details"><strong>{{ block.file.original_name }}</strong>{% if block.file_size is not None %}<span>{{ block.file_size|filesizeformat }}</span>{% endif %}</div>
+                        <a class="content-file__download" href="{{ download_url }}" aria-label="Скачать {{ block.file.original_name }}">Скачать</a>
+                    </div>
                 {% elif block.kind == "table" %}
                     {% if block.table_error %}
                         <p>Не удалось отобразить таблицу.</p>
@@ -52,10 +59,27 @@
                         </div>
                     {% endif %}
                 {% elif block.kind == "festival" %}
-                    <h3>{{ block.festival.name }}</h3>
-                    <p>{{ block.festival.start_date }} — {{ block.festival.end_date }}</p>
-                    <p>{{ block.festival_status }}</p>
-                    <p>Активных анкет: {{ block.application_count }}</p>
+                    <div class="festival-poster__content">
+                        <p class="festival-poster__status">{{ block.festival_status }}</p>
+                        <h2>{{ block.title|default:block.festival.name }}</h2>
+                        {% if block.rendered_text %}<div class="festival-poster__text">{{ block.rendered_text }}</div>{% endif %}
+                        <div class="festival-poster__facts">
+                            <div class="festival-poster__details">
+                                <p><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M7 3v4M17 3v4M3 10h18M7 14h2M12 14h2M7 17h2"></path></svg><span>{% if block.festival.start_date|date:'Ym' == block.festival.end_date|date:'Ym' %}{{ block.festival.start_date|date:'j' }}–{{ block.festival.end_date|date:'j E Y' }}{% else %}{{ block.festival.start_date }} — {{ block.festival.end_date }}{% endif %}</span></p>
+                                {% if block.description %}<p><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.5"></circle></svg><span>{{ block.description }}</span></p>{% endif %}
+                            </div>
+                            <p class="festival-poster__count" aria-label="Активных анкет: {{ block.application_count }}"><strong aria-hidden="true">{{ block.application_count }}</strong><span aria-hidden="true">анкет</span></p>
+                        </div>
+                    </div>
+                    {% if block.file_id %}
+                        <div class="festival-poster__art">
+                            {% if preview %}
+                                <img src="{% url 'admin:content_contentfile_preview' block.file_id %}" alt="">
+                            {% else %}
+                                <img src="{% url 'content_page_file' version.page_id block.pk %}" alt="">
+                            {% endif %}
+                        </div>
+                    {% endif %}
                 {% endif %}
             </section>
         {% endfor %}

@@ -85,6 +85,7 @@ class PageBlock(models.Model):
     visible = models.BooleanField(default=True)
     text = models.TextField(blank=True)
     description = models.CharField(max_length=255, blank=True)
+    image_height = models.PositiveIntegerField(null=True, blank=True)
     file = models.ForeignKey(
         ContentFile, null=True, blank=True, on_delete=models.PROTECT
     )

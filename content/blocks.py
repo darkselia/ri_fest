@@ -15,6 +15,7 @@ BLOCK_FIELDS = (
     "visible",
     "text",
     "description",
+    "image_height",
     "file_id",
     "festival_id",
 )
@@ -50,13 +51,26 @@ def validate_blocks(value):
             if not isinstance(visible, bool):
                 raise ValueError
             file_id = (
-                block.get("file_id") if kind in ("image", "file", "table") else None
+                block.get("file_id")
+                if kind in ("image", "file", "table", "festival")
+                else None
             )
+            if kind == "festival" and not file_id:
+                file_id = None
             festival_id = block.get("festival_id") if kind == "festival" else None
-            if kind in ("image", "file", "table"):
+            image_height = block.get("image_height") if kind == "image" else None
+            if image_height in (None, ""):
+                image_height = None
+            elif isinstance(image_height, bool) or not str(image_height).isdigit():
+                raise ValueError
+            else:
+                image_height = int(image_height)
+                if not 1 <= image_height <= 10000:
+                    raise ValueError
+            if kind in ("image", "file", "table") or (kind == "festival" and file_id):
                 asset = ContentFile.objects.get(pk=int(file_id))
                 if (
-                    kind == "image"
+                    kind in ("image", "festival")
                     and Path(asset.file.name).suffix.lower() not in IMAGE_EXTENSIONS
                 ):
                     raise ValueError
@@ -78,8 +92,11 @@ def validate_blocks(value):
                     kind=kind,
                     title=title,
                     visible=visible,
-                    text=HTML_CLEANER.clean(text) if kind == "text" else "",
+                    text=(
+                        HTML_CLEANER.clean(text) if kind in ("text", "festival") else ""
+                    ),
                     description=description,
+                    image_height=image_height,
                     file_id=file_id,
                     festival_id=festival_id,
                 )

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 from django.apps import apps
 from django.contrib.auth.models import Group, Permission
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.db.models.deletion import ProtectedError
@@ -13,8 +14,106 @@ from django.urls import reverse
 from django.utils import timezone
 
 from applications.models import Application
+from content.blocks import serialize_blocks, validate_blocks
 from content.models import ContentFile, Page, PageBlock, PageVersion
 from festivals.models import Festival, OrganizerTeam
+
+
+@pytest.mark.django_db
+def test_image_height_is_validated_and_kept_in_published_version(
+    client, settings, tmp_path
+):
+    settings.CONTENT_MEDIA_ROOT = tmp_path
+    asset = ContentFile.objects.create(
+        name="image.png",
+        original_name="image.png",
+        file=SimpleUploadedFile("image.png", b"image"),
+    )
+    data = {"kind": "image", "file_id": asset.pk, "image_height": "320"}
+    block_data = validate_blocks([data])[0]
+    assert block_data["image_height"] == 320
+    for invalid in ("0", "-2", "10001", "1.5"):
+        with pytest.raises(ValidationError):
+            validate_blocks([{**data, "image_height": invalid}])
+    page = Page.objects.create(slug="image-height", published_slug="image-height")
+    published = PageVersion.objects.create(
+        page=page, state="published", title="Изображение"
+    )
+    draft = PageVersion.objects.create(page=page, state="draft", title="Изображение")
+    PageBlock.objects.create(version=published, position=0, **block_data)
+    PageBlock.objects.create(
+        version=draft, position=0, **validate_blocks([{**data, "image_height": 600}])[0]
+    )
+    assert serialize_blocks(draft)[0]["image_height"] == 600
+    html = client.get(reverse("content_page", args=[page.slug])).content.decode()
+    assert 'height="320"' in html
+    assert 'height="600"' not in html
+
+
+@pytest.mark.django_db
+def test_download_block_shows_real_file_size_and_extension(client, settings, tmp_path):
+    settings.CONTENT_MEDIA_ROOT = tmp_path
+    asset = ContentFile.objects.create(
+        name="rules.pdf",
+        original_name="rules.pdf",
+        file=SimpleUploadedFile("rules.pdf", b"x" * 1024),
+    )
+    page = Page.objects.create(slug="download", published_slug="download")
+    version = PageVersion.objects.create(page=page, state="published", title="Файлы")
+    block = PageBlock.objects.create(
+        version=version, position=0, kind="file", file=asset
+    )
+    response = client.get(reverse("content_page", args=[page.slug]))
+    assert response.context["blocks"][0].file_size == 1024
+    assert response.context["blocks"][0].file_type == "PDF"
+    assert (
+        reverse("content_page_file", args=[page.pk, block.pk])
+        in response.content.decode()
+    )
+
+
+@pytest.mark.django_db
+def test_festival_poster_content_and_image_follow_publication_and_visibility(
+    client, settings, tmp_path
+):
+    settings.MEDIA_ROOT = tmp_path
+    today = timezone.localdate()
+    festival = Festival.objects.create(
+        name="Фестиваль",
+        team=OrganizerTeam.objects.get(is_site=True),
+        status="open",
+        published_at=timezone.now(),
+        start_date=today + timedelta(days=1),
+        end_date=today + timedelta(days=2),
+    )
+    asset = ContentFile.objects.create(
+        name="Афиша",
+        original_name="poster.png",
+        file=SimpleUploadedFile("poster.png", b"poster"),
+    )
+    data = validate_blocks(
+        [
+            {
+                "kind": "festival",
+                "festival_id": festival.pk,
+                "file_id": asset.pk,
+                "title": "Заголовок",
+                "text": '<p><a href="/info/rules/">Правила</a><script>bad()</script></p>',
+            }
+        ]
+    )[0]
+    assert validate_blocks([{"kind": "festival", "file_id": ""}])[0]["file_id"] is None
+    page = Page.objects.create(slug="poster", published_slug="poster")
+    version = PageVersion.objects.create(page=page, state="published", title="Страница")
+    block = PageBlock.objects.create(version=version, position=0, **data)
+    html = client.get(reverse("content_page", args=["poster"])).content.decode()
+    assert "Заголовок" in html and 'href="/info/rules/"' in html
+    assert "<script>bad()" not in html
+    file_url = reverse("content_page_file", args=[page.pk, block.pk])
+    assert client.get(file_url).status_code == 200
+    festival.status = "draft"
+    festival.save(update_fields=["status"])
+    assert client.get(file_url).status_code == 404
 
 
 @pytest.mark.django_db
@@ -72,12 +171,14 @@ def test_page_blocks_preserve_published_version_and_sanitize_html(client, organi
         reverse("admin:content_page_preview"),
         {
             "title": "Предпросмотр",
+            "preview_is_home": "1",
             "blocks": json.dumps(
                 [{"kind": "text", "text": "<strong>Без сохранения</strong>"}]
             ),
         },
     )
     assert "<strong>Без сохранения</strong>" in preview.content.decode()
+    assert "content-page--home" in preview.content.decode()
     assert not Page.objects.filter(slug="blocks").exists()
     url = reverse("admin:content_page_add")
     blocks = [
@@ -485,6 +586,20 @@ def test_home_cannot_be_deleted_through_admin(client, organizer):
     response = client.post(reverse("admin:content_page_delete", args=[page.pk]))
     assert response.status_code == 403
     assert Page.objects.filter(pk=page.pk).exists()
+
+
+@pytest.mark.django_db
+def test_page_delete_dialog_deletes_page_and_protects_home(client, admin_user):
+    client.force_login(admin_user)
+    home = Page.objects.get(is_home=True)
+    assert client.get(reverse("admin:content_page_delete_dialog", args=[home.pk])).status_code == 403
+    page = Page.objects.create(slug="delete-page")
+    PageVersion.objects.create(page=page, state="draft", title="Удаляемая страница")
+    url = reverse("admin:content_page_delete_dialog", args=[page.pk])
+    assert "Удаляемая страница" in client.get(url).content.decode()
+    response = client.post(url, {"_form_submitted": "on"})
+    assert response["HX-Redirect"]
+    assert not Page.objects.filter(pk=page.pk).exists()
 
 
 @pytest.mark.django_db
