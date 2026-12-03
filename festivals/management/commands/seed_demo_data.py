@@ -2,7 +2,6 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.conf import settings
-from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Q
@@ -12,6 +11,7 @@ from accounts.models import User
 from applications.models import (
     Application,
     ApplicationAnswer,
+    ApplicationNumberSequence,
     ApplicationServiceSelection,
     FeePeriod,
     FormField,
@@ -19,17 +19,9 @@ from applications.models import (
     ServiceOption,
 )
 from billing.calculator import calc_application_total, calendar_cutoff, make_snapshot
-from billing.models import FeeLock
-from festivals.models import Festival
-
-DEMO_FESTIVAL_NAMES = (
-    "РИ-фест: Первый ролевой",
-    "РИ-фест 2027: Первый ролевой",
-    "Северный ветер",
-    "Северный ветер: игры у озера",
-    "Мастерская миров",
-    "Осенние встречи",
-)
+from billing.models import AuditEvent, FeeLock
+from content.models import PageBlock
+from festivals.models import Festival, OrganizerTeam
 
 PEOPLE = [
     ("Алексей", "Смирнов"),
@@ -90,7 +82,7 @@ class Command(BaseCommand):
             "--mode",
             choices=("reset", "add", "refresh"),
             default="refresh",
-            help="reset: очистить базу (только DEBUG); add: добавить демо; refresh: обновить демо.",
+            help="reset: очистить тестовые фестивали (только DEBUG); add: добавить; refresh: обновить сидированные.",
         )
         parser.add_argument(
             "--apply", action="store_true", help="Выполнить выбранный режим."
@@ -103,76 +95,160 @@ class Command(BaseCommand):
         mode = options["mode"]
         if mode == "reset" and not settings.DEBUG:
             raise CommandError("Режим reset разрешён только при DEBUG=True.")
+        team = (
+            OrganizerTeam.objects.filter(is_test=True).select_related("group").first()
+        )
+        if team is None:
+            raise CommandError("Не найдена тестовая команда организаторов.")
+        targets = Festival.objects.filter(team=team)
+        if mode == "refresh":
+            targets = targets.filter(is_demo_seed=True)
+        if mode == "add":
+            targets = targets.none()
+        emails = [
+            f"demo-participant-{index:02d}@example.invalid"
+            for index in range(1, len(PEOPLE) + 1)
+        ]
+        collisions = list(
+            User.objects.filter(email__in=emails)
+            .exclude(groups=team.group)
+            .values_list("email", flat=True)
+        )
+        today = timezone.localdate()
+        specs = [
+            (
+                "Тест: фестиваль в процессе",
+                "running",
+                today - timedelta(days=1),
+                today + timedelta(days=2),
+            ),
+            (
+                "Северный ветер",
+                "open",
+                today + timedelta(days=60),
+                today + timedelta(days=63),
+            ),
+            (
+                "Мастерская миров",
+                "draft",
+                today + timedelta(days=90),
+                today + timedelta(days=92),
+            ),
+            (
+                "Осенние встречи",
+                "archived",
+                today - timedelta(days=23),
+                today - timedelta(days=20),
+            ),
+        ]
         if not options["apply"] or options["dry_run"]:
             self.stdout.write(
                 f"Режим {mode}: "
                 + {
-                    "reset": "полностью очистить базу и создать демо-пользователей и данные",
+                    "reset": "удалить тестовые фестивали и связанные данные; аккаунты сохраняются",
                     "add": "добавить демо-пользователей и данные без удаления текущих",
-                    "refresh": "заменить фестивали с демонстрационными названиями и все связанные с ними анкеты; аккаунты сохраняются",
+                    "refresh": "заменить сидированные тестовые фестивали и связанные данные; аккаунты сохраняются",
                 }[mode]
                 + ". Для выполнения добавьте --apply."
             )
-            if mode == "refresh":
-                festivals = list(
-                    Festival.objects.filter(name__in=DEMO_FESTIVAL_NAMES)
-                    .order_by("pk")
-                    .values_list("pk", "name")
-                )
+            if mode in ("reset", "refresh"):
+                festivals = list(targets.order_by("pk").values_list("pk", "name"))
                 self.stdout.write(
                     f"Найдено фестивалей: {len(festivals)}, их анкет: "
                     f"{Application.objects.filter(festival_id__in=[pk for pk, _ in festivals]).count()}."
                 )
                 for pk, name in festivals:
                     self.stdout.write(f"  {pk}: {name}")
+                ids = [pk for pk, _ in festivals]
+                apps = Application.objects.filter(festival_id__in=ids)
+                fields = FormField.objects.filter(festival_id__in=ids)
+                related = (
+                    ("Поля анкеты", fields),
+                    ("Ответы", ApplicationAnswer.objects.filter(application__in=apps)),
+                    (
+                        "Выборы услуг",
+                        ApplicationServiceSelection.objects.filter(
+                            application__in=apps
+                        ),
+                    ),
+                    ("Тарифные периоды", FeePeriod.objects.filter(field__in=fields)),
+                    ("Варианты ответа", FormOption.objects.filter(field__in=fields)),
+                    ("Варианты услуг", ServiceOption.objects.filter(field__in=fields)),
+                    (
+                        "Фиксации оплаты",
+                        FeeLock.objects.filter(
+                            Q(application__in=apps) | Q(field__in=fields)
+                        ),
+                    ),
+                    (
+                        "История платежей",
+                        AuditEvent.objects.filter(application__in=apps),
+                    ),
+                    (
+                        "Счётчики анкет",
+                        ApplicationNumberSequence.objects.filter(festival_id__in=ids),
+                    ),
+                    (
+                        "Блоки страниц, у которых будет убрана ссылка на фестиваль",
+                        PageBlock.objects.filter(festival_id__in=ids),
+                    ),
+                    ("Анкеты", apps),
+                )
+                for label, queryset in related:
+                    object_ids = list(
+                        queryset.order_by("pk").values_list("pk", flat=True)
+                    )
+                    self.stdout.write(f"  {label}: {len(object_ids)}, ID: {object_ids}")
+            self.stdout.write(
+                f"Планируется создать 4 тестовых фестиваля и использовать {len(emails)} демо-аккаунтов."
+            )
+            for name, status, start, end in specs:
+                self.stdout.write(
+                    f"  Новый фестиваль: {name}, {status}, {start} — {end}"
+                )
+            existing_users = {
+                user.email: user for user in User.objects.filter(email__in=emails)
+            }
+            for email in emails:
+                user = existing_users.get(email)
+                if user is None:
+                    action = "создать без пароля"
+                elif email in collisions:
+                    action = "конфликт"
+                elif not user.is_staff:
+                    action = f"использовать ID {user.pk}, включить доступ сотрудника"
+                else:
+                    action = f"использовать ID {user.pk}"
+                self.stdout.write(f"  {email}: {action}")
+            for email in collisions:
+                self.stdout.write(
+                    f"  Конфликтующий аккаунт вне тестовой команды: {email}"
+                )
             return
 
         with transaction.atomic():
-            if mode == "reset":
-                from django.core.management import call_command
-
-                call_command("flush", interactive=False, verbosity=0)
-
-            if mode == "refresh":
+            festival_ids = []
+            if mode in ("reset", "refresh"):
                 festival_ids = list(
-                    Festival.objects.select_for_update()
-                    .filter(name__in=DEMO_FESTIVAL_NAMES)
+                    targets.select_for_update()
                     .order_by("pk")
                     .values_list("pk", flat=True)
                 )
+            list(
+                User.objects.select_for_update().filter(email__in=emails).order_by("pk")
+            )
+            if (
+                User.objects.filter(email__in=emails)
+                .exclude(groups=team.group)
+                .exists()
+            ):
+                raise CommandError(
+                    "Демо-адрес занят пользователем вне тестовой группы."
+                )
+            if festival_ids:
                 Application.objects.filter(festival_id__in=festival_ids).delete()
                 FormField.objects.filter(festival_id__in=festival_ids).delete()
                 Festival.objects.filter(pk__in=festival_ids).delete()
-
-            admin, admin_created = User.objects.get_or_create(
-                email="admin@example.com",
-                defaults={
-                    "first_name": "Администратор",
-                    "last_name": "Демо",
-                    "is_staff": True,
-                    "is_superuser": True,
-                    "is_active": True,
-                },
-            )
-            if admin_created:
-                admin.set_password("admin")
-                admin.save(update_fields=["password"])
-                group, group_created = Group.objects.get_or_create(name="Организаторы")
-                if group_created:
-                    group.permissions.add(
-                        *Permission.objects.filter(
-                            Q(content_type__app_label="festivals")
-                            | Q(
-                                content_type__app_label="applications",
-                                content_type__model__in=[
-                                    "formfield",
-                                    "formoption",
-                                    "serviceoption",
-                                ],
-                            )
-                        )
-                    )
-                admin.groups.add(group)
 
             participants = []
             for index, (first, last) in enumerate(PEOPLE, 1):
@@ -183,42 +259,27 @@ class Command(BaseCommand):
                         "first_name": first,
                         "last_name": last,
                         "is_active": True,
+                        "is_staff": True,
                     },
                 )
                 if created:
-                    user.set_password("Demo-RiFest-2027!")
+                    user.set_unusable_password()
                     user.save()
+                    user.groups.add(team.group)
+                else:
+                    if not user.groups.filter(pk=team.group_id).exists():
+                        raise CommandError(
+                            "Демо-адрес занят пользователем вне тестовой группы."
+                        )
+                    if not user.is_staff:
+                        user.is_staff = True
+                        user.save(update_fields=["is_staff"])
                 participants.append(user)
 
-            today = timezone.localdate()
-            specs = [
-                (
-                    "РИ-фест: Первый ролевой",
-                    "open",
-                    date(2027, 1, 28),
-                    date(2027, 1, 31),
-                ),
-                (
-                    "Северный ветер",
-                    "open",
-                    today + timedelta(days=60),
-                    today + timedelta(days=63),
-                ),
-                (
-                    "Мастерская миров",
-                    "draft",
-                    today + timedelta(days=90),
-                    today + timedelta(days=92),
-                ),
-                (
-                    "Осенние встречи",
-                    "archived",
-                    today - timedelta(days=23),
-                    today - timedelta(days=20),
-                ),
-            ]
             for fi, (name, status, start, end) in enumerate(specs):
                 festival = Festival.objects.create(
+                    team=team,
+                    is_demo_seed=True,
                     name=name,
                     status=status,
                     start_date=start,
@@ -241,8 +302,8 @@ class Command(BaseCommand):
                     field(
                         "welcome",
                         "info",
-                        "Добро пожаловать на Первый ролевой",
-                        help_text="Заезд 28 января после 15:00. Возраст участников — 18+.",
+                        "Добро пожаловать на тестовый фестиваль",
+                        help_text="Пример информационного блока для проверки анкеты.",
                     )
                     field(
                         "name",
