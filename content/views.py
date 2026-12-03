@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import ValidationError
 from django.http import FileResponse, Http404
@@ -20,8 +22,15 @@ def prepare_blocks(blocks, user):
     for block in blocks:
         if not block.visible:
             continue
-        if block.kind == "text":
+        if block.kind in ("text", "festival"):
             block.rendered_text = mark_safe(HTML_CLEANER.clean(block.text))
+        if block.kind == "file" and block.file_id:
+            extension = Path(block.file.original_name).suffix.lstrip(".").upper()
+            block.file_type = extension if 0 < len(extension) <= 5 else "ФАЙЛ"
+            try:
+                block.file_size = block.file.file.size
+            except OSError:
+                block.file_size = None
         if block.kind == "table":
             try:
                 block.table = read_table(block.file)
@@ -36,11 +45,12 @@ def prepare_blocks(blocks, user):
             status = get_effective_status(block.festival)
             if status == Festival.Status.DRAFT:
                 continue
-            block.festival_status = (
-                "Фестиваль завершён"
-                if status == Festival.Status.ARCHIVED
-                else Festival.Status(status).label
-            )
+            if status == Festival.Status.ARCHIVED:
+                block.festival_status = "Фестиваль завершён"
+            elif status == Festival.Status.OPEN:
+                block.festival_status = "Открыт приём анкет"
+            else:
+                block.festival_status = Festival.Status(status).label
             block.application_count = (
                 0
                 if status == Festival.Status.ARCHIVED
@@ -81,17 +91,19 @@ def page_file(request, page_id, block_id):
         version__page_id=page_id,
         version__state=PageVersion.State.PUBLISHED,
         visible=True,
-        kind__in=["image", "file"],
+        kind__in=["image", "file", "festival"],
         file__isnull=False,
     )
     if block.version.login_required and not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path())
+    if block.kind == "festival" and not prepare_blocks([block], request.user):
+        raise Http404
     try:
         from mimetypes import guess_type
         from pathlib import Path
 
         is_image = (
-            block.kind == "image"
+            block.kind in ("image", "festival")
             and Path(block.file.file.name).suffix.lower() in IMAGE_EXTENSIONS
         )
         response = FileResponse(
