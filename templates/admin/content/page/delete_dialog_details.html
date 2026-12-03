@@ -1,0 +1,15 @@
+<div data-confirmation-dialog
+     {% if perms_lacking or protected %}data-confirmation-blocked data-confirmation-hide-submit{% endif %}>
+    <p class="font-semibold mb-2">{{ object }}</p>
+    {% if perms_lacking %}
+        <p>Для удаления страницы недостаточно прав на удаление связанных объектов:</p>
+        <ul>{% for obj in perms_lacking %}<li>{{ obj }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if protected %}
+        <p>Страницу нельзя удалить, пока она используется:</p>
+        <ul>{% for obj in protected %}<li>{{ obj }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if not perms_lacking and not protected %}
+        <p>Страница, её черновик, опубликованная версия и все блоки будут удалены.{% if has_links %} Ссылки на неё в настройках сайта перестанут работать.{% endif %} Загруженные файлы сохранятся.</p>
+    {% endif %}
+</div>

@@ -9,7 +9,7 @@ from django.test import Client
 from django.urls import reverse
 
 from content.admin import ContentFileForm
-from content.models import ContentFile, Page, PageBlock, PageVersion
+from content.models import ContentFile, Page, PageBlock, PageVersion, SiteSettings
 from content.uploads import MAX_CONTENT_FILE_SIZE
 
 
@@ -240,6 +240,31 @@ def test_file_delete_dialog_uses_django_permissions_and_protection(
     response = client.post(url, {"_form_submitted": "on"})
     assert response["HX-Redirect"]
     assert not ContentFile.objects.filter(pk=asset.pk).exists()
+
+
+@pytest.mark.django_db
+def test_file_delete_dialog_lists_page_and_site_settings_use(
+    client, admin_user, settings, tmp_path
+):
+    settings.CONTENT_MEDIA_ROOT = tmp_path
+    asset = ContentFile.objects.create(
+        name="logo.png", original_name="logo.png", file=upload("logo.png", b"image")
+    )
+    settings = SiteSettings.objects.get(pk=1)
+    settings.logo = asset
+    settings.save()
+    page = Page.objects.create(slug="image-use")
+    version = PageVersion.objects.create(page=page, state="draft", title="Страница")
+    PageBlock.objects.create(version=version, position=0, kind="image", file=asset)
+    client.force_login(admin_user)
+    url = reverse("admin:content_contentfile_delete_dialog", args=[asset.pk])
+    html = client.get(url).content.decode()
+    assert "Страница — Черновик" in html
+    assert "Настройки сайта — логотип или иконка" in html
+    assert "Уберите файл из настроек сайта" in html
+    assert "data-confirmation-hide-submit" in html
+    client.post(url, {"_form_submitted": "on"})
+    assert ContentFile.objects.filter(pk=asset.pk).exists()
 
 
 @pytest.mark.django_db

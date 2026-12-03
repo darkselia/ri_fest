@@ -6,6 +6,7 @@
 {% endblock %}
 {% block after_field_sets %}
     {{ block.super }}
+    {% if original.is_home %}<input type="hidden" name="preview_is_home" value="1">{% endif %}
     <details class="admin-panel" open id="content-editor">
         <summary class="cursor-pointer font-semibold p-4">
             Содержание страницы (<span data-block-count>0</span>)
@@ -116,6 +117,12 @@
                                                 Описание изображения<input data-field="description"
                                                                            class="border border-base-200 bg-white dark:bg-base-900 dark:border-base-700 rounded-default px-3 py-2 w-full text-important">
                                             </label>
+                                            <label data-image-height class="schema-control" hidden>
+                                                Высота изображения, пикселей
+                                                <input data-field="image_height" type="number" min="1" max="10000" step="1"
+                                                       class="border border-base-200 bg-white dark:bg-base-900 dark:border-base-700 rounded-default px-3 py-2 w-full text-important">
+                                                <span class="text-subtle">Оставьте поле пустым, чтобы использовать исходную высоту. Ширина изменяется пропорционально.</span>
+                                            </label>
                                         </div>
                                         <label data-festival-fields
                                                class="schema-control"
@@ -168,5 +175,10 @@
                                             Снять с публикации
                                         </button>
                                     </li>
+                                {% endif %}
+                                {% if original and has_delete_permission %}
+                                    {% url 'admin:content_page_delete' original.pk as delete_url %}
+                                    {% url 'admin:content_page_delete_dialog' original.pk as delete_dialog_url %}
+                                    {% include "admin/dialog_action.html" with fallback_url=delete_url dialog_url=delete_dialog_url icon="delete" label="Удалить" %}
                                 {% endif %}
                             {% endblock %}

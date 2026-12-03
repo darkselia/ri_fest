@@ -1,20 +1,21 @@
 <div data-confirmation-dialog
-     {% if perms_lacking or protected %}data-confirmation-blocked data-confirmation-hide-submit{% endif %}>
+     {% if blocked %}data-confirmation-blocked data-confirmation-hide-submit{% endif %}>
     <p class="font-semibold mb-2">{{ object }}</p>
+    {% if protected_pages or protected_site_settings %}
+        <p>Файл нельзя удалить, пока он используется:</p>
+        <ul>{% for page in protected_pages %}<li>{{ page.title }} — {{ page.states|join:", " }}</li>{% endfor %}{% if protected_site_settings %}<li>Настройки сайта — логотип или иконка</li>{% endif %}</ul>
+        {% if protected_pages %}<p>Удалите файл из черновика каждой страницы. Если файл есть в опубликованной версии, опубликуйте изменения или снимите страницу с публикации.</p>{% endif %}
+        {% if protected_site_settings %}<p>Уберите файл из настроек сайта или выберите другое изображение.</p>{% endif %}
+    {% endif %}
     {% if perms_lacking %}
         <p>Для удаления файла недостаточно прав на удаление связанных объектов:</p>
         <ul>{% for obj in perms_lacking %}<li>{{ obj }}</li>{% endfor %}</ul>
-    {% elif protected %}
-        {% if protected_pages or protected_site_settings %}
-            <p>Файл нельзя удалить, пока он используется:</p>
-            <ul>{% for page in protected_pages %}<li>{{ page.title }} — {{ page.states|join:", " }}</li>{% endfor %}{% if protected_site_settings %}<li>Настройки сайта — логотип или иконка</li>{% endif %}</ul>
-            {% if protected_pages %}<p>Удалите файл из черновика каждой страницы. Если файл есть в опубликованной версии, опубликуйте изменения или снимите страницу с публикации.</p>{% endif %}
-            {% if protected_site_settings %}<p>Уберите файл из настроек сайта или выберите другое изображение.</p>{% endif %}
-        {% else %}
-            <p>Файл нельзя удалить, поскольку он используется в следующих объектах:</p>
-            <ul>{% for obj in protected %}<li>{{ obj }}</li>{% endfor %}</ul>
-        {% endif %}
-    {% else %}
+    {% endif %}
+    {% if protected %}
+        <p>Файл нельзя удалить, поскольку он используется в следующих объектах:</p>
+        <ul>{% for obj in protected %}<li>{{ obj }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if not blocked %}
         <p>Удалить файл «{{ object }}»?{% if has_related_objects %} Вместе с ним будут удалены перечисленные связанные объекты.{% endif %}</p>
         {% if has_related_objects %}
             {% include "admin/includes/object_delete_summary.html" %}

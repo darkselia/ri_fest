@@ -21,6 +21,7 @@ from django.urls import path, reverse
 from django.utils.decorators import method_decorator
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.text import capfirst
 from django.views.decorators.csrf import csrf_protect
 from unfold.admin import ModelAdmin, StackedInline
 from unfold.contrib.forms.widgets import WysiwygWidget
@@ -101,17 +102,28 @@ class DeleteFileDialogForm(BaseDialogForm):
                 for state, label in PageVersion.State.choices
                 if state in page["states"]
             ]
+        site_settings_used = SiteSettings.objects.filter(
+            Q(logo=self.obj) | Q(favicon=self.obj)
+        ).exists()
+        known_models = ([PageBlock] if pages else []) + (
+            [SiteSettings] if site_settings_used else []
+        )
+        known_prefixes = tuple(
+            f"{capfirst(model._meta.verbose_name)}:" for model in known_models
+        )
         return {
             "object": self.obj,
             "deleted_objects": self.deleted,
             "model_count": self.counts.items(),
             "has_related_objects": sum(self.counts.values()) > 1,
-            "perms_lacking": self.perms_lacking,
-            "protected": self.protected,
+            "perms_lacking": self.perms_lacking
+            - ({str(SiteSettings._meta.verbose_name)} if site_settings_used else set()),
+            "protected": [
+                item for item in self.protected if not item.startswith(known_prefixes)
+            ],
             "protected_pages": list(pages.values()),
-            "protected_site_settings": SiteSettings.objects.filter(
-                Q(logo=self.obj) | Q(favicon=self.obj)
-            ).exists(),
+            "protected_site_settings": site_settings_used,
+            "blocked": bool(self.perms_lacking or self.protected),
         }
 
 
@@ -119,6 +131,41 @@ DELETE_FILE_DIALOG = {
     "title": "Удалить файл",
     "form_submit_text": "Удалить файл",
     "form_class": DeleteFileDialogForm,
+}
+
+
+class DeletePageDialogForm(BaseDialogForm):
+    form_before_template = "admin/content/page/delete_dialog_details.html"
+
+    def __init__(self, request, object_id=None, *args, **kwargs):
+        super().__init__(request, object_id, *args, **kwargs)
+        self.obj = get_object_or_404(Page, pk=object_id)
+        model_admin = admin.site._registry[Page]
+        if not model_admin.has_delete_permission(request, self.obj):
+            raise PermissionDenied
+        _, _, self.perms_lacking, self.protected = model_admin.get_deleted_objects(
+            [self.obj], request
+        )
+
+    def clean(self):
+        data = super().clean()
+        if self.perms_lacking or self.protected:
+            raise ValidationError("Эту страницу нельзя удалить.")
+        return data
+
+    def get_before_template_context(self, request, object_id):
+        return {
+            "object": self.obj,
+            "perms_lacking": self.perms_lacking,
+            "protected": self.protected,
+            "has_links": SiteLink.objects.filter(page=self.obj).exists(),
+        }
+
+
+DELETE_PAGE_DIALOG = {
+    "title": "Удалить страницу",
+    "form_submit_text": "Удалить страницу",
+    "form_class": DeletePageDialogForm,
 }
 
 
@@ -673,6 +720,7 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
             + forms.Media(
                 css={"all": ("css/schema_editor.css", "css/content_blocks.css")},
                 js=(
+                    "js/admin_confirmation_dialog.js",
                     "js/schema_controls.js",
                     "js/content_page.js",
                     "js/content_blocks.js",
@@ -703,6 +751,11 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
     def get_urls(self):
         return [
             path(
+                "<int:object_id>/delete-dialog/",
+                self.admin_site.admin_view(self.delete_page_dialog),
+                name="content_page_delete_dialog",
+            ),
+            path(
                 "preview/",
                 self.admin_site.admin_view(self.preview_page),
                 name="content_page_preview",
@@ -714,6 +767,22 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
             ),
             *super().get_urls(),
         ]
+
+    @action(dialog=DELETE_PAGE_DIALOG)
+    def delete_page_dialog(self, request, form, object_id):
+        response = self.delete_view(request, str(object_id))
+        if response.status_code in (301, 302, 303):
+            return HttpResponse(headers={"HX-Redirect": response.url})
+        refreshed = DeletePageDialogForm(request=request, object_id=object_id)
+        return render(
+            request,
+            "unfold/helpers/dialog.html",
+            {
+                "dialog": DELETE_PAGE_DIALOG,
+                "form": refreshed,
+                "form_submit_text": DELETE_PAGE_DIALOG["form_submit_text"],
+            },
+        )
 
     def copy_blocks(self, request, object_id):
         if request.method != "GET":
@@ -756,7 +825,10 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
             request,
             "content/page.html",
             {
-                "version": {"title": request.POST.get("title", "")},
+                "version": {
+                    "title": request.POST.get("title", ""),
+                    "page": {"is_home": request.POST.get("preview_is_home") == "1"},
+                },
                 "blocks": prepare_blocks(blocks, request.user),
                 "preview": True,
             },
