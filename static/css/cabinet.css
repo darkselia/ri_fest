@@ -117,7 +117,7 @@
     gap: 16px;
 }
 
-.profile-editor > :is(.profile-editor__column, .profile-editor__email, .profile-editor__password, .profile-editor__delete) {
+.profile-editor > :is(.profile-editor__column, .profile-editor__email, .profile-editor__password, .profile-editor__session, .profile-editor__delete) {
     min-width: 0;
     padding: 18px 0;
     border-bottom: 1px solid var(--color-border);
@@ -252,7 +252,7 @@
 }
 
 .profile-editor summary:hover {
-    background: var(--color-paper);
+    background: var(--color-background);
 }
 
 .profile-editor details[open] summary::after {

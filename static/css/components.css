@@ -56,7 +56,7 @@
 }
 
 .button--secondary:hover {
-    background: var(--color-paper);
+    background: var(--color-background);
 }
 
 .button--danger {

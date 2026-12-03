@@ -3,12 +3,15 @@ html:root {
     --color-accent: #c52117;
     --color-ink: #202020;
     --color-muted: #686359;
-    --color-paper: #f0ece0;
+    --color-background: #fdf7f1;
     --color-surface: #fffdf7;
     --color-surface-border: #a69e8d;
     --color-border: #d7d1c3;
     --color-white: #fffdf7;
     --color-yellow: #f9de6d;
+    --color-orange: #f8b02a;
+    --color-header-background: #faf2e9;
+    --color-festival-background: #f6e9da;
     --color-accent-hover: color-mix(in srgb, var(--color-accent), black 14%);
     --color-withdrawn: #6b4983;
     --color-withdrawn-bg: #eee5f3;
@@ -28,7 +31,7 @@ html:root {
     --admin-accent-fg: #fff;
     --admin-focus: var(--color-primary-600);
     --admin-panel-bg: var(--color-surface);
-    --admin-page-bg: var(--color-paper);
+    --admin-page-bg: var(--color-background);
     --admin-panel-muted: var(--color-base-50);
     --admin-subtle-text: var(--color-base-600);
     /* Оттенки и нейтральные цвета Unfold. */
@@ -59,11 +62,13 @@ html:root {
 :root.dark {
     --color-ink: #f9f7f0;
     --color-muted: #c7bfb0;
-    --color-paper: #151411;
+    --color-background: #151411;
     --color-surface: #202020;
     --color-surface-border: #a49d8f;
     --color-border: #4d4942;
     --color-white: #fffdf7;
+    --color-header-background: #202020;
+    --color-festival-background: #302d29;
     --color-info: #a8ccff;
     --color-info-bg: #24354d;
     --color-withdrawn: #e2c5f2;

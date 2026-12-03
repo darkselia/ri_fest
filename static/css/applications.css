@@ -81,7 +81,7 @@
 }
 
 .application-filters a[aria-current=page] {
-    background: var(--color-paper);
+    background: var(--color-background);
 }
 
 .application-list {
@@ -203,7 +203,7 @@
 .application-note {
     border-left: 3px solid var(--color-accent);
     padding: 12px 18px;
-    background: var(--color-paper);
+    background: var(--color-background);
 }
 
 .application-answers {

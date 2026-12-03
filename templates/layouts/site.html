@@ -1,69 +1,111 @@
 {% load static %}
 <!DOCTYPE html>
 <html lang="ru">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="color-scheme" content="light">
-        <title>{% block title %}{{ content_site_name|default:"РИ-фест" }}{% endblock %}</title>
-        {% if site_settings.favicon_id %}
-            <link rel="icon"
-                  href="{% url 'site_image' 'favicon' %}?v={{ site_settings.favicon_id }}">
-        {% else %}
-            <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
-        {% endif %}
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap"
-              rel="stylesheet">
-        <link rel="stylesheet" href="{% static 'css/theme.css' %}">
-        <link rel="stylesheet" href="{% static 'css/site.css' %}">
-        <link rel="stylesheet" href="{% static 'css/components.css' %}">
-        {% block extra_css %}{% endblock %}
-    </head>
-    <body class="site-page {% block body_class %}{% endblock %}">
-        <a class="skip-link" href="#main-content">Перейти к содержимому</a>
-        <header class="site-header">
-            <nav class="site-nav container" aria-label="Основная навигация">
-                <a class="site-nav__brand" href="{% url 'home' %}">{% if site_settings.logo_id %}<img class="site-nav__logo"
-                                                                                                      src="{% url 'site_image' 'logo' %}?v={{ site_settings.logo_id }}"
-                                                                                                      alt="">{% endif %}{{ content_site_name|default:"РИ-фест" }}<span class="text-accent" aria-hidden="true">.</span></a>
-                {% if site_header_links %}
-                    <div class="site-nav__links" aria-label="Разделы сайта">{% for link in site_header_links %}<a href="{{ link.url }}">{{ link.title }}</a>{% endfor %}</div>
-                    <details class="site-nav__menu"><summary>Меню</summary><div>{% for link in site_header_links %}<a href="{{ link.url }}">{{ link.title }}</a>{% endfor %}</div></details>
-                {% endif %}
-                {% if user.is_authenticated %}
-                    <div class="site-nav__user">
-                        <a class="site-nav__action"
-                           href="{% url 'accounts:home' %}">Личный кабинет</a>
-                        <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="site-nav__action" type="submit">Выйти</button></form>
-                    </div>
-                {% else %}
-                    <a class="site-nav__action" href="{% url 'accounts:login' %}">Войти</a>
-                {% endif %}
-            </nav>
-        </header>
-        <main class="site-main" id="main-content" tabindex="-1">
-            <div class="container">
-                {% if messages %}
-                    <div class="site-messages">
-                        {% for message in messages %}
-                            {% if message.level >= 40 %}
-                                {% include "components/notice.html" with text=message tags=message.tags style="site" error=True only %}
-                            {% else %}
-                                {% include "components/notice.html" with text=message tags=message.tags style="site" only %}
-                            {% endif %}
-                        {% endfor %}
-                    </div>
-                {% endif %}
-                {% block content %}{% endblock %}
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>{% block title %}{{ content_site_name|default:"РИ-фест" }}{% endblock %}</title>
+    {% if site_settings.favicon_id %}
+        <link rel="icon"
+              href="{% url 'site_image' 'favicon' %}?v={{ site_settings.favicon_id }}">
+    {% else %}
+        <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
+    {% endif %}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap"
+          rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}">
+    <link rel="stylesheet" href="{% static 'css/site.css' %}">
+    <link rel="stylesheet" href="{% static 'css/components.css' %}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body class="site-page {% block body_class %}{% endblock %}">
+<a class="skip-link" href="#main-content">Перейти к содержимому</a>
+<header class="site-header">
+    <nav class="site-nav container" aria-label="Основная навигация">
+        <a class="site-nav__brand" href="{% url 'home' %}"
+           aria-label="{{ content_site_name|default:'РИ-фест' }} — главная">{% if site_settings.logo_id %}
+            <img class="site-nav__logo"
+                 src="{% url 'site_image' 'logo' %}?v={{ site_settings.logo_id }}"
+                 alt="">{% endif %}
+            <span
+                {% if site_settings.logo_id %}
+                    class="site-nav__brand-name"
+                {% endif %}>
+                {{ content_site_name|default:"РИ-фест" }}
+                <span class="text-accent" aria-hidden="true">
+                    .
+                </span>
+            </span>
+        </a>
+        {% if site_header_links %}
+            <div class="site-nav__links" aria-label="Разделы сайта">
+                {% for link in site_header_links %}{% if site_header_links|length <= 4 or forloop.counter <= 3 %}
+                    <a href="{{ link.url }}">{{ link.title }}</a>{% endif %}{% endfor %}
+                {% if site_header_links|length > 4 %}
+                    <details class="site-nav__more">
+                        <summary>Ещё
+                            <svg aria-hidden="true" viewBox="0 0 24 24">
+                                <path d="M4 6h16M4 12h16M4 18h16"></path>
+                            </svg>
+                        </summary>
+                        <div>{% for link in site_header_links %}{% if forloop.counter > 3 %}
+                            <a href="{{ link.url }}">{{ link.title }}</a>{% endif %}{% endfor %}</div>
+                    </details>{% endif %}
             </div>
-        </main>
-        <footer class="site-footer container">
-            <span>Сибирский фестиваль ролевых игр</span>
-            <nav class="site-footer__links" aria-label="Сообщества РИ-феста">
-                {% for link in site_footer_links %}<a href="{{ link.url }}"{% if link.external %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ link.title }}</a>{% endfor %}
-            </nav>
-        </footer>
-    </body>
+        {% endif %}
+        {% if user.is_authenticated %}
+            <div class="site-nav__user">
+                <a class="site-nav__action"
+                   href="{% url 'accounts:home' %}">Личный кабинет</a>
+            </div>
+        {% else %}
+            <a class="site-nav__action" href="{% url 'accounts:login' %}">Войти</a>
+        {% endif %}
+        {% if site_header_links %}
+            <details class="site-nav__menu">
+                <summary aria-label="Разделы сайта">
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                        <path d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </summary>
+                <div>{% for link in site_header_links %}<a href="{{ link.url }}">{{ link.title }}</a>{% endfor %}</div>
+            </details>{% endif %}
+    </nav>
+</header>
+<main class="site-main" id="main-content" tabindex="-1">
+    <div class="container">
+        {% if messages %}
+            <div class="site-messages">
+                {% for message in messages %}
+                    {% if message.level >= 40 %}
+                        {% include "components/notice.html" with text=message tags=message.tags style="site" error=True only %}
+                    {% else %}
+                        {% include "components/notice.html" with text=message tags=message.tags style="site" only %}
+                    {% endif %}
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+    </div>
+</main>
+<footer class="site-footer">
+    <div class="site-footer__inner container">
+        <a class="site-footer__brand" href="{% url 'home' %}">{% if site_settings.logo_id %}
+            <img class="site-nav__logo" src="{% url 'site_image' 'logo' %}?v={{ site_settings.logo_id }}"
+                 alt="">{% endif %}{{ content_site_name|default:"РИ-фест" }}</a>
+        <nav class="site-footer__links" aria-label="Ссылки футера">
+            {% for link in site_footer_links %}
+                {% if forloop.counter0|divisibleby:4 %}
+                    <div class="site-footer__column">{% endif %}
+            <a href="{{ link.url }}"{% if link.external %} target="_blank"
+               rel="noopener noreferrer"{% endif %}>{{ link.title }}</a>
+            {% if forloop.counter|divisibleby:4 or forloop.last %}</div>{% endif %}
+            {% endfor %}
+        </nav>
+    </div>
+</footer>
+</body>
 </html>
