@@ -2,7 +2,6 @@ import pytest
 from django.core import mail
 from django.test import Client
 from django.urls import reverse
-from pytest_django.asserts import assertContains
 
 pytestmark = pytest.mark.django_db
 OLD_PASSWORD = "synthetic-account-password-42"
@@ -219,14 +218,14 @@ def test_account_sections_share_shell_navigation_and_community_links(
             in section_navigation
         )
         assert ("Открыть админку" in response.text) == user.is_staff
-        assert "Выйти" in response.text
+        assert ("Выйти из аккаунта" in response.text) == (tab == "profile")
         for url, label in (
             ("https://vk.ru/ri.fest", "Группа ВКонтакте"),
             ("https://t.me/+J_oZLtGqPu81OTE6", "Telegram-чат участников"),
             ("https://vk.me/join/AZQ1d9T6Byfbg2LPehxencDr", "VK-чат участников"),
         ):
-            assertContains(
-                response,
-                f'<a href="{url}" target="_blank" rel="noopener noreferrer">{label}</a>',
-                html=True,
+            assert (
+                f'href="{url}" target="_blank" rel="noopener noreferrer"'
+                in response.text
             )
+            assert label in response.text

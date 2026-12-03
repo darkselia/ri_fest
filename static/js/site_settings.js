@@ -72,6 +72,11 @@ window.addEventListener("load", () => {
         const template = section.querySelector("[data-link-outline-template]");
         const prefix = JSON.parse(formset.dataset.inlineFormset).options.prefix;
         let rows = [...formset.querySelectorAll(":scope > .form-group:not(.empty-form)")];
+        rows = rows.filter(row => {
+            if (!row.querySelector('[name$="-DELETE"]')?.checked) return true;
+            row.style.display = "none";
+            return false;
+        });
         let selected = rows.find(row => row.querySelector(".errorlist")) || rows[0];
 
         const updatePositions = () => rows.forEach((row, index) => {
@@ -130,19 +135,11 @@ window.addEventListener("load", () => {
                 const visibilityButton = row.querySelector("[data-link-visibility]");
                 window.schemaControls.visibility(row.querySelector(".schema-card"),
                     visible ? visible.checked : row.dataset.originalVisible === "true", visibilityButton, "ссылку");
-                const deleted = row.querySelector('[name$="-DELETE"]');
-                const deleteButton = row.querySelector("[data-link-delete]");
-                if (deleteButton) {
-                    const label = deleted?.checked ? "Восстановить ссылку" : "Удалить ссылку";
-                    deleteButton.title = label;
-                    deleteButton.setAttribute("aria-label", label);
-                    deleteButton.querySelector(".material-symbols-outlined").textContent = deleted?.checked ? "undo" : "delete";
-                }
                 item.querySelector(".schema-outline__number").textContent = index + 1;
                 item.querySelector(".schema-outline__summary").textContent = title ? (title.value || "Без названия") : (row.dataset.originalTitle || "Без названия");
                 const note = item.querySelector("[data-link-hidden]");
-                note.hidden = !(deleted?.checked || (visible ? !visible.checked : row.dataset.originalVisible === "false"));
-                note.textContent = deleted?.checked ? "Удалена" : "Скрыта";
+                note.hidden = visible ? visible.checked : row.dataset.originalVisible !== "false";
+                note.textContent = "Скрыта";
                 choose.setAttribute("aria-pressed", String(row === selected));
                 if (window.matchMedia("(width < 800px)").matches) choose.setAttribute("aria-expanded", String(row === selected));
                 const toggle = () => {
@@ -184,9 +181,14 @@ window.addEventListener("load", () => {
             }
             const deleteButton = event.target.closest("[data-link-delete]");
             if (deleteButton) {
-                const checkbox = deleteButton.closest(".form-group").querySelector('[name$="-DELETE"]');
-                checkbox.checked = !checkbox.checked;
-                render();
+                const row = deleteButton.closest(".form-group");
+                const checkbox = row.querySelector('[name$="-DELETE"]');
+                checkbox.checked = true;
+                row.style.display = "none";
+                rows = rows.filter(item => item !== row);
+                if (selected === row) selected = rows[0];
+                updatePositions();
+                checkbox.dispatchEvent(new Event("change", {bubbles: true}));
                 return;
             }
             const button = event.target.closest("[data-link-move]");

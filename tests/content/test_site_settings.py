@@ -9,6 +9,45 @@ from content.models import ContentFile, Page, PageVersion, SiteLink, SiteSetting
 
 
 @pytest.mark.django_db
+def test_link_is_deleted_when_settings_are_saved(client, admin_user):
+    site = SiteSettings.objects.get(pk=1)
+    link = SiteLink.objects.create(
+        settings=site, placement="header", title="Удалить", url="/x/"
+    )
+    client.force_login(admin_user)
+    assert SiteLink.objects.filter(pk=link.pk).exists()
+    footer = list(SiteLink.objects.filter(placement="footer"))
+    data = {
+        "name": "Сохранено",
+        "_save": "1",
+        "header_links-TOTAL_FORMS": "1",
+        "header_links-INITIAL_FORMS": "1",
+        "header_links-MIN_NUM_FORMS": "0",
+        "header_links-MAX_NUM_FORMS": "1000",
+        "header_links-0-id": str(link.pk),
+        "header_links-0-DELETE": "on",
+        "footer_links-TOTAL_FORMS": str(len(footer)),
+        "footer_links-INITIAL_FORMS": str(len(footer)),
+        "footer_links-MIN_NUM_FORMS": "0",
+        "footer_links-MAX_NUM_FORMS": "1000",
+    }
+    for i, item in enumerate(footer):
+        data.update(
+            {
+                f"footer_links-{i}-id": str(item.pk),
+                f"footer_links-{i}-title": item.title,
+                f"footer_links-{i}-url": item.url,
+                f"footer_links-{i}-position": str(item.position),
+                f"footer_links-{i}-visible": "on",
+            }
+        )
+    response = client.post(reverse("admin:content_sitesettings_change", args=[1]), data)
+    assert response.status_code == 302
+    assert not SiteLink.objects.filter(pk=link.pk).exists()
+    assert SiteSettings.objects.get(pk=1).name == "Сохранено"
+
+
+@pytest.mark.django_db
 def test_links_follow_publication_and_address(client):
     settings = SiteSettings.objects.get(pk=1)
     page = Page.objects.create(slug="draft-address", published_slug="old-address")

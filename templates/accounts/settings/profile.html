@@ -103,6 +103,13 @@
                     </form>
                 </details>
             </section>
+            <section class="profile-editor__session">
+                <h2>Сеанс</h2>
+                <form method="post" action="{% url 'accounts:logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="button button--secondary">Выйти из аккаунта</button>
+                </form>
+            </section>
             <section class="profile-editor__delete">
                 <h2>Удаление аккаунта</h2>
                 <p class="muted">Удаление необходимо подтвердить текущим паролем.</p>
