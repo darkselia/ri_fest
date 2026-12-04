@@ -42,7 +42,8 @@
                      aria-live="polite"
                      data-payment-status>
                     {% for errors in payment_form.errors.values %}
-                        {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+                        {% for error in errors %}<p>{{ error }}</p>
+                        {% endfor %}
                     {% endfor %}
                 </div>
                 <button type="button" data-payment-refresh hidden>Обновить оплату</button>

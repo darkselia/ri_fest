@@ -207,7 +207,7 @@ class SiteContentPermissionMixin:
 @admin.register(ContentFile)
 class ContentFileAdmin(SiteContentPermissionMixin, ModelAdmin):
     class Media:
-        js = ("js/admin_confirmation_dialog.js",)
+        js = ("admin/admin_confirmation_dialog.js",)
 
     form = ContentFileForm
     list_display = ("preview", "original_name", "created_at", "download")
@@ -586,8 +586,8 @@ class SiteSettingsAdmin(SiteContentPermissionMixin, ModelAdmin):
     save_on_top = False
 
     class Media:
-        css = {"all": ("css/schema_editor.css", "css/site_settings.css")}
-        js = ("js/schema_controls.js", "js/site_settings.js")
+        css = {"all": ("admin/editors/editor.css", "admin/editors/site_settings.css")}
+        js = ("admin/editors/schema_controls.js", "admin/editors/site_settings.js")
 
     def get_form(self, request, obj=None, **kwargs):
         form = super().get_form(request, obj, **kwargs)
@@ -718,12 +718,17 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
             + UnfoldAdminSelect2Widget().media
             + WysiwygWidget().media
             + forms.Media(
-                css={"all": ("css/schema_editor.css", "css/content_blocks.css")},
+                css={
+                    "all": (
+                        "admin/editors/editor.css",
+                        "admin/editors/content_blocks.css",
+                    )
+                },
                 js=(
-                    "js/admin_confirmation_dialog.js",
-                    "js/schema_controls.js",
-                    "js/content_page.js",
-                    "js/content_blocks.js",
+                    "admin/admin_confirmation_dialog.js",
+                    "admin/editors/schema_controls.js",
+                    "admin/editors/content_page.js",
+                    "admin/editors/content_blocks.js",
                 ),
             )
         )

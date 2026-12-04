@@ -1,17 +1,17 @@
 {% extends "layouts/auth.html" %}
 {% block auth_content %}
     {% if changed %}
-        <p class="muted">Email подтверждён и изменён. Теперь для входа используйте <strong>{{ new_email }}</strong>.</p>
+        <p class="auth-layout__description">Email подтверждён и изменён. Теперь для входа используйте <strong>{{ new_email }}</strong>.</p>
         <a class="button" href="{% url 'accounts:login' %}">Перейти ко входу</a>
     {% elif valid_link %}
         <form method="post" class="account-form">
             {% csrf_token %}
-            <p class="muted">Подтвердите новый адрес <strong>{{ new_email }}</strong>. После подтверждения он станет адресом для входа и восстановления пароля.</p>
-            <button type="submit" class="button">Подтвердить и изменить email</button>
+            <p class="auth-layout__description">Подтвердите новый адрес <strong>{{ new_email }}</strong>. После подтверждения он станет адресом для входа и восстановления пароля.</p>
+            {% include "components/button.html" with label="Подтвердить и изменить email" only %}
         </form>
     {% else %}
         {% include "components/notice.html" with text=error_message|default:"Ссылка недействительна, уже использована или срок её действия истёк." style="form" error=True only %}
-        <p class="muted">Повторно отправить письмо или изменить адрес можно в личном кабинете.</p>
+        <p class="auth-layout__description">Повторно отправить письмо или изменить адрес можно в личном кабинете.</p>
     {% endif %}
 {% endblock %}
 {% block auth_links %}

@@ -3,22 +3,17 @@
     <div{% if account_tab == 'profile' %} class="profile-editor"{% endif %}>
         <div class="profile-editor__column">
             {% if account_tab == "profile" %}<h2>Как к вам обращаться</h2>{% endif %}
-            {% if description %}<p class="account-description muted">{{ description }}</p>{% endif %}
+            {% if description %}<p class="account-description profile-editor__description">{{ description }}</p>{% endif %}
             <form method="post"
                   action="{% url 'accounts:profile' %}"
                   class="account-form"
                   aria-label="{{ title }}">
                 {% csrf_token %}
-                {% if form.non_field_errors %}
-                    {% include "components/notice.html" with text=form.non_field_errors style="form" error=True only %}
+                {% if account_tab == "profile" %}
+                    {% include "components/forms/account_fields.html" with no_suffix=True %}
+                {% else %}
+                    {% include "components/forms/account_fields.html" %}
                 {% endif %}
-                {% for field in form %}
-                    {% if account_tab == "profile" %}
-                        {% include "components/forms/field.html" with no_suffix=True %}
-                    {% else %}
-                        {% include "components/forms/field.html" %}
-                    {% endif %}
-                {% endfor %}
                 <button type="submit"
                         class="button{% if account_tab == 'profile' %} button--secondary{% endif %}">{% if account_tab == "profile" %}Сохранить имя{% else %}{{ submit_label }}{% endif %}</button>
             </form>
@@ -29,17 +24,16 @@
                 <div class="profile-editor__identity">
                     <p class="profile-editor__address">{{ user.email }}</p>
                     {% if user.email_verified_at %}
-                        <p class="email-status email-status--confirmed">Email подтверждён</p>
+                        {% include "components/status_badge.html" with label="Email подтверждён" variant="success" only %}
                     {% else %}
-                        <p class="email-status email-status--pending">Email не подтверждён</p>
+                        {% include "components/status_badge.html" with label="Email не подтверждён" only %}
                     {% endif %}
                 </div>
                 {% if not user.email_verified_at %}
                     <p class="field-help">Для подтверждения перейдите по ссылке из письма.</p>
                     <form method="post" action="{% url 'accounts:activation_resend' %}">
                         {% csrf_token %}
-                        <button type="submit"
-                                class="button button--secondary">Отправить письмо повторно</button>
+                        {% include "components/button.html" with label="Отправить письмо повторно" variant="secondary" only %}
                     </form>
                 {% endif %}
                 {% if user.pending_email %}
@@ -50,13 +44,11 @@
                         <div class="email-change-pending__actions">
                             <form method="post" action="{% url 'accounts:email_change_resend' %}">
                                 {% csrf_token %}
-                                <button type="submit"
-                                        class="button button--secondary">Отправить письмо повторно</button>
+                                {% include "components/button.html" with label="Отправить письмо повторно" variant="secondary" only %}
                             </form>
                             <form method="post" action="{% url 'accounts:email_change_cancel' %}">
                                 {% csrf_token %}
-                                <button type="submit"
-                                        class="button button--secondary">Отменить изменение</button>
+                                {% include "components/button.html" with label="Отменить изменение" variant="secondary" only %}
                             </form>
                         </div>
                     </div>
@@ -72,14 +64,8 @@
                           action="{% url 'accounts:email_change' %}"
                           class="account-form">
                         {% csrf_token %}
-                        {% if email_change_form.non_field_errors %}
-                            {% include "components/notice.html" with text=email_change_form.non_field_errors style="form" error=True only %}
-                        {% endif %}
-                        {% for field in email_change_form %}
-                            {% include "components/forms/field.html" %}
-                        {% endfor %}
-                        <button type="submit"
-                                class="button button--secondary">Изменить email</button>
+                        {% include "components/forms/account_fields.html" with form=email_change_form %}
+                        {% include "components/button.html" with label="Изменить email" variant="secondary" only %}
                     </form>
                 </details>
             </aside>
@@ -92,14 +78,8 @@
                           action="{% url 'accounts:password_change' %}"
                           class="account-form">
                         {% csrf_token %}
-                        {% if password_form.non_field_errors %}
-                            {% include "components/notice.html" with text=password_form.non_field_errors style="form" error=True only %}
-                        {% endif %}
-                        {% for field in password_form %}
-                            {% include "components/forms/field.html" %}
-                        {% endfor %}
-                        <button type="submit"
-                                class="button button--secondary">Сохранить пароль</button>
+                        {% include "components/forms/account_fields.html" with form=password_form %}
+                        {% include "components/button.html" with label="Сохранить пароль" variant="secondary" only %}
                     </form>
                 </details>
             </section>
@@ -107,12 +87,12 @@
                 <h2>Сеанс</h2>
                 <form method="post" action="{% url 'accounts:logout' %}">
                     {% csrf_token %}
-                    <button type="submit" class="button button--secondary">Выйти из аккаунта</button>
+                    {% include "components/button.html" with label="Выйти из аккаунта" variant="secondary" only %}
                 </form>
             </section>
             <section class="profile-editor__delete">
                 <h2>Удаление аккаунта</h2>
-                <p class="muted">Удаление необходимо подтвердить текущим паролем.</p>
+                <p class="profile-editor__description">Удаление необходимо подтвердить текущим паролем.</p>
                 <a class="button button--secondary"
                    href="{% url 'accounts:delete' %}">Удалить аккаунт</a>
             </section>

@@ -7,7 +7,7 @@
     {% endif %}
     <form method="post" class="application-actions">
         {% csrf_token %}
-        <button type="submit" class="button button--danger">Удалить черновик</button>
+        {% include "components/button.html" with label="Удалить черновик" variant="danger" only %}
         <a class="button button--secondary" href="{% url 'accounts:home' %}">Отмена</a>
     </form>
 {% endblock %}

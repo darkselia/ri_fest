@@ -1,7 +1,7 @@
 {% extends "layouts/site.html" %}
 {% load static %}
 {% block extra_css %}
-    <link rel="stylesheet" href="{% static 'css/home.css' %}">
+    <link rel="stylesheet" href="{% static 'site/home.css' %}">
 {% endblock %}
 {% block content %}
     <section class="home-hero" aria-labelledby="home-title">
@@ -11,10 +11,10 @@
             <h1 id="home-title">
                 Сибирский фестиваль
                 <br>
-                <span class="text-accent">ролевых игр</span>
+                <span class="home-hero__accent">ролевых игр</span>
             </h1>
             <p class="home-hero__description">Сайт готовится к запуску.</p>
-            <p class="muted">Участники и организаторы входят через одну форму.</p>
+            <p class="home-hero__note">Участники и организаторы входят через одну форму.</p>
             <div class="home-hero__actions">
                 {% if user.is_authenticated %}
                     <a class="button"

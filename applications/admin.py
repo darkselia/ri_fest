@@ -25,6 +25,7 @@ from django.db.models import (
 )
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils.formats import number_format
@@ -900,11 +901,13 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
         state = obj.status
         if obj.status == "active" and get_effective_status(obj.festival) == "archived":
             state = "archived"
-        modifier = "archive" if state == "archived" else state
-        return format_html(
-            '<span class="application-badge application-badge--{}">{}</span>',
-            modifier,
-            Application.Status(state).label,
+        return render_to_string(
+            "components/application_status.html",
+            {
+                "status": state,
+                "archived": state == "archived",
+                "label": Application.Status(state).label,
+            },
         )
 
     def has_delete_permission(self, request, obj=None):

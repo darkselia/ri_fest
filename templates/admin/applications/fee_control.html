@@ -23,10 +23,13 @@
             </div>
             <noscript>
                 {% if row.locked %}
-                    {% component "unfold/components/button.html" with type="submit" form=row.form_id name="fee_action" value="replace" variant="default" size="sm" %}Сохранить тариф{% endcomponent %}
-                    {% component "unfold/components/button.html" with type="submit" form=row.form_id name="fee_action" value="unlock" variant="default" size="sm" %}Снять фиксацию{% endcomponent %}
+                    {% component "unfold/components/button.html" with type="submit" form=row.form_id name="fee_action" value="replace" variant="default" size="sm" %}Сохранить тариф
+                    {% endcomponent %}
+                    {% component "unfold/components/button.html" with type="submit" form=row.form_id name="fee_action" value="unlock" variant="default" size="sm" %}Снять фиксацию
+                    {% endcomponent %}
                 {% else %}
-                    {% component "unfold/components/button.html" with type="submit" form=row.form_id name="fee_action" value="lock" variant="default" size="sm" %}Зафиксировать тариф{% endcomponent %}
+                    {% component "unfold/components/button.html" with type="submit" form=row.form_id name="fee_action" value="lock" variant="default" size="sm" %}Зафиксировать тариф
+                    {% endcomponent %}
                 {% endif %}
             </noscript>
         </div>

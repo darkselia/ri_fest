@@ -2,8 +2,8 @@
 {% load static %}
 {% block extrahead %}
     {{ block.super }}
-    <link rel="stylesheet" href="{% static 'css/application_form.css' %}">
+    <link rel="stylesheet" href="{% static 'shared/application_form.css' %}">
     <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
-    <script src="{% static 'js/admin_sidebar.js' %}"></script>
-    <script src="{% static 'js/admin_table_scroll.js' %}" defer></script>
+    <script src="{% static 'admin/admin_sidebar.js' %}"></script>
+    <script src="{% static 'admin/lists/admin_table_scroll.js' %}" defer></script>
 {% endblock %}

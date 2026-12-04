@@ -21,7 +21,7 @@ def test_home_renders_public_placeholder(client):
 def test_home_connects_discoverable_stylesheet_and_original_brand(client):
     response = client.get(reverse("home"))
 
-    assert 'href="/static/css/site.css"' in response.text
-    assert finders.find("css/site.css") is not None
+    assert 'href="/static/site/site.css"' in response.text
+    assert finders.find("site/site.css") is not None
     assert 'src="/static/brand/ri-fest-2027-avatar.png"' in response.text
     assert finders.find(os.path.normpath("brand/ri-fest-2027-avatar.png")) is not None

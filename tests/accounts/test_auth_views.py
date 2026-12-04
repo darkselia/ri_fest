@@ -374,8 +374,8 @@ def test_account_navigation_and_registration_field_hints(client):
         response = client.get(reverse(f"accounts:{route}"))
         assert "Ко входу" in response.text
         assert "На главную" not in response.text
-        # Only the header logo links to the home page.
-        assert response.text.count('href="/"') == 1
+        # The header and footer brands both link to the home page.
+        assert response.text.count('href="/"') == 2
     registration = client.get(reverse("accounts:register"))
     form = registration.context["form"]
     assert not form.fields["password1"].help_text

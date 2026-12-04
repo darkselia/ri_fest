@@ -1,9 +1,9 @@
 {% extends "applications/base.html" %}
 {% block account_content %}
     {% include "components/history_back.html" %}
-    <div class="application-heading"><h2>{{ festival.name }}</h2><span class="application-badge{% if application.status == 'withdrawn' %} application-badge--withdrawn{% elif archived %} application-badge--archive{% elif application.status == 'active' %} application-badge--active{% endif %}">{{ status_label }}</span>
+    <div class="application-heading"><h2>{{ festival.name }}</h2>{% include "components/application_status.html" with label=status_label status=application.status archived=archived only %}
     </div>
-    <p class="muted">{{ application.display_name }}</p>
+    <p class="application-description">{{ application.display_name }}</p>
     {% if closed_reason %}<p class="application-note">{{ closed_reason }}</p>{% endif %}
     <dl class="application-answers">
         {% for entry in entries %}
@@ -27,12 +27,12 @@
                 </div>
             {% endfor %}
         {% endif %}
-        {% if fee_entries and application.status != "withdrawn" %}
-            {% for entry in fee_entries %}
-                {% include "components/forms/date_fee.html" %}
-            {% endfor %}
-        {% endif %}
     </dl>
+    {% if fee_entries and application.status != "withdrawn" %}
+        {% for entry in fee_entries %}
+            {% include "components/forms/date_fee.html" %}
+        {% endfor %}
+    {% endif %}
     {% include "components/financial_summary.html" %}
     <div class="application-actions">
         {% if can_edit %}<a class="button"

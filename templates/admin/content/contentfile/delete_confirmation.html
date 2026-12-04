@@ -6,12 +6,14 @@
     {% if perms_lacking %}
         <p class="font-semibold mb-4">Для удаления файла «{{ object }}» недостаточно прав на удаление связанных объектов:</p>
         <ul class="leading-relaxed">
-            {% for obj in perms_lacking %}<li>{{ obj }}</li>{% endfor %}
+            {% for obj in perms_lacking %}<li>{{ obj }}</li>
+            {% endfor %}
         </ul>
     {% elif protected %}
         <p class="font-semibold mb-4">Файл «{{ object }}» нельзя удалить, поскольку он используется в следующих объектах:</p>
         <ul class="leading-relaxed">
-            {% for obj in protected %}<li>{{ obj }}</li>{% endfor %}
+            {% for obj in protected %}<li>{{ obj }}</li>
+            {% endfor %}
         </ul>
     {% else %}
         <p class="font-semibold mb-4">Удалить файл «{{ object }}»? Вместе с ним будут удалены перечисленные связанные объекты.</p>

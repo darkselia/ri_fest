@@ -61,9 +61,11 @@ UNFOLD = {
         {"rel": "icon", "href": "/static/img/favicon.svg", "type": "image/svg+xml"}
     ],
     "STYLES": [
-        lambda request: static("css/theme.css"),
-        lambda request: static("css/components.css"),
-        lambda request: static("css/admin.css"),
+        lambda request: static("shared/theme.css"),
+        lambda request: static("shared/components.css"),
+        lambda request: static("admin/admin.css"),
+        lambda request: static("admin/lists/admin_lists.css"),
+        lambda request: static("admin/applications/admin_finance.css"),
     ],
     "SIDEBAR": {
         "navigation": [

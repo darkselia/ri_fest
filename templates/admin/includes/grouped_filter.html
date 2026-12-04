@@ -1,5 +1,5 @@
 <details class="admin-filter-choice">
-    <summary>{{ group.label }}</summary>
+    {% include "admin/includes/filter_summary.html" with label=group.label only %}
     {% for option in group.options %}
         <label><input type="checkbox"
                       name="{{ input_name }}"

@@ -10,7 +10,7 @@
     <form method="post" class="application-actions">
         {% csrf_token %}
         <input type="hidden" name="confirmation" value="{{ confirmation }}">
-        <button type="submit" class="button">Отозвать анкету</button>
+        {% include "components/button.html" with label="Отозвать анкету" only %}
         <a class="button button--secondary"
            href="{% url 'applications:detail' application.pk %}">Отмена</a>
     </form>

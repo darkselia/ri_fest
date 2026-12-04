@@ -10,7 +10,7 @@
         <div class="formset-wrapper">
             {{ inline_admin_formset.formset.management_form }}
             {% include "unfold/helpers/edit_inline/inline_errors.html" %}
-            <div class="schema-workspace site-links-workspace">
+            <div class="schema-workspace site-links">
                 <div class="schema-outline-column">
                     <div class="schema-outline"
                          data-link-outline
@@ -18,7 +18,7 @@
                          x-sort:config="{handle: '[data-link-drag]', animation: 150}"></div>
                     {% if inline_admin_formset.has_add_permission %}
                         <button type="button"
-                                class="site-link-add"
+                                class="site-links__add"
                                 data-link-add>Добавить ссылку</button>
                     {% endif %}
                 </div>
@@ -54,7 +54,7 @@
                                         </select>
                                     </label>
                                 </div>
-                                <div class="site-link-fields">
+                                <div class="site-links__fields">
                                     {% for fieldset in inline_admin_form %}
                                         {% for line in fieldset %}
                                             {% for field in line %}
@@ -69,17 +69,17 @@
                                     <div class="schema-card__tools">
                                         {% if inline_admin_formset.has_change_permission %}
                                             <button type="button"
-                                                    class="schema-editor-icon site-link-visibility"
+                                                    class="schema-editor-icon site-links__visibility"
                                                     data-link-visibility
                                                     aria-label="Скрыть ссылку"
                                                     title="Скрыть ссылку"><span class="material-symbols-outlined" aria-hidden="true">visibility</span></button>
                                             <button type="button"
-                                                    class="schema-editor-icon site-link-move"
+                                                    class="schema-editor-icon site-links__move"
                                                     data-link-move="-1"
                                                     aria-label="Переместить ссылку выше"
                                                     title="Переместить ссылку выше"><span class="material-symbols-outlined" aria-hidden="true">arrow_upward</span></button>
                                             <button type="button"
-                                                    class="schema-editor-icon site-link-move"
+                                                    class="schema-editor-icon site-links__move"
                                                     data-link-move="1"
                                                     aria-label="Переместить ссылку ниже"
                                                     title="Переместить ссылку ниже"><span class="material-symbols-outlined" aria-hidden="true">arrow_downward</span></button>
@@ -88,13 +88,13 @@
                                             {% if inline_admin_form.original %}
                                                 <span hidden>{{ inline_admin_form.deletion_field.field }}</span>
                                                 <button type="button"
-                                                        class="schema-editor-icon site-link-delete"
+                                                        class="schema-editor-icon site-links__delete"
                                                         data-link-delete
                                                         aria-label="Удалить ссылку"
                                                         title="Удалить ссылку"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>
                                             {% else %}
                                                 <button type="button"
-                                                        class="schema-editor-icon site-link-delete delete-template"
+                                                        class="schema-editor-icon site-links__delete delete-template"
                                                         aria-label="Удалить ссылку"
                                                         title="Удалить ссылку"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>
                                             {% endif %}
@@ -117,7 +117,7 @@
         <template data-link-outline-template>
             <div class="schema-outline__item">
                 <button type="button"
-                        class="schema-editor-icon site-link-toggle"
+                        class="schema-editor-icon site-links__toggle"
                         data-link-toggle
                         aria-label="Раскрыть ссылку"><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></button>
                 <button type="button"

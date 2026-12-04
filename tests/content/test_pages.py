@@ -592,7 +592,12 @@ def test_home_cannot_be_deleted_through_admin(client, organizer):
 def test_page_delete_dialog_deletes_page_and_protects_home(client, admin_user):
     client.force_login(admin_user)
     home = Page.objects.get(is_home=True)
-    assert client.get(reverse("admin:content_page_delete_dialog", args=[home.pk])).status_code == 403
+    assert (
+        client.get(
+            reverse("admin:content_page_delete_dialog", args=[home.pk])
+        ).status_code
+        == 403
+    )
     page = Page.objects.create(slug="delete-page")
     PageVersion.objects.create(page=page, state="draft", title="Удаляемая страница")
     url = reverse("admin:content_page_delete_dialog", args=[page.pk])

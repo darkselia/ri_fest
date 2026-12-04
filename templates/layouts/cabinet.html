@@ -3,17 +3,17 @@
 {% block title %}Личный кабинет — {{ content_site_name|default:"РИ-фест" }}{% endblock %}
 {% block body_class %}account-shell{% endblock %}
 {% block extra_css %}
-    <link rel="stylesheet" href="{% static 'css/cabinet.css' %}">
+    <link rel="stylesheet" href="{% static 'accounts/cabinet.css' %}">
 {% endblock %}
 {% block content %}
     <section aria-labelledby="account-title">
         <div class="account-heading">
             {% firstof user.first_name.strip user.email as greeting_name %}
             <div class="account-heading__copy">
-                <p class="account-kicker">Личный кабинет</p>
+                <p class="account-heading__label">Личный кабинет</p>
                 <h1 id="account-title">Здравствуйте, {{ greeting_name }}!</h1>
             </div>
-            <div class="account-tools">
+            <div class="account-heading__actions">
                 {% if user.is_staff %}
                     <a class="button button--secondary"
                        href="{% url 'admin:index' %}">Открыть админку <span aria-hidden="true">↗</span></a>

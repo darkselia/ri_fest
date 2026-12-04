@@ -96,22 +96,17 @@
 {% block extrahead %}
     {{ block.super }}
     {% if can_withdraw %}
-        <script src="{% static 'js/admin_confirmation_dialog.js' %}" defer></script>
+        <script src="{% static 'admin/admin_confirmation_dialog.js' %}" defer></script>
     {% endif %}
-    <noscript><style>
-        html[x-cloak] {
-            display: block !important;
-        }
-    </style>
-    </noscript>
+    {% include "admin/includes/noscript.html" %}
     {% if original and can_change_payment %}
-        <script src="{% static 'js/admin_finance.js' %}" defer></script>
-        <script src="{% static 'js/admin_payment.js' %}" defer></script>
+        <script src="{% static 'admin/applications/admin_finance.js' %}" defer></script>
+        <script src="{% static 'admin/applications/admin_payment.js' %}" defer></script>
     {% endif %}
     {% if original and can_change_fee %}
-        <script src="{% static 'js/admin_fees.js' %}" defer></script>
+        <script src="{% static 'admin/applications/admin_fees.js' %}" defer></script>
     {% endif %}
     {% if editable or original %}
-        <script src="{% static 'js/application_form.js' %}" defer></script>
+        <script src="{% static 'shared/application_form.js' %}" defer></script>
     {% endif %}
 {% endblock %}

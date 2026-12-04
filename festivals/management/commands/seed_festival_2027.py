@@ -447,9 +447,7 @@ class Command(BaseCommand):
             raise CommandError(
                 "У команды РИ-феста уже есть фестиваль. Начальное наполнение выполняется только один раз."
             )
-        self.stdout.write(
-            "Создать фестиваль, форму и отсутствующие черновики страниц."
-        )
+        self.stdout.write("Создать фестиваль, форму и отсутствующие черновики страниц.")
         if not options["apply"] or options["dry_run"]:
             return
 

@@ -5,11 +5,11 @@
     <div class="application-heading">
         <h2>{% if application.pk %}{{ festival.name }}{% else %}Добавить анкету{% endif %}</h2>
         {% if application.pk %}
-            <span class="application-badge{% if application.status == 'active' %} application-badge--active {% endif %}">{{ application.get_status_display }}</span>
+            {% include "components/application_status.html" with label=application.get_status_display status=application.status only %}
         {% endif %}
     </div>
     {% if application.pk %}
-        <p class="muted">{{ application.display_name }}</p>
+        <p class="application-description">{{ application.display_name }}</p>
     {% endif %}
     {% if error %}
         {% include "components/notice.html" with text=error style="form" error=True only %}
@@ -25,15 +25,16 @@
                     {% endfor %}
                 </select>
                 <noscript>
-                    <button type="submit" class="button button--secondary">Открыть форму</button>
+                    {% include "components/button.html" with label="Открыть форму" variant="secondary" only %}
                 </noscript>
+                {% include "components/forms/festival_switch.html" %}
             </form>
         {% else %}
             <p>Сейчас нет фестивалей с открытым приёмом и подготовленной формой. Попробуйте зайти позже.</p>
         {% endif %}
     {% endif %}
     {% if form %}
-        <p class="muted">{% if is_draft or not application.pk %}Сохраните черновик, чтобы продолжить заполнение позже.
+        <p class="application-description">{% if is_draft or not application.pk %}Сохраните черновик, чтобы продолжить заполнение позже.
             Для отправки заполните обязательные вопросы, отмеченные звёздочкой.{% else %}Анкета отправлена
             организаторам. Сохранённые изменения сразу появятся в ней; для отмены участия воспользуйтесь действием
         «Отозвать анкету».{% endif %}</p>
@@ -76,5 +77,5 @@
         </div>
     </form>
 {% endif %}
-<script src="{% static 'js/application_form.js' %}" defer></script>
+<script src="{% static 'shared/application_form.js' %}" defer></script>
 {% endblock %}

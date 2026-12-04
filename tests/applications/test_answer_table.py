@@ -274,7 +274,7 @@ def test_answer_table_search_and_all_statuses(client, cabinet, django_user_model
     assert response.context["page_obj"].paginator.count == 2
     response = client.get(url, {"festival": festival.pk, "status": "all", "q": "синяя"})
     assert response.context["page_obj"][0]["application"] == withdrawn
-    assert "application-badge--withdrawn" in response.content.decode()
+    assert "status-badge--withdrawn" in response.content.decode()
     assert 'name="status" value="all"' in response.content.decode()
     assert 'name="q" value="синяя"' in response.content.decode()
     assert 'aria-disabled="true">Назад' not in response.content.decode()

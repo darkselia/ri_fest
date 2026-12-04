@@ -3,13 +3,13 @@
     {% if valid_link %}
         <form method="post" class="account-form">
             {% csrf_token %}
-            <p class="muted">Подтвердите email своего аккаунта.</p>
-            <button type="submit" class="button button--wide">Подтвердить email</button>
+            <p class="auth-layout__description">Подтвердите email своего аккаунта.</p>
+            {% include "components/button.html" with label="Подтвердить email" wide=True only %}
         </form>
     {% else %}
         {% include "components/notice.html" with text="Ссылка недействительна, уже использована или срок её действия истёк." style="form" error=True only %}
         {% if user.is_authenticated %}
-            <p class="muted">Новое письмо подтверждения можно получить в личном кабинете.</p>
+            <p class="auth-layout__description">Новое письмо подтверждения можно получить в личном кабинете.</p>
         {% else %}
             <a href="{% url 'accounts:activation_resend' %}">Запросить новое письмо подтверждения</a>
         {% endif %}

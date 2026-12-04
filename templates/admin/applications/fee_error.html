@@ -1,12 +1,7 @@
 {% extends "admin/base_site.html" %}
 {% block extrahead %}
     {{ block.super }}
-    <noscript><style>
-        html[x-cloak] {
-            display: block !important;
-        }
-    </style>
-    </noscript>
+    {% include "admin/includes/noscript.html" %}
 {% endblock %}
 {% block content %}
     {% for error in errors %}

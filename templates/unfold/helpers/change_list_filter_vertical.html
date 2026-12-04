@@ -25,9 +25,9 @@
                         <h3>Общие фильтры</h3>
                         {% for spec in vertical_filters %}
                             {% if spec.parameter_name == "application_status" or spec.parameter_name == "balance" %}
-                                <details class="admin-filter-choice application-filter-question"
+                                <details class="admin-filter-choice application-filter-group__question"
                                          {% if spec.parameter_name == "application_status" %}open{% endif %}>
-                                    <summary>{{ spec.title|capfirst }}</summary>
+                                    {% include "admin/includes/filter_summary.html" with label=spec.title|capfirst only %}
                                     {% unfold_admin_list_filter cl spec %}
                                 </details>
                             {% endif %}
@@ -48,7 +48,8 @@
                 {% endif %}
                 {% if cl.model_admin.list_filter_submit %}
                     <noscript>
-                        {% component "unfold/components/button.html" with submit=1 %}Применить фильтры{% endcomponent %}
+                        {% component "unfold/components/button.html" with submit=1 %}Применить фильтры
+                        {% endcomponent %}
                     </noscript>
                     </form>
                 {% else %}

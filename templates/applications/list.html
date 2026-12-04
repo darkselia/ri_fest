@@ -1,7 +1,7 @@
 {% extends "layouts/cabinet.html" %}
 {% load static %}
 {% block extra_css %}{{ block.super }}<link rel="stylesheet"
-                                            href="{% static 'css/applications.css' %}">{% endblock %}
+                                            href="{% static 'applications/applications.css' %}">{% endblock %}
 {% block account_content %}
     <div class="application-heading">
         <nav class="application-filters" aria-label="Статус анкет">
@@ -19,7 +19,7 @@
         {% for card in cards %}
             <article class="application-row">
                 <div class="application-row__heading">
-                    <span class="application-badge{% if card.application.status == 'withdrawn' %} application-badge--withdrawn{% elif card.archived %} application-badge--archive{% elif card.application.status == 'active' %} application-badge--active{% endif %}">{{ card.status_label }}</span>
+                    {% include "components/application_status.html" with label=card.status_label status=card.application.status archived=card.archived only %}
                     <h3><a class="application-row__title"
                            href="{% if card.can_edit %}{% url 'applications:edit' card.application.pk %}{% else %}{% url 'applications:detail' card.application.pk %}{% endif %}">{{ card.festival.name }} <small>{{ card.application.display_name }}</small></a></h3>
                 </div>
@@ -43,13 +43,7 @@
                            aria-label="Удалить: {{ card.application.display_name }}"
                            title="Удалить черновик"
                            href="{% url 'applications:delete' card.application.pk %}">
-                            <svg viewBox="0 0 24 24"
-                                 aria-hidden="true"
-                                 fill="none"
-                                 stroke="currentColor"
-                                 stroke-width="1.7">
-                                <path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" />
-                            </svg>
+                            <span class="application-row__delete-icon" aria-hidden="true"></span>
                         </a>
                     {% endif %}
                 </div>
@@ -73,5 +67,5 @@
             {% if page_obj.has_next %}<a href="?tab={{ tab }}&amp;page={{ page_obj.next_page_number }}">Следующая</a>{% endif %}
         </nav>
     {% endif %}
-    <script src="{% static 'js/application_form.js' %}" defer></script>
+    <script src="{% static 'shared/application_form.js' %}" defer></script>
 {% endblock %}

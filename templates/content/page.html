@@ -2,87 +2,29 @@
 {% load static %}
 {% block title %}{{ version.title }} — {{ content_site_name|default:"РИ-фест" }}{% endblock %}
 {% block body_class %}content-page{% if version.page.is_home %} content-page--home{% endif %}{% endblock %}
+{% block extra_css %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'site/content.css' %}">
+{% endblock %}
 {% block content %}
     <div class="content-page__body">
         <h1>{{ version.title }}</h1>
         {% for block in blocks %}
-            <section class="content-block content-block--{{ block.kind }}">
-                {% if block.title and block.kind != 'festival' %}<h2>{{ block.title }}</h2>{% endif %}
+            <section class="content-block content-block--{{ block.kind }}{% if block.kind == 'festival' %} festival-poster{% endif %}">
+                {% if block.title and block.kind != "festival" %}<h2>{{ block.title }}</h2>{% endif %}
                 {% if block.kind == "text" %}
-                    {{ block.rendered_text }}
+                    {% include "content/blocks/text.html" %}
                 {% elif block.kind == "image" %}
-                    {% if preview %}
-                        <img src="{% url 'admin:content_contentfile_preview' block.file_id %}"
-                             alt="{{ block.description }}"
-                             {% if block.image_height %}height="{{ block.image_height }}"{% endif %}
-                             loading="lazy">
-                    {% else %}
-                        <img src="{% url 'content_page_file' version.page_id block.pk %}"
-                             alt="{{ block.description }}"
-                             {% if block.image_height %}height="{{ block.image_height }}"{% endif %}
-                             loading="lazy">
-                    {% endif %}
+                    {% include "content/blocks/image.html" %}
                 {% elif block.kind == "file" %}
-                    {% if preview %}
-                        {% url 'admin:content_contentfile_download' block.file_id as download_url %}
-                    {% else %}
-                        {% url 'content_page_file' version.page_id block.pk as download_url %}
-                    {% endif %}
-                    <div class="content-file">
-                        <span class="content-file__icon" aria-hidden="true"><svg viewBox="0 0 48 56"><path d="M6 2h24l12 12v37a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3M30 2v12h12"></path></svg><span>{{ block.file_type }}</span></span>
-                        <div class="content-file__details"><strong>{{ block.file.original_name }}</strong>{% if block.file_size is not None %}<span>{{ block.file_size|filesizeformat }}</span>{% endif %}</div>
-                        <a class="content-file__download" href="{{ download_url }}" aria-label="Скачать {{ block.file.original_name }}">Скачать</a>
-                    </div>
+                    {% include "content/blocks/file.html" %}
                 {% elif block.kind == "table" %}
-                    {% if block.table_error %}
-                        <p>Не удалось отобразить таблицу.</p>
-                    {% else %}
-                        {% if preview and block.table.missing_formula %}<p>В книге есть формулы без сохранённого результата. Пересчитайте и сохраните её в Excel или LibreOffice.</p>{% endif %}
-                        <div class="content-table" data-table>
-                            {% if block.table.sheets|length > 1 %}<div class="content-table__tabs"
-                                                                       data-table-tabs
-                                                                       hidden
-                                                                       aria-label="Листы таблицы">{% for sheet in block.table.sheets %}<button type="button"
-                                                                                                                                               data-table-tab
-                                                                                                                                               aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">{{ sheet.name }}</button>{% endfor %}</div>{% endif %}
-                            {% for sheet in block.table.sheets %}
-                                <div data-table-sheet>
-                                    {% if block.table.sheets|length > 1 %}<h3>{{ sheet.name }}</h3>{% endif %}
-                                    <div class="content-table__scroll"
-                                         tabindex="0"
-                                         role="region"
-                                         aria-label="{{ sheet.name }} — прокрутка таблицы">
-                                        <table{% if sheet.zoom %} class="content-table__spreadsheet" style="zoom:{{ sheet.zoom }}%"{% endif %}><colgroup>{% for width in sheet.widths %}<col style="width:{{ width }}px">{% endfor %}</colgroup><tbody>{% for row in sheet.rows %}<tr{% if row.height %} style="height:{{ row.height|stringformat:'g' }}pt"{% endif %}>{% for cell in row.cells %}<td{% if cell.rowspan %} rowspan="{{ cell.rowspan }}" colspan="{{ cell.colspan }}"{% endif %}{% if cell.style %} style="{{ cell.style }}"{% endif %}>{% if cell.segments %}{% for segment in cell.segments %}<span{% if segment.style %} style="{{ segment.style }}"{% endif %}>{{ segment.value }}</span>{% endfor %}{% else %}{{ cell.value }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
-                                    </div>
-                                </div>
-                            {% endfor %}
-                        </div>
-                    {% endif %}
+                    {% include "content/blocks/table.html" %}
                 {% elif block.kind == "festival" %}
-                    <div class="festival-poster__content">
-                        <p class="festival-poster__status">{{ block.festival_status }}</p>
-                        <h2>{{ block.title|default:block.festival.name }}</h2>
-                        {% if block.rendered_text %}<div class="festival-poster__text">{{ block.rendered_text }}</div>{% endif %}
-                        <div class="festival-poster__facts">
-                            <div class="festival-poster__details">
-                                <p><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M7 3v4M17 3v4M3 10h18M7 14h2M12 14h2M7 17h2"></path></svg><span>{% if block.festival.start_date|date:'Ym' == block.festival.end_date|date:'Ym' %}{{ block.festival.start_date|date:'j' }}–{{ block.festival.end_date|date:'j E Y' }}{% else %}{{ block.festival.start_date }} — {{ block.festival.end_date }}{% endif %}</span></p>
-                                {% if block.description %}<p><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.5"></circle></svg><span>{{ block.description }}</span></p>{% endif %}
-                            </div>
-                            <p class="festival-poster__count" aria-label="Активных анкет: {{ block.application_count }}"><strong aria-hidden="true">{{ block.application_count }}</strong><span aria-hidden="true">анкет</span></p>
-                        </div>
-                    </div>
-                    {% if block.file_id %}
-                        <div class="festival-poster__art">
-                            {% if preview %}
-                                <img src="{% url 'admin:content_contentfile_preview' block.file_id %}" alt="">
-                            {% else %}
-                                <img src="{% url 'content_page_file' version.page_id block.pk %}" alt="">
-                            {% endif %}
-                        </div>
-                    {% endif %}
+                    {% include "content/blocks/festival.html" %}
                 {% endif %}
             </section>
         {% endfor %}
     </div>
-    <script src="{% static 'js/content_tables.js' %}" defer></script>
+    <script src="{% static 'site/content_tables.js' %}" defer></script>
 {% endblock %}

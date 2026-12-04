@@ -2,13 +2,17 @@
 {% load static unfold_list %}
 {% block extrahead %}
     {{ block.super }}
-    <script src="{% static 'js/admin_lists.js' %}" defer></script>
-    <link rel="stylesheet" href="{% static 'css/admin_table_widths.css' %}">
-    <link rel="stylesheet" href="{% static 'css/filter_drawer.css' %}">
-    <script src="{% static 'js/filter_drawer.js' %}" defer></script>
+    <script src="{% static 'admin/lists/admin_lists.js' %}" defer></script>
+    <link rel="stylesheet"
+          href="{% static 'admin/lists/admin_table_widths.css' %}">
+    <link rel="stylesheet" href="{% static 'admin/lists/filter_drawer.css' %}">
+    <script src="{% static 'admin/lists/filter_drawer.js' %}" defer></script>
     {% if opts.app_label == "applications" and opts.model_name == "application" %}
-        <link rel="stylesheet" href="{% static 'css/application_export.css' %}">
-        <script src="{% static 'js/application_export.js' %}" defer></script>
+        <link rel="stylesheet"
+              href="{% static 'admin/applications/application_export.css' %}">
+        <link rel="stylesheet"
+              href="{% static 'admin/applications/application_filters.css' %}">
+        <script src="{% static 'admin/applications/application_export.js' %}" defer></script>
     {% endif %}
 {% endblock %}
 {% block nav-global-side %}
@@ -25,4 +29,10 @@
     {% if opts.app_label == "applications" and opts.model_name == "application" %}
         {% include "admin/applications/export_dialog.html" %}
     {% endif %}
+{% endblock %}
+{% block result_list %}
+    <div class="admin-results">
+        {% include "admin/includes/table_hint.html" %}
+        {{ block.super }}
+    </div>
 {% endblock %}

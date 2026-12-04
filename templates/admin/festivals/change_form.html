@@ -2,23 +2,7 @@
 {% load unfold %}
 {% block extrahead %}
     {{ block.super }}
-    <noscript><style>
-        html[x-cloak] {
-            display: block !important;
-        }
-
-        @media (width < 1024px) {
-            #nav-sidebar {
-                display: none !important;
-            }
-
-            ul:has(a[hx-target="#modal-content"]) {
-                display: flex !important;
-                position: static !important;
-            }
-        }
-    </style>
-    </noscript>
+    {% include "admin/includes/noscript.html" %}
 {% endblock %}
 {% block nav-global-side %}{% endblock %}
 {% block form_top %}
@@ -52,15 +36,10 @@
                 {% for widget in schema_widgets %}
                     <template data-editor-control="{{ widget.name }}">{{ widget }}</template>
                 {% endfor %}
+                {% include "admin/editors/schema_fragments.html" %}
                 <template data-schema-text-widget>{{ schema_text_widget }}</template>
                 <template data-schema-row>
-                    <div class="schema-outline__item">
-                        <button type="button" class="schema-outline__choose">
-                            <span class="schema-outline__heading"><span class="schema-outline__number"></span><span class="schema-outline__summary"></span></span>
-                            <span class="schema-hidden-note"
-                                  hidden>Скрыт</span><span class="schema-outline__type"></span>
-                        </button>
-                    </div>
+                    {% include "admin/editors/outline_item.html" %}
                 </template>
                 <template data-schema-card>
                     <section class="schema-card admin-panel admin-panel--muted">
@@ -88,9 +67,7 @@
                     <div class="schema-option"></div>
                 </template>
                 <template data-editor-button>
-                    {% component "unfold/components/button.html" with type="button" variant="default" %}
-                        <span data-button-label></span>
-                    {% endcomponent %}
+                    {% include "admin/editors/button.html" %}
                 </template>
                 {% if schema_input.errors %}
                     {% include "components/notice.html" with text=schema_input.errors error=True only %}
@@ -131,8 +108,10 @@
                     {% endif %}
                 </div>
                 <div class="schema-question-actions">
-                    {% component "unfold/components/button.html" with type="button" variant="default" extra_attrs='data-expand-questions="true"' %}Раскрыть все вопросы{% endcomponent %}
-                    {% component "unfold/components/button.html" with type="button" variant="default" extra_attrs='data-expand-questions="false"' %}Свернуть все вопросы{% endcomponent %}
+                    {% component "unfold/components/button.html" with type="button" variant="default" extra_attrs='data-expand-questions="true"' %}Раскрыть все вопросы
+                    {% endcomponent %}
+                    {% component "unfold/components/button.html" with type="button" variant="default" extra_attrs='data-expand-questions="false"' %}Свернуть все вопросы
+                    {% endcomponent %}
                 </div>
                 <noscript>Для редактирования шаблона включите JavaScript.</noscript>
                 {% if schema_requires_unpublish %}
@@ -145,19 +124,7 @@
                     {% include "components/notice.html" with error=True only %}
                 </template>
                 <p class="sr-only" data-sort-message role="status" aria-live="polite"></p>
-                <dialog id="schema-preview-dialog"
-                        class="schema-preview-dialog"
-                        aria-label="Предпросмотр анкеты">
-                    <div class="schema-preview-dialog__header">
-                        <strong>Предпросмотр анкеты</strong><button type="button"
-                                                                    data-close-preview
-                                                                    aria-label="Закрыть предпросмотр">Закрыть ×</button>
-                    </div>
-                    {% include "components/notice.html" with name="preview" error=True only %}
-                    <iframe title="Анкета участника" data-preview-frame></iframe>
-                </dialog>
-                <section data-schema-preview hidden>
-                </section>
+                {% include "admin/editors/preview_dialog.html" with dialog_id="schema-preview-dialog" title="Предпросмотр анкеты" frame_title="Анкета участника" show_notice=True only %}
                 <div class="schema-workspace">
                     <div class="schema-outline-column">
                         <div class="schema-outline"

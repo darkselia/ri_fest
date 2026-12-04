@@ -43,7 +43,7 @@ def test_admin_create_and_errors(client, organizer, now):
     html = response.content.decode()
     assert "Сохранить черновик" in html
     assert "Сохранить и опубликовать" in html
-    assert html.index('name="_save"') < html.index('name="_publish"')
+    assert html.index('name="_publish"') < html.index('name="_save"')
     assert 'name="_continue"' not in html
     assert 'name="_addanother"' not in html
     response = client.post(
@@ -81,7 +81,7 @@ def test_admin_publish_search_filter_and_no_delete(client, organizer, draft, now
     html = response.content.decode()
     assert "Управление фестивалем" not in html
     assert html.index('name="name"') < html.index('name="_save"')
-    assert html.index('name="_save"') < html.index('name="_publish"')
+    assert html.index('name="_publish"') < html.index('name="_save"')
     assert 'form="festival_form" name="_save"' in html
     assert 'form="festival_form" name="_publish"' in html
     response = client.post(

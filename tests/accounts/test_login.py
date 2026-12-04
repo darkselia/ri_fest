@@ -18,7 +18,7 @@ def test_shared_login_form(client):
     }
     assert 'type="email"' in response.text
     assert 'name="csrfmiddlewaretoken"' in response.text
-    assert "css/auth.css" in response.text
+    assert "accounts/auth.css" in response.text
 
 
 @pytest.mark.parametrize(

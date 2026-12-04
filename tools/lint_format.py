@@ -14,8 +14,12 @@ def main():
     args = [arg for arg in sys.argv[1:] if arg != "--write"]
     paths = [Path(p) for p in args] or [
         Path("templates"),
-        Path("static/js"),
-        Path("static/css"),
+        Path("content/templates"),
+        Path("static/shared"),
+        Path("static/site"),
+        Path("static/accounts"),
+        Path("static/applications"),
+        Path("static/admin"),
     ]
     files = sorted(
         {

@@ -316,7 +316,7 @@ def test_preview_keeps_same_named_service_fields_separate(client, festival, acto
     assert response.status_code == 200
     html = response.json()["html"]
     assert html.count("data-service-group=") == 2
-    assert html.count("<legend>Услуги</legend>") == 2
+    assert html.count("<legend>Услуги\n</legend>") == 2
     assert "Сумма услуг" in html and "350" in html
     assert "data-total-stay" not in html and "data-total-meal" not in html
 

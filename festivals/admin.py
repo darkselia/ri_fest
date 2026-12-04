@@ -237,13 +237,19 @@ class FestivalForm(forms.ModelForm):
 @admin.register(Festival)
 class FestivalAdmin(ModelAdmin):
     class Media:
-        css = {"all": ("unfold/forms/css/trix/trix.css", "css/schema_editor.css")}
+        css = {
+            "all": (
+                "unfold/forms/css/trix/trix.css",
+                "admin/editors/editor.css",
+                "admin/editors/schema_editor.css",
+            )
+        }
         js = (
             "unfold/forms/js/trix/trix.js",
             "unfold/forms/js/trix.config.js",
-            "js/schema_controls.js",
-            "js/schema_editor.js",
-            "js/admin_confirmation_dialog.js",
+            "admin/editors/schema_controls.js",
+            "admin/editors/schema_editor.js",
+            "admin/admin_confirmation_dialog.js",
         )
 
     form = FestivalForm

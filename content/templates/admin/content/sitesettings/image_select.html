@@ -4,7 +4,8 @@
      data-preview-template="{% url 'admin:content_contentfile_preview' 0 %}">
     <div class="site-image-select__preview">
         <img data-site-image-preview
-             alt=""{% if not widget.value.0 %} hidden{% endif %}>
+             alt=""
+             {% if widget.value.0 %}src="{% url 'admin:content_contentfile_preview' widget.value.0 %}"{% else %}hidden{% endif %}>
         <span data-site-image-empty{% if widget.value.0 %} hidden{% endif %}>Нет файла</span>
     </div>
     <div class="site-image-select__input">{% include "django/forms/widgets/select.html" %}</div>

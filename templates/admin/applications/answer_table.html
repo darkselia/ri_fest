@@ -4,13 +4,17 @@
 {% block extrahead %}
     {{ block.super }}
     {{ media }}
-    <link rel="stylesheet" href="{% static 'css/answer_table.css' %}">
-    <link rel="stylesheet" href="{% static 'css/application_export.css' %}">
-    <link rel="stylesheet" href="{% static 'css/filter_drawer.css' %}">
-    <script src="{% static 'js/admin_lists.js' %}" defer></script>
-    <script src="{% static 'js/answer_table.js' %}" defer></script>
-    <script src="{% static 'js/filter_drawer.js' %}" defer></script>
-    <script src="{% static 'js/application_export.js' %}" defer></script>
+    <link rel="stylesheet"
+          href="{% static 'admin/applications/answer_table.css' %}">
+    <link rel="stylesheet"
+          href="{% static 'admin/applications/application_export.css' %}">
+    <link rel="stylesheet"
+          href="{% static 'admin/applications/application_filters.css' %}">
+    <link rel="stylesheet" href="{% static 'admin/lists/filter_drawer.css' %}">
+    <script src="{% static 'admin/lists/admin_lists.js' %}" defer></script>
+    <script src="{% static 'admin/applications/answer_table.js' %}" defer></script>
+    <script src="{% static 'admin/lists/filter_drawer.js' %}" defer></script>
+    <script src="{% static 'admin/applications/application_export.js' %}" defer></script>
 {% endblock %}
 {% block nav-global-side %}
     {% if festival %}
@@ -87,7 +91,7 @@
                             <div class="admin-panel application-filter-group">
                                 <h3>Общие фильтры</h3>
                                 <details class="admin-filter-choice" open>
-                                    <summary>Статус анкеты</summary>
+                                    {% include "admin/includes/filter_summary.html" with label="Статус анкеты" only %}
                                     {% for option in status_options %}
                                         <label><input type="radio"
                                                       name="status"
@@ -97,7 +101,7 @@
                                     {% endfor %}
                                 </details>
                                 <details class="admin-filter-choice">
-                                    <summary>Баланс</summary>
+                                    {% include "admin/includes/filter_summary.html" with label="Баланс" only %}
                                     <label><input type="radio"
                                                   name="balance"
                                                   value=""
@@ -152,23 +156,25 @@
                             {% for key, label in fixed_columns %}<label><input type="checkbox"
                                                                                data-column-toggle="fixed-{{ key }}"
                                                                                data-column-width="{% if key == 'owner' %}190{% elif key == 'fees' %}170{% elif key == 'balance' %}{{ money_width|add:'25' }}{% else %}{{ money_width }}{% endif %}"
-                                                                               checked> {{ label }}</label>{% endfor %}
-                            <div class="answer-table__column-options-divider"></div>
-                            <h3>Ответы на вопросы</h3>
-                            {% for field in columns %}<label><input type="checkbox"
-                                                                    data-column-toggle="{{ field.pk }}"
-                                                                    data-column-width="{{ field.answer_width }}"
-                                                                    data-field-type="{{ field.field_type }}"
-                                                                    {% if field.is_active %}checked{% endif %}> {{ field.label }}{% if not field.is_active %} <small>Скрыт</small>{% endif %}</label>{% endfor %}
-                        </div>
-                    </section>
-                </aside>
-            {% endif %}
-        </div>
-    </div>
-    {% if festival %}
-        {% include "admin/applications/export_dialog.html" with answer_export=True %}
-    {% endif %}
+                                                                               checked> {{ label }}</label>
+            {% endfor %}
+            <div class="answer-table__column-options-divider"></div>
+            <h3>Ответы на вопросы</h3>
+            {% for field in columns %}<label><input type="checkbox"
+                                                    data-column-toggle="{{ field.pk }}"
+                                                    data-column-width="{{ field.answer_width }}"
+                                                    data-field-type="{{ field.field_type }}"
+                                                    {% if field.is_active %}checked{% endif %}> {{ field.label }}{% if not field.is_active %} <small>Скрыт</small>{% endif %}</label>
+{% endfor %}
+</div>
+</section>
+</aside>
+{% endif %}
+</div>
+</div>
+{% if festival %}
+    {% include "admin/applications/export_dialog.html" with answer_export=True %}
+{% endif %}
 {% endblock %}
 {% block footer %}
     {% if festival %}

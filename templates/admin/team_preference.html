@@ -10,7 +10,10 @@
                 <legend class="font-semibold">Скрытые группы</legend>
                 {% for team, is_hidden in teams %}
                     <label class="flex items-center gap-2 mt-3">
-                        <input type="checkbox" name="hidden_teams" value="{{ team.pk }}" {% if is_hidden %}checked{% endif %}>
+                        <input type="checkbox"
+                               name="hidden_teams"
+                               value="{{ team.pk }}"
+                               {% if is_hidden %}checked{% endif %}>
                         {{ team.group.name }}
                     </label>
                 {% empty %}
@@ -18,7 +21,8 @@
                 {% endfor %}
             </fieldset>
             <div class="mt-4">
-                {% component "unfold/components/button.html" with submit=1 %}Сохранить{% endcomponent %}
+                {% component "unfold/components/button.html" with submit=1 %}Сохранить
+                {% endcomponent %}
             </div>
         </form>
     </div>
