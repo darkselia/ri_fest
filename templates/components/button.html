@@ -1,0 +1,8 @@
+{% if href %}
+    <a href="{{ href }}"
+       class="button{% if variant %} button--{{ variant }}{% endif %}{% if wide %} button--wide{% endif %}">{{ label }}</a>
+{% else %}
+    <button type="{{ type|default:'submit' }}"
+            class="button{% if variant %} button--{{ variant }}{% endif %}{% if wide %} button--wide{% endif %}"
+            {% if name %}name="{{ name }}" value="{{ value }}"{% endif %}>{{ label }}</button>
+{% endif %}

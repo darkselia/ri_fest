@@ -1,0 +1,9 @@
+{% if status == "withdrawn" %}
+    {% include "components/status_badge.html" with label=label variant="withdrawn" only %}
+{% elif archived %}
+    {% include "components/status_badge.html" with label=label variant="info" only %}
+{% elif status == "active" %}
+    {% include "components/status_badge.html" with label=label variant="success" only %}
+{% else %}
+    {% include "components/status_badge.html" with label=label only %}
+{% endif %}

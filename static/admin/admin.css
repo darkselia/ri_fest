@@ -1,0 +1,214 @@
+/* Переведённые подписи шире исходных английских: каждой нужен свой ряд. */
+div:has(> a[x-on\:click^="switchTheme"]) {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2px;
+}
+
+div > a[x-on\:click^="switchTheme"] {
+    margin: 0;
+    min-width: 0;
+    justify-content: flex-start;
+}
+
+div > a[x-on\:click^="switchTheme"] > span:last-child {
+    display: block;
+}
+
+html.dark .text-subtle {
+    color: var(--admin-subtle-text);
+}
+
+#main {
+    background-color: var(--admin-page-bg);
+}
+
+.content-file-preview {
+    width: 48px;
+    height: 48px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--admin-panel-muted);
+    object-fit: cover;
+}
+
+span.content-file-preview {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+}
+
+#main > div:has(#header-inner) {
+    position: sticky;
+    top: 0;
+    z-index: 45;
+}
+
+.admin-panel,
+fieldset.module {
+    min-width: 0;
+    background-color: var(--admin-panel-bg);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+}
+
+.admin-panel--muted {
+    background-color: var(--admin-panel-muted);
+}
+
+.admin-confirmation {
+    max-width: 800px;
+}
+
+.admin-confirmation .festival-action--archive {
+    color: var(--color-info);
+}
+
+.admin-confirmation .festival-action--draft {
+    color: var(--color-warning);
+}
+
+.admin-confirmation .festival-action--danger {
+    color: var(--color-error);
+}
+
+.admin-border {
+    border: 1px solid var(--color-border);
+}
+
+/* Адаптер штатного виджета Unfold: сводка пароля и действие переносятся отдельно. */
+.field-password .grow {
+    min-width: 0;
+}
+
+.field-password div:has(> .readonly) {
+    flex-wrap: wrap;
+}
+
+.field-password .readonly {
+    flex: 1 1 240px;
+    min-width: 0;
+}
+
+.publish-control {
+    position: relative;
+}
+
+.festival-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid currentColor;
+    color: var(--color-white);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.festival-action--archive {
+    background: var(--color-info-bg);
+}
+
+.festival-action--draft {
+    background: var(--color-warning-bg);
+}
+
+.festival-action--danger {
+    background: var(--color-error-bg);
+}
+
+.dark .festival-action {
+    border-color: var(--color-base-500);
+    color: var(--color-base-100);
+}
+
+.publish-control > button:not(:disabled) {
+    cursor: pointer;
+    opacity: 1;
+}
+
+.publish-control > button:disabled {
+    pointer-events: none;
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.publish-control [role=tooltip] {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    z-index: 50;
+    width: min(340px, 80vw);
+    padding: 12px;
+    border-radius: 6px;
+    background: var(--admin-tooltip-bg);
+    color: var(--admin-tooltip-fg);
+    white-space: normal;
+}
+
+.publish-control:is(:hover, :focus-within) [role=tooltip]:not(:empty) {
+    display: block;
+}
+
+.publish-control:focus-visible {
+    outline: 2px solid var(--admin-focus);
+    outline-offset: 3px;
+}
+
+body.app-applications.model-application.change-list #header-inner h1 > span.font-medium {
+    display: none;
+}
+
+.admin-email {
+    display: inline-block;
+    max-width: min(240px, 45vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+}
+
+#page > div:has(#nav-sidebar) > div:has(#nav-sidebar) {
+    position: relative;
+}
+
+@media (width < 1024px) {
+    #page > div:has(#nav-sidebar) > div:has(#nav-sidebar) {
+        position: fixed;
+    }
+
+    #submit-row {
+        position: sticky;
+        bottom: 0;
+    }
+
+    #submit-row > div {
+        padding-block: 12px max(12px, env(safe-area-inset-bottom));
+        border-top: 1px solid var(--color-border);
+    }
+
+    #header-inner h1 > span.font-medium {
+        display: none;
+    }
+
+    #header-inner [x-data*="showActions"] {
+        position: relative;
+    }
+
+    #header-inner [x-data*="showActions"] > ul {
+        inset: calc(100% + 6px) 0 auto auto;
+        width: max-content;
+        max-width: calc(100vw - 32px);
+        padding: 4px;
+        border: 1px solid var(--color-border);
+        border-radius: 8px 0 8px 8px;
+        background: var(--admin-panel-bg);
+    }
+
+    body.app-applications.model-application.change-form #submit-row > div {
+        padding-top: 16px;
+    }
+}

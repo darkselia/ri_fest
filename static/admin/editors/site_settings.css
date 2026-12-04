@@ -1,0 +1,216 @@
+.site-image-select {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+}
+
+.site-image-select__preview {
+    display: grid;
+    place-items: center;
+    width: 54px;
+    height: 54px;
+    flex: none;
+    padding: 4px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    color: var(--admin-subtle-text);
+    background: var(--admin-panel-muted);
+    font-size: 10px;
+    text-align: center;
+}
+
+.site-image-select__preview img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.site-image-select__input {
+    flex: 0 1 672px;
+    min-width: 0;
+}
+
+.site-image-select__input .select2 {
+    width: 100% !important;
+}
+
+.site-image-select__upload,
+.site-image-select__clear,
+.site-links__add {
+    flex: none;
+    padding: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--admin-panel-bg);
+    cursor: pointer;
+}
+
+.site-links {
+    margin: 16px;
+}
+
+.site-image-select__clear {
+    padding: 8px 12px;
+}
+
+.site-image-select__upload .material-symbols-outlined {
+    display: block;
+    font-size: 18px;
+}
+
+.related-widget-wrapper:has(.site-image-select) > div:not(.site-image-select) {
+    display: none;
+}
+
+.site-image-select [hidden] {
+    display: none !important;
+}
+
+.site-links__add {
+    margin-top: 16px;
+    background: var(--color-primary-600);
+    color: var(--admin-accent-fg);
+}
+
+.site-links .form-group[hidden],
+.site-links .site-links__row--inactive,
+.site-links .empty-form {
+    display: none;
+}
+
+.site-links .form-actions {
+    display: none;
+}
+
+.site-links .site-links__field--hidden {
+    display: none;
+}
+
+.site-links .schema-card {
+    margin: 0;
+}
+
+.site-links__fields {
+    margin-top: 12px;
+}
+
+.site-links .field-line + .field-line {
+    margin-top: 12px;
+}
+
+.site-links .field-line {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+}
+
+.site-links .field-line > div:first-child {
+    width: auto;
+    min-width: 0;
+    height: auto;
+    line-height: normal;
+}
+
+.site-links .field-line label {
+    margin-bottom: 6px;
+    font-weight: 400;
+    color: var(--color-base-600);
+}
+
+.dark .site-links .field-line label {
+    color: var(--admin-subtle-text);
+}
+
+.site-links .schema-flags {
+    justify-content: flex-end;
+}
+
+.site-links .form-row .field-position {
+    display: none;
+}
+
+.site-links .schema-drag {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--admin-panel-bg);
+}
+
+.site-links .schema-drag .material-symbols-outlined {
+    font-size: 18px;
+}
+
+.site-links__toggle,
+.site-links__move,
+.site-links__visibility,
+.site-links__delete {
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.site-links__toggle,
+.site-links__move {
+    display: none;
+}
+
+.site-links__toggle .material-symbols-outlined,
+.site-links__move .material-symbols-outlined,
+.site-links__visibility .material-symbols-outlined,
+.site-links__delete .material-symbols-outlined {
+    display: block;
+    font-size: 18px;
+}
+
+@media (width < 1024px) {
+    .site-links {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .site-links > * {
+        width: 100%;
+    }
+
+    .site-links .schema-outline {
+        display: grid;
+    }
+
+    .site-links__move {
+        display: inline-flex;
+    }
+}
+
+@media (width < 800px) {
+    .site-image-select__input {
+        flex: 1 1 0;
+    }
+
+    .site-links .schema-outline-column,
+    .site-links .schema-outline,
+    .site-links .formset {
+        display: contents;
+    }
+
+    .site-links .site-links__add {
+        order: 9999;
+        align-self: flex-start;
+        margin-top: 0;
+    }
+
+    .site-links .schema-outline__item,
+    .site-links .form-group {
+        align-self: stretch;
+    }
+
+    .site-links__toggle {
+        display: inline-flex;
+    }
+}

@@ -1,0 +1,11 @@
+<p class="financial-summary__paid">
+    <span>Внесено</span>
+    <strong {% if snapshot %}data-snapshot-paid{% else %}data-balance-paid{% endif %}>{{ paid|floatformat:"2g" }} ₽</strong>
+</p>
+<p class="financial-summary__balance"
+   {% if snapshot %}data-snapshot-result{% else %}data-balance-result{% endif %}
+   data-balance-state="{% if due %}due{% elif overpaid %}overpaid{% else %}paid{% endif %}"
+   aria-live="polite">
+    <span>{% if due %}К доплате{% elif overpaid %}Переплата{% else %}Полностью оплачено{% endif %}</span>
+    <strong>{% if due %}{{ due|floatformat:"2g" }} ₽{% elif overpaid %}{{ overpaid|floatformat:"2g" }} ₽{% endif %}</strong>
+</p>

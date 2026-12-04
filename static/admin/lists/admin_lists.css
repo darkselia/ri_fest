@@ -1,0 +1,422 @@
+.admin-results {
+    display: flex;
+    flex-direction: column;
+}
+
+body.app-content.model-contentfile.change-list #result_list .column-preview,
+body.app-content.model-contentfile.change-list #result_list .field-preview {
+    width: 10%;
+}
+
+body.app-content.model-contentfile.change-list #result_list .column-name {
+    width: 25%;
+}
+
+body.app-content.model-contentfile.change-list #result_list .column-original_name {
+    width: 27%;
+}
+
+body.app-content.model-contentfile.change-list #result_list .column-created_at {
+    width: 20%;
+}
+
+body.app-content.model-contentfile.change-list #result_list .column-download {
+    width: 18%;
+}
+
+.admin-bottom-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 40;
+    background: var(--admin-panel-bg);
+    border-top: 1px solid var(--color-border);
+}
+
+.admin-table-rail {
+    height: 18px;
+    display: flex;
+    align-items: center;
+}
+
+.admin-table-rail input {
+    appearance: none;
+    width: 100%;
+    height: 12px;
+    margin: 0;
+    cursor: ew-resize;
+    background: var(--color-border);
+    border-radius: 6px;
+}
+
+.admin-table-rail input::-webkit-slider-thumb {
+    appearance: none;
+    width: 56px;
+    height: 12px;
+    background: var(--color-base-500);
+    border-radius: 6px;
+}
+
+.admin-table-rail input::-moz-range-thumb {
+    width: 56px;
+    height: 12px;
+    border: 0;
+    background: var(--color-base-500);
+    border-radius: 6px;
+}
+
+.admin-table-rail[hidden] {
+    display: none;
+}
+
+.admin-table-pagination {
+    min-height: 48px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+}
+
+.admin-table-pagination nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.admin-table-pagination nav :is(a, span) {
+    padding: 5px 9px;
+    border-radius: 5px;
+}
+
+.admin-table-pagination [aria-current=page],
+.admin-table-pagination nav span.text-primary-600 {
+    background: var(--color-accent);
+    color: var(--admin-accent-fg);
+    font-weight: 700;
+}
+
+.admin-table-pagination [aria-disabled=true] {
+    color: var(--admin-subtle-text);
+    opacity: .6;
+}
+
+.admin-sort-icon {
+    font-size: 15px !important;
+    vertical-align: middle;
+    color: var(--admin-subtle-text);
+}
+
+.admin-sort-link {
+    overflow-wrap: anywhere;
+}
+
+.registry-grouped-filter h3,
+.registry-grouped-filter summary {
+    font-weight: 650;
+}
+
+.registry-grouped-filter details {
+    margin-top: 14px;
+}
+
+.admin-filter-choice {
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--admin-panel-bg);
+    overflow: hidden;
+}
+
+.admin-filter-choice summary {
+    padding: 10px 12px;
+}
+
+.admin-filter-choice label {
+    padding: 0 12px;
+}
+
+.registry-grouped-filter summary {
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.registry-grouped-filter label {
+    display: block;
+    margin: 8px 0;
+    overflow-wrap: anywhere;
+}
+
+.answer-table__scroll .overflow-x-auto,
+div:has(> #result_list) {
+    scrollbar-width: none;
+}
+
+.answer-table__scroll .overflow-x-auto::-webkit-scrollbar,
+div:has(> #result_list)::-webkit-scrollbar {
+    display: none;
+}
+
+.admin-table-scroll-hint {
+    margin: 0 0 8px;
+    color: var(--admin-subtle-text);
+    font-size: 13px;
+}
+
+.admin-filter-panel {
+    display: block !important;
+    flex: 0 0 220px;
+    min-width: 0;
+    align-self: flex-start;
+    margin-bottom: 16px;
+}
+
+body.app-applications.model-application.change-list #changelist-filter li a {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+body.app-applications.model-application.change-list #changelist-filter .form-field,
+body.app-applications.model-application.change-list #changelist-filter .select2-container {
+    min-width: 0;
+    max-width: 100%;
+}
+
+body.app-applications.model-application.change-list #changelist-filter .select2-container {
+    width: 100% !important;
+}
+
+body.app-applications.model-application.change-list #changelist-filter .select2-selection--single {
+    height: auto;
+    min-height: 38px;
+}
+
+body.app-applications.model-application.change-list #changelist-filter .select2-selection__rendered {
+    height: auto;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+}
+
+body.app-applications.model-application.change-list #changelist-filter .select2-selection__arrow {
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+#result_list {
+    table-layout: fixed;
+}
+
+#result_list thead th {
+    width: 12.5%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+body.app-festivals.model-festival.change-list #result_list :is(.field-start_date, .field-end_date, .field-timezone) {
+    white-space: nowrap;
+}
+
+#result_list tbody :is(th, td) {
+    overflow-wrap: anywhere;
+}
+
+#result_list tbody a[href*="/change/"] {
+    font-weight: 650;
+    text-decoration: none;
+    color: inherit;
+    display: inline-block;
+    padding: 6px;
+}
+
+body.app-applications.model-application.change-list #result_list .field-participant_label a:focus-visible {
+    outline: 2px solid var(--admin-focus);
+    outline-offset: 2px;
+}
+
+#result_list tbody a[href*="/change/"]:hover {
+    background: var(--color-border);
+    border-radius: 3px;
+}
+
+.admin-list-toolbar {
+    display: grid !important;
+    grid-template-columns: minmax(300px, auto) minmax(0, 1fr) auto;
+    align-items: center;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+}
+
+.admin-list-toolbar > form {
+    order: 1;
+    min-width: 300px;
+}
+
+.admin-list-toolbar:not(:has(> form)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.admin-list-toolbar > form .form-field {
+    min-width: 300px;
+}
+
+.admin-list-toolbar > form .select2-container {
+    min-width: 300px;
+    width: 100% !important;
+}
+
+.admin-list-toolbar > #toolbar {
+    order: 2;
+    min-width: 0;
+}
+
+.admin-list-toolbar > .filter-open-button {
+    order: 3;
+    display: none;
+}
+
+.admin-list-toolbar #changelist-search > div {
+    width: 100%;
+}
+
+#result_list tbody a[href*="/change/"]:focus-visible {
+    outline: 2px solid var(--admin-focus);
+    outline-offset: 3px;
+}
+
+.registry-fee {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.registry-fee__icon {
+    flex: none;
+    font-size: 18px;
+}
+
+.registry-fee__icon--locked {
+    color: var(--color-success);
+}
+
+.registry-fee__icon--unlocked {
+    color: var(--color-error);
+}
+
+.app-applications.model-application #result_list {
+    min-width: 1200px;
+}
+
+.app-applications.model-application #result_list .field-fees_display {
+    min-width: 160px;
+}
+
+.app-applications.model-application #result_list .field-total_display,
+.app-applications.model-application #result_list .field-paid_display,
+.app-applications.model-application #result_list .field-balance_display,
+.app-applications.model-application #result_list .field-modified_display {
+    white-space: nowrap;
+}
+
+.app-applications .admin-filter-panel {
+    width: 164px;
+    min-width: 164px;
+    max-width: 164px;
+    flex: 0 0 164px;
+}
+
+@media (width < 1024px) {
+    .admin-table-scroll-hint {
+        order: 1;
+    }
+
+    #changelist > .result-list-wrapper {
+        flex-direction: column;
+    }
+
+    .admin-filter-panel,
+    .app-applications .admin-filter-panel {
+        position: static;
+        flex-basis: auto;
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+        order: 0;
+    }
+
+    body.app-applications.model-application.change-list #changelist-filter {
+        max-height: none;
+        overflow-y: visible;
+    }
+
+    .admin-filter-panel[style*="display: none"] {
+        display: none !important;
+    }
+
+    .admin-filter-panel .grow.relative {
+        max-width: none;
+    }
+
+    .admin-list-toolbar,
+    .admin-list-toolbar:not(:has(> form)) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-list-toolbar > form {
+        order: 0;
+        min-width: 0;
+    }
+
+    .admin-list-toolbar > #toolbar {
+        order: 1;
+    }
+
+    .admin-list-toolbar .form-field {
+        min-width: 0 !important;
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .admin-list-toolbar > form .form-field > div {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .admin-list-toolbar > form .form-field > div > div {
+        width: 100%;
+        max-width: none;
+        min-width: 0;
+    }
+
+    .admin-list-toolbar > form .select2-container {
+        min-width: 0;
+        width: 100%;
+        max-width: none !important;
+    }
+}
+
+@media (width < 800px) {
+    body.app-content.model-contentfile.change-list #result_list {
+        min-width: 720px;
+    }
+
+    .admin-table-rail {
+        display: none;
+    }
+
+    #result_list tbody a[href*="/change/"] {
+        background: var(--color-border);
+        border-radius: 3px;
+    }
+
+    .addlink .addlink__text {
+        display: none;
+    }
+
+    .addlink {
+        min-width: 40px;
+        min-height: 40px;
+        padding: 8px;
+    }
+}

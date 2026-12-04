@@ -1,0 +1,15 @@
+<footer class="site-footer">
+    <div class="site-footer__inner container">
+        <a class="site-footer__brand"
+           href="{% url 'home' %}">{% include "components/site_logo.html" %}{{ content_site_name|default:"РИ-фест" }}</a>
+        <nav class="site-footer__links" aria-label="Ссылки футера">
+            {% for link in site_footer_links %}
+                {% if forloop.counter0|divisibleby:4 %}
+                    <div class="site-footer__column">
+                {% endif %}
+                <a href="{{ link.url }}"{% if link.external %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ link.title }}</a>
+                {% if forloop.counter|divisibleby:4 or forloop.last %}</div>{% endif %}
+            {% endfor %}
+        </nav>
+    </div>
+</footer>

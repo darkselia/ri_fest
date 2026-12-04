@@ -1,0 +1,6 @@
+<form method="post"{% if action %} action="{{ action }}"{% endif %}
+      class="account-form"{% if aria_label %} aria-label="{{ aria_label }}"{% endif %}>
+    {% csrf_token %}
+    {% include "components/forms/account_fields.html" %}
+    {% include "components/button.html" with label=submit_label variant=variant wide=wide only %}
+</form>

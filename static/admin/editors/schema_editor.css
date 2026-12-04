@@ -1,0 +1,270 @@
+.schema-option.schema-option--hidden {
+    border: 1px dashed var(--color-border);
+}
+
+.schema-option.schema-option--hidden > .schema-control:first-of-type input {
+    text-decoration: line-through;
+}
+
+.schema-option .schema-hidden-note {
+    border: 1px solid var(--color-border);
+    border-radius: 15px;
+    padding: 2px 8px;
+}
+
+.schema-options > button {
+    margin: 12px 8px 0 0;
+}
+
+.schema-card__title--open {
+    margin-bottom: 16px;
+}
+
+.schema-card__summary {
+    flex: 1 1 180px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.schema-card__type {
+    margin-left: auto;
+    font-weight: 400;
+}
+
+.schema-question-actions {
+    display: none;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.schema-workspace [data-schema-fields] > .schema-card {
+    margin-top: 0;
+}
+
+.schema-workspace [data-schema-fields] {
+    position: sticky;
+    top: 80px;
+    min-width: 0;
+    container-type: inline-size;
+}
+
+.schema-card--info {
+    border-left-color: var(--color-base-400);
+}
+
+.schema-option {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: 32px minmax(140px, 672px) 150px minmax(90px, 140px) minmax(max-content, 1fr);
+    align-items: end;
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--admin-panel-bg);
+    position: relative;
+}
+
+.schema-option.schema-fee-period {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+}
+
+.schema-fee-period > span {
+    flex-basis: 100%;
+}
+
+.schema-fee-period > .schema-control {
+    flex: 0 1 150px;
+    min-width: 0;
+}
+
+.schema-fee-period > .schema-editor-icon {
+    margin-left: auto;
+}
+
+.schema-option--choice {
+    grid-template-columns: 32px minmax(140px, 1fr) auto;
+}
+
+.schema-option.schema-option--refusal {
+    grid-template-columns: minmax(0, 672px) minmax(max-content, 1fr);
+}
+
+.schema-option.schema-option--refusal .schema-refusal-note {
+    grid-column: 1 / -1;
+    grid-row: 1;
+}
+
+.schema-option.schema-option--refusal > [data-control=label] {
+    grid-column: 1;
+    grid-row: 2;
+}
+
+.schema-option.schema-option--refusal .schema-option__actions {
+    grid-column: 2;
+    grid-row: 2;
+}
+
+.schema-option > .schema-hidden-note {
+    grid-column: 1 / -1;
+    justify-self: start;
+}
+
+.schema-option [data-control=service_date] {
+    width: 150px;
+}
+
+.schema-option input {
+    width: 100%;
+    min-width: 0;
+}
+
+.schema-option__actions {
+    display: flex;
+    gap: 4px;
+    position: relative;
+    grid-column: -2 / -1;
+    grid-row: 1;
+    justify-self: end;
+}
+
+#schema-editor > div:last-child {
+    padding-bottom: 16px;
+}
+
+[data-add-field] {
+    margin-top: 16px;
+    margin-bottom: 4px;
+}
+
+/* Без ручки перетаскивания подпись остаётся во второй колонке сетки. */
+
+.schema-card__head .schema-control > div,
+.schema-option .schema-control > div {
+    width: 100%;
+    min-width: 0;
+}
+
+.schema-options {
+    margin-top: 12px;
+    padding-top: 16px;
+    border-top: 1px solid var(--color-border);
+}
+
+[data-editable="false"] .schema-option:not(.schema-option--refusal) > [data-control=label] {
+    grid-column: 2;
+}
+
+@container (width < 650px) {
+    .schema-option {
+        grid-template-columns: 32px minmax(0, 1fr) minmax(90px, 1fr);
+    }
+
+    .schema-option > [data-control=label],
+    [data-editable="false"] .schema-option:not(.schema-option--refusal) > [data-control=label] {
+        grid-column: 2 / -1;
+    }
+
+    .schema-option > [data-control=service_date] {
+        grid-column: 2;
+        width: min(150px, 100%);
+    }
+
+    .schema-option > [data-control=price] {
+        grid-column: 3;
+    }
+
+    .schema-option__actions {
+        grid-column: 1 / -1;
+        grid-row: auto;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+    }
+}
+
+@media (width < 1024px) {
+    .schema-option {
+        grid-template-columns: 32px minmax(0, 1fr) minmax(90px, 1fr);
+    }
+
+    .schema-option > [data-control=label] {
+        grid-column: 2 / -1;
+    }
+
+    [data-editable="false"] .schema-option:not(.schema-option--refusal) > [data-control=label] {
+        grid-column: 2 / -1;
+    }
+
+    .schema-option > [data-control=service_date] {
+        grid-column: 2;
+        width: min(150px, 100%);
+    }
+
+    .schema-option > [data-control=price] {
+        grid-column: 3;
+    }
+
+    .schema-option__actions {
+        grid-column: 1 / -1;
+        grid-row: auto;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+    }
+
+    .schema-option--refusal > [data-control=label],
+    .schema-option--refusal .schema-refusal-note {
+        grid-column: 1 / -1;
+    }
+
+    [aria-label="Сохранение фестиваля"] {
+        padding: 16px;
+        padding-bottom: max(16px, env(safe-area-inset-bottom));
+        gap: 12px;
+    }
+}
+
+@media (width < 800px) {
+    .schema-question-actions {
+        display: flex;
+    }
+
+    .schema-workspace > *,
+    .schema-workspace [data-schema-fields] {
+        width: 100%;
+    }
+
+    .schema-workspace [data-schema-fields] {
+        position: static;
+    }
+
+    .schema-workspace [data-schema-fields] > .schema-card {
+        margin-top: 16px;
+    }
+
+    .schema-option {
+        grid-template-columns: 28px minmax(0, 1fr);
+    }
+
+    .schema-option > [data-control=label],
+    .schema-option > [data-control=service_date],
+    .schema-option > [data-control=price],
+    [data-editable="false"] .schema-option:not(.schema-option--refusal) > [data-control=label] {
+        grid-column: 1 / -1;
+        width: 100%;
+    }
+
+    .schema-option.schema-option--refusal > [data-control=label] {
+        grid-column: 1 / -1;
+    }
+
+    .schema-option.schema-option--refusal .schema-option__actions {
+        grid-column: 1 / -1;
+        grid-row: auto;
+    }
+
+    .schema-fee-period > .schema-control {
+        flex-basis: 100%;
+    }
+}

@@ -1,0 +1,4 @@
+{# Текст ячейки остаётся в одной строке HTML: white-space: pre-wrap сохраняет исходные пробелы. #}
+{# djlint:off #}
+<td{% if cell.rowspan %} rowspan="{{ cell.rowspan }}" colspan="{{ cell.colspan }}"{% endif %}{% if cell.style %} style="{{ cell.style }}"{% endif %}>{% if cell.segments %}{% for segment in cell.segments %}<span{% if segment.style %} style="{{ segment.style }}"{% endif %}>{{ segment.value }}</span>{% endfor %}{% else %}{{ cell.value }}{% endif %}</td>
+{# djlint:on #}

@@ -1,0 +1,363 @@
+.site-nav__accent {
+    color: var(--color-accent);
+}
+
+:root {
+    color-scheme: light;
+    font-family: "Manrope", "Segoe UI", system-ui, sans-serif;
+    color: var(--color-ink);
+    background: var(--color-background);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100svh;
+    margin: 0;
+}
+
+img {
+    display: block;
+    max-width: 100%;
+}
+
+button,
+input,
+textarea,
+select {
+    font: inherit;
+}
+
+a {
+    color: inherit;
+    text-underline-offset: 0.25em;
+}
+
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 5px;
+}
+
+h1,
+h2,
+p {
+    margin-top: 0;
+}
+
+h1,
+h2 {
+    line-height: 1.12;
+    letter-spacing: -0.045em;
+}
+
+.container {
+    width: min(1200px, calc(100% - 40px));
+    margin-inline: auto;
+}
+
+.site-header {
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-header-background);
+}
+
+.site-nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 63px;
+    gap: 16px;
+}
+
+.site-nav.container {
+    width: min(100%, 1200px);
+    padding-inline: 28px;
+}
+
+.site-nav__brand {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding: 0;
+    text-decoration: none;
+    font-size: 25px;
+    font-weight: 850;
+    letter-spacing: -1px;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.site-logo {
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+    margin-right: 8px;
+}
+
+.site-nav__links {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    gap: 16px;
+    min-width: 0;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.site-nav__links a {
+    text-decoration: none;
+}
+
+.site-nav__links a:hover {
+    text-decoration: underline;
+}
+
+.site-nav__menu,
+.site-nav__more {
+    position: relative;
+}
+
+.site-nav__menu {
+    display: none;
+}
+
+.site-nav__menu summary,
+.site-nav__more summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    list-style: none;
+    cursor: pointer;
+}
+
+.site-nav__menu summary::-webkit-details-marker,
+.site-nav__more summary::-webkit-details-marker {
+    display: none;
+}
+
+.site-nav__menu-icon {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    background-color: currentColor;
+    mask: url('../img/menu.svg') center / contain no-repeat;
+}
+
+.site-nav__menu div,
+.site-nav__more div {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 10;
+    display: grid;
+    gap: 8px;
+    min-width: 180px;
+    padding: 12px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+}
+
+.site-nav__menu div a,
+.site-nav__more div a {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.site-nav__user {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.site-nav__user form {
+    margin: 0;
+}
+
+.site-nav__action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    padding: 6px 12px;
+    border: 1px solid var(--color-ink);
+    border-radius: 7px;
+    background: transparent;
+    color: var(--color-ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+    cursor: pointer;
+    text-decoration: none;
+    transition: background-color 160ms ease;
+}
+
+.site-nav__action:hover {
+    background: var(--color-surface);
+}
+
+.site-nav__action:active {
+    transform: translateY(1px);
+}
+
+.site-main {
+    display: grid;
+    align-items: center;
+    flex: 1;
+    padding-block: 28px clamp(40px, 6vw, 88px);
+}
+
+.site-footer {
+    padding: 16px 48px 16px 0;
+    border-top: 1px solid var(--color-border);
+    background: linear-gradient(45deg, var(--color-orange) 50%, transparent 50%) left bottom / 90px 90px no-repeat,
+        linear-gradient(135deg, transparent 50%, var(--color-accent) 50%) right bottom / 90px 90px no-repeat,
+        var(--color-festival-background);
+    color: var(--color-ink);
+    font-size: 13px;
+}
+
+.site-footer__inner {
+    display: flex;
+    align-items: flex-start;
+    gap: clamp(32px, 6vw, 80px);
+}
+
+.site-footer__brand {
+    display: inline-flex;
+    align-items: center;
+    color: var(--color-ink);
+    font-size: 20px;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.site-footer a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 0;
+    max-width: 100%;
+}
+
+.site-footer__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    margin-left: auto;
+}
+
+.site-footer__column {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-left: 24px;
+    border-left: 1px solid var(--color-border);
+}
+
+.site-footer__links a {
+    text-decoration: none;
+}
+
+.site-footer__links a:hover {
+    text-decoration: underline;
+}
+
+.skip-link {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 10;
+    transform: translateY(-200%);
+    padding: 12px 18px;
+    border-radius: 8px;
+    background: var(--color-surface);
+    font-weight: 700;
+}
+
+.skip-link:focus {
+    transform: translateY(0);
+}
+
+@media (width < 800px) {
+    .site-nav__links {
+        display: none;
+    }
+
+    .site-nav__menu {
+        display: block;
+    }
+
+    .site-nav__brand {
+        margin-right: auto;
+    }
+
+    .site-footer__inner {
+        flex-wrap: wrap;
+    }
+}
+
+@media (width < 640px) {
+    .container {
+        width: calc(100% - 24px);
+    }
+
+    .site-nav {
+        gap: 10px;
+        flex-wrap: wrap;
+        height: auto;
+        min-height: 63px;
+        padding-block: 10px;
+    }
+
+    .site-nav__brand {
+        font-size: 23px;
+    }
+
+    .site-nav__user {
+        gap: 8px;
+    }
+
+    .site-nav__action {
+        padding-inline: 10px;
+        font-size: 13px;
+    }
+
+    .site-main {
+        padding-block: 32px 48px;
+    }
+
+    .site-footer {
+        font-size: 12px;
+    }
+
+    .site-footer__links {
+        padding-bottom: 48px;
+    }
+
+    .site-nav.container {
+        padding-inline: 20px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    *,
+    *::before,
+    *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+}

@@ -1,0 +1,52 @@
+<header class="site-header">
+    <nav class="site-nav container" aria-label="Основная навигация">
+        <a class="site-nav__brand"
+           href="{% url 'home' %}"
+           aria-label="{{ content_site_name|default:'РИ-фест' }} — главная">
+            {% include "components/site_logo.html" %}
+            <span {% if site_settings.logo_id %} class="site-nav__brand-name" {% endif %}>
+                {{ content_site_name|default:"РИ-фест" }}
+                <span class="site-nav__accent" aria-hidden="true">.</span>
+            </span>
+        </a>
+        {% if site_header_links %}
+            <div class="site-nav__links" aria-label="Разделы сайта">
+                {% for link in site_header_links %}
+                    {% if site_header_links|length <= 4 or forloop.counter <= 3 %}
+                        <a href="{{ link.url }}">{{ link.title }}</a>{% endif %}
+                {% endfor %}
+                {% if site_header_links|length > 4 %}
+                    <details class="site-nav__more">
+                        <summary>
+                            Ещё
+                            <span class="site-nav__menu-icon" aria-hidden="true"></span>
+                        </summary>
+                        <div>
+                            {% for link in site_header_links %}
+                                {% if forloop.counter > 3 %}
+                                    <a href="{{ link.url }}">{{ link.title }}</a>{% endif %}
+                            {% endfor %}
+                        </div>
+                    </details>
+                {% endif %}
+            </div>
+        {% endif %}
+        {% if user.is_authenticated %}
+            <div class="site-nav__user">
+                <a class="site-nav__action" href="{% url 'accounts:home' %}">Личный кабинет</a>
+            </div>
+        {% else %}
+            <a class="site-nav__action" href="{% url 'accounts:login' %}">Войти</a>
+        {% endif %}
+        {% if site_header_links %}
+            <details class="site-nav__menu">
+                <summary aria-label="Разделы сайта">
+                    <span class="site-nav__menu-icon" aria-hidden="true"></span>
+                </summary>
+                <div>{% for link in site_header_links %}<a href="{{ link.url }}">{{ link.title }}</a>
+        {% endfor %}
+    </div>
+</details>
+{% endif %}
+</nav>
+</header>

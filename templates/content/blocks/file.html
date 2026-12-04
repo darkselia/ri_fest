@@ -1,0 +1,13 @@
+{% if preview %}
+    {% url 'admin:content_contentfile_download' block.file_id as download_url %}
+{% else %}
+    {% url 'content_page_file' version.page_id block.pk as download_url %}
+{% endif %}
+<div class="content-file">
+    <span class="content-file__icon" aria-hidden="true">
+        <span class="content-file__type">{{ block.file_type }}</span></span>
+        <div class="content-file__details"><strong>{{ block.file.original_name }}</strong>{% if block.file_size is not None %}<span>{{ block.file_size|filesizeformat }}</span>{% endif %}</div>
+        <a class="content-file__download"
+           href="{{ download_url }}"
+           aria-label="Скачать {{ block.file.original_name }}">Скачать</a>
+    </div>

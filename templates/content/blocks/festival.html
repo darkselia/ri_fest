@@ -1,0 +1,18 @@
+<div class="festival-poster__content">
+    <p class="festival-poster__status">{{ block.festival_status }}</p>
+    <h2>{{ block.title|default:block.festival.name }}</h2>
+    {% if block.rendered_text %}<div class="festival-poster__text">{{ block.rendered_text }}</div>{% endif %}
+    <div class="festival-poster__facts">
+        <div class="festival-poster__details">
+            <p><span class="festival-poster__icon festival-poster__icon--calendar" aria-hidden="true"></span><span>{% if block.festival.start_date|date:"Ym" == block.festival.end_date|date:"Ym" %}{{ block.festival.start_date|date:'j' }}–{{ block.festival.end_date|date:'j E Y' }}{% else %}{{ block.festival.start_date }} — {{ block.festival.end_date }}{% endif %}</span></p>
+            {% if block.description %}<p><span class="festival-poster__icon festival-poster__icon--location" aria-hidden="true"></span><span>{{ block.description }}</span></p>{% endif %}
+        </div>
+        <p class="festival-poster__count"
+           aria-label="Активных анкет: {{ block.application_count }}"><strong aria-hidden="true">{{ block.application_count }}</strong><span aria-hidden="true">анкет</span></p>
+    </div>
+</div>
+{% if block.file_id %}
+    <div class="festival-poster__art">
+        {% include "content/blocks/image_asset.html" with alt="" height=None lazy=False %}
+    </div>
+{% endif %}

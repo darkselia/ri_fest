@@ -1,0 +1,15 @@
+/* Восстанавливаем оболочку Unfold, когда Alpine не может снять x-cloak. */
+html[x-cloak] {
+    display: block !important;
+}
+
+@media (width < 1024px) {
+    #nav-sidebar {
+        display: none !important;
+    }
+
+    ul:has(a[hx-target="#modal-content"]) {
+        display: flex !important;
+        position: static !important;
+    }
+}

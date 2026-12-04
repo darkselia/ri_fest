@@ -1,0 +1,25 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+{% block content %}
+    <div class="admin-panel p-4">
+        <h1 class="font-semibold text-xl">Перенос фестиваля</h1>
+        <p class="mt-3">Фестиваль: {{ festival.name }}</p>
+        {% if error %}
+            {% include "components/notice.html" with text=error error=True only %}
+        {% endif %}
+        <form method="post" class="mt-4">
+            {% csrf_token %}
+            <label for="team">Команда организаторов</label>
+            <select id="team" name="team" required class="admin-border rounded-default px-3 py-2 bg-white dark:bg-base-900">
+                {% for team in teams %}
+                    <option value="{{ team.pk }}"{% if team.pk == festival.team_id %} selected{% endif %}>{{ team }}</option>
+                {% endfor %}
+            </select>
+            <div class="flex flex-wrap gap-3 mt-4">
+                {% component "unfold/components/button.html" with submit=1 %}Перенести{% endcomponent %}
+                {% url 'admin:festivals_festival_change' festival.pk as cancel_url %}
+                {% component "unfold/components/button.html" with href=cancel_url variant="default" %}Отмена{% endcomponent %}
+            </div>
+        </form>
+    </div>
+{% endblock %}

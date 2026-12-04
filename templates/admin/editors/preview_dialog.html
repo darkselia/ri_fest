@@ -1,0 +1,14 @@
+<dialog id="{{ dialog_id }}"
+        class="schema-preview-dialog"
+        aria-label="{{ title }}">
+    <div class="schema-preview-dialog__header">
+        <strong>{{ title }}</strong>
+        <button type="button"
+                data-preview-close
+                aria-label="Закрыть предпросмотр">Закрыть ×</button>
+    </div>
+    {% if show_notice %}
+        {% include "components/notice.html" with name="preview" error=True only %}
+    {% endif %}
+    <iframe title="{{ frame_title }}" data-preview-frame></iframe>
+</dialog>

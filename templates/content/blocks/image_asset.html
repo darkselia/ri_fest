@@ -1,0 +1,7 @@
+{% if preview %}
+    {% url 'admin:content_contentfile_preview' block.file_id as image_url %}
+{% else %}
+    {% url 'content_page_file' version.page_id block.pk as image_url %}
+{% endif %}
+<img src="{{ image_url }}"
+     alt="{{ alt|default:'' }}"{% if height %} height="{{ height }}"{% endif %}{% if lazy %} loading="lazy"{% endif %}>

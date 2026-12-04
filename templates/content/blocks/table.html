@@ -1,0 +1,47 @@
+{% if block.table_error %}
+    <p>Не удалось отобразить таблицу.</p>
+{% else %}
+    {% if preview and block.table.missing_formula %}
+        <p>В книге есть формулы без сохранённого результата. Пересчитайте и сохраните её в Excel или LibreOffice.</p>
+    {% endif %}
+    <div class="content-table" data-table>
+        {% if block.table.sheets|length > 1 %}
+            <div class="content-table__tabs"
+                 data-table-tabs
+                 hidden
+                 aria-label="Листы таблицы">
+                {% for sheet in block.table.sheets %}
+                    <button type="button"
+                            data-table-tab
+                            aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">{{ sheet.name }}</button>
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% for sheet in block.table.sheets %}
+            <div data-table-sheet>
+                {% if block.table.sheets|length > 1 %}<h3>{{ sheet.name }}</h3>{% endif %}
+                <div class="content-table__scroll"
+                     tabindex="0"
+                     role="region"
+                     aria-label="{{ sheet.name }} — прокрутка таблицы">
+                    <table{% if sheet.zoom %} class="content-table__spreadsheet" style="zoom:{{ sheet.zoom }}%"{% endif %}>
+                        <colgroup>
+                            {% for width in sheet.widths %}
+                                <col style="width:{{ width }}px">
+                            {% endfor %}
+                        </colgroup>
+                        <tbody>
+                            {% for row in sheet.rows %}
+                                <tr{% if row.height %} style="height:{{ row.height|stringformat:'g' }}pt"{% endif %}>
+                                    {% for cell in row.cells %}
+                                        {% include "content/blocks/table_cell.html" %}
+                                    {% endfor %}
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% endif %}
