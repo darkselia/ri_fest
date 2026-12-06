@@ -77,9 +77,9 @@
 }
 
 .schema-notice--error:not([hidden]) {
-    border-color: var(--color-error);
+    border-color: var(--color-error-text);
     background: var(--color-error-bg);
-    color: var(--color-error);
+    color: var(--color-error-text);
 }
 
 .schema-preview-dialog > .schema-notice {
@@ -124,7 +124,7 @@
 }
 
 .schema-preview-dialog::backdrop {
-    background: color-mix(in srgb, var(--color-ink) 65%, transparent);
+    background: color-mix(in srgb, var(--color-text) 65%, transparent);
 }
 
 .schema-preview-dialog[open] {

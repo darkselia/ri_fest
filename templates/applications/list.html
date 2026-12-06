@@ -10,7 +10,7 @@
             <a href="?tab=submitted"{% if tab == 'submitted' %} aria-current="page"{% endif %}>Отправленные · {{ application_counts.submitted }}</a>
             <a href="?tab=archive"{% if tab == 'archive' %} aria-current="page"{% endif %}>Архив · {{ application_counts.archive }}</a>
         </nav>
-        <a class="button application-add"
+        <a class="button button__black"
            href="{% url 'applications:new' %}"
            aria-label="Добавить анкету"
            title="Добавить анкету"><span aria-hidden="true">＋</span><span class="application-add__text">Добавить</span></a>
@@ -39,7 +39,8 @@
                 {% endif %}
                 <div class="application-actions">
                     {% if card.is_draft %}
-                        <a class="application-row__delete"
+                        <a class="button button__outlined"
+                           data-application-delete
                            aria-label="Удалить: {{ card.application.display_name }}"
                            title="Удалить черновик"
                            href="{% url 'applications:delete' card.application.pk %}">

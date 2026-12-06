@@ -2,6 +2,33 @@
     color: var(--color-muted);
 }
 
+.notification-preferences__section {
+    display: grid;
+    grid-template-columns: minmax(210px, 28%) minmax(0, 1fr);
+    gap: 24px;
+    padding: 20px 0;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.notification-preferences__section h2 {
+    font-size: 20px;
+    margin: 0;
+}
+
+.notification-preferences__section p {
+    margin: 0 0 14px;
+    color: var(--color-muted);
+}
+
+.notification-preferences__form > div {
+    display: grid;
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+.notification-preferences__form label { display: flex; align-items: center; gap: 10px; }
+.notification-preferences__form input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--color-accent); }
+
 .account-shell {
     font-family: "Segoe UI", sans-serif;
     font-size: 15px;
@@ -77,9 +104,6 @@
 .account-navigation {
     display: flex;
     gap: 5px;
-    border-bottom: 1px solid var(--color-border);
-    margin: 0;
-    padding: 0;
 }
 
 .account-navigation a {
@@ -92,7 +116,7 @@
 
 .account-navigation a[aria-current=page] {
     background: var(--color-surface);
-    color: var(--color-ink);
+    color: var(--color-text);
     border-color: var(--color-border);
     border-bottom-color: var(--color-surface);
     border-radius: 10px 10px 0 0;
@@ -102,9 +126,14 @@
 .account-workspace {
     min-width: 0;
     border: 1px solid var(--color-border);
-    border-top: 0;
+    border-top: 1px solid var(--color-border);
     border-radius: 0 0 12px 12px;
     background: var(--color-surface);
+}
+
+.account-navigation a[aria-current=page] {
+    position: relative;
+    z-index: 1;
 }
 
 .account-surface {
@@ -118,19 +147,26 @@
 .profile-editor {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
+    gap: 0;
 }
 
-.profile-editor > :is(.profile-editor__column, .profile-editor__email, .profile-editor__password, .profile-editor__session, .profile-editor__delete) {
+.profile-editor > :is(.profile-editor__column, .profile-editor__email, .profile-editor__password, .profile-editor__delete) {
+    display: grid;
+    grid-template-columns: minmax(210px, 28%) minmax(0, 1fr);
+    gap: 24px;
     min-width: 0;
-    padding: 18px 0;
+    padding: 20px 0;
     border-bottom: 1px solid var(--color-border);
     overflow-wrap: anywhere;
 }
 
 .profile-editor h2 {
-    font-size: 16px;
+    font-size: 20px;
     margin: 0;
+}
+
+.profile-editor__content {
+    min-width: 0;
 }
 
 .profile-editor > .profile-editor__column .account-form {
@@ -145,8 +181,8 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-block: 6px 16px;
+    gap: 12px 32px;
+    margin-block: 0 6px;
 }
 
 .account-shell .profile-editor__identity > p {
@@ -184,11 +220,12 @@
     padding: 6px 8px;
     margin-left: -8px;
     border-radius: 6px;
-    color: var(--color-ink);
+    color: var(--color-text);
     font-size: 15px;
     font-weight: 600;
     list-style: none;
     cursor: pointer;
+    text-decoration: underline;
 }
 
 .profile-editor summary::-webkit-details-marker {
@@ -196,7 +233,7 @@
 }
 
 .profile-editor summary:focus-visible {
-    outline: 2px solid var(--color-ink);
+    outline: 2px solid var(--color-text);
     outline-offset: 3px;
 }
 
@@ -205,12 +242,29 @@
 }
 
 .profile-editor__delete h2 {
-    color: var(--color-error);
+    color: var(--color-error-text);
 }
 
-.profile-editor__delete .button--secondary {
-    color: var(--color-error);
-    border-color: var(--color-error);
+.profile-editor > .profile-editor__delete {
+    align-items: center;
+    margin-top: 20px;
+    padding: 16px;
+    border: 1px solid var(--color-error-bg);
+    border-radius: 8px;
+    background: var(--color-error-bg);
+}
+
+.profile-editor__delete-content {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+}
+
+.profile-editor .profile-editor__delete-content p {
+    margin: 0;
 }
 
 .account-empty {
@@ -244,6 +298,11 @@
     margin-top: 12px;
 }
 
+.profile-editor__column .account-form {
+    max-width: 620px;
+    margin-top: 0;
+}
+
 .account-description {
     margin-bottom: 16px;
 }
@@ -261,6 +320,14 @@
 
 .profile-editor details[open] summary::after {
     transform: rotate(90deg);
+}
+
+@media (width < 800px) {
+    .notification-preferences__section { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .profile-editor > :is(.profile-editor__column, .profile-editor__email, .profile-editor__password, .profile-editor__delete) {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
 }
 
 @media (width < 640px) {
@@ -298,6 +365,11 @@
 
     .profile-editor > .profile-editor__column .account-form {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .profile-editor__delete-content {
+        align-items: stretch;
+        flex-direction: column;
     }
 
     .account-empty {

@@ -7,8 +7,7 @@
         <label><input type="radio" name="mode" value="all"> <strong>Все данные</strong><small>{% if answer_export %}Все анкеты и вопросы выбранного фестиваля, включая скрытые вопросы, без учёта поиска и фильтров.{% else %}Все анкеты выбранных фестивалей со столбцами списка анкет, без учёта поиска и фильтров.{% endif %}</small></label>
         <p id="application-export-error" role="alert" hidden>Выберите хотя бы один столбец.</p>
         <div class="application-export__actions">
-            <button type="submit">Выгрузить XLSX</button><button type="button"
-                                                                 data-export-close>Отмена</button>
+            <button type="submit" class="button button__success">Выгрузить XLSX</button><button type="button" class="button button__outlined" data-export-close>Отмена</button>
         </div>
     </form>
 </dialog>

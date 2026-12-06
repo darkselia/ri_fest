@@ -8,25 +8,34 @@
     text-transform: uppercase;
 }
 
+@layer components {
+    .button {
+        display: inline-flex;
+    }
+}
+
 .button {
-    display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 7px;
     min-height: 40px;
     padding: 8px 14px;
-    border: 1px solid var(--color-ink);
+    border: 1px solid var(--button-background, var(--color-accent));
     border-radius: 7px;
-    background: var(--color-ink);
-    color: var(--color-surface);
+    background: var(--button-background, var(--color-accent));
+    color: var(--button-text, var(--color-white));
     font-family: inherit;
     font-size: 15px;
-    font-weight: 650;
+    font-weight: 600;
     line-height: 1.5;
     text-align: center;
     text-decoration: none;
     cursor: pointer;
     transition: filter 160ms ease, background-color 160ms ease;
+}
+
+.button[hidden] {
+    display: none;
 }
 
 .button:hover {
@@ -41,25 +50,60 @@
     width: 100%;
 }
 
-.button--secondary {
+.button__outlined {
     background: transparent;
-    color: var(--color-ink);
+    color: var(--color-text);
     border-color: var(--color-border);
 }
 
-.button--secondary:hover {
+.button__outlined:hover {
     background: var(--color-background);
 }
 
-.button--danger {
-    background: var(--color-error);
-    border-color: var(--color-error);
-    color: var(--color-white);
+.button__secondary {
+    --button-background: var(--color-secondary);
+    --button-text: var(--color-black);
 }
 
-.button--danger:hover {
-    background: var(--color-error-hover);
-    border-color: var(--color-error-hover);
+.button__black {
+    --button-background: var(--color-black);
+    --button-text: var(--color-white);
+}
+
+.button__success {
+    --button-background: var(--color-success);
+    --button-text: var(--color-white);
+}
+
+.button__error {
+    --button-background: var(--color-error);
+    --button-text: var(--color-white);
+}
+
+.button__warning {
+    --button-background: var(--color-warning);
+    --button-text: var(--color-black);
+}
+
+.button__brown {
+    --button-background: var(--color-brown);
+    --button-text: var(--color-white);
+}
+
+.button__purple {
+    --button-background: var(--color-withdrawn);
+    --button-text: var(--color-white);
+}
+
+.button:disabled,
+.button[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: .55;
+    filter: none;
+}
+
+.button:focus-visible {
+    border: 1px solid var(--admin-focus, var(--color-accent));
 }
 
 .account-form {
@@ -90,25 +134,24 @@
     border: 1px solid var(--color-surface-border);
     border-radius: 6px;
     background: var(--color-surface);
-    color: var(--color-ink);
+    color: var(--color-text);
     font-family: inherit;
     font-size: 13px;
     line-height: 1.5;
 }
 
 .site-page .account-field :is(input, textarea, select):focus-visible {
-    outline: 2px solid var(--color-ink);
+    outline: 2px solid var(--color-text);
     outline-offset: 2px;
 }
 
 .site-page .account-field :is(input, textarea, select)[aria-invalid=true] {
-    border-color: var(--color-error);
+    border-color: var(--color-error-text);
 }
 
 .site-page .field-help {
     color: var(--color-muted);
     font-size: 13px;
-    margin: 0;
 }
 
 .account-form .field-help {
@@ -124,13 +167,13 @@
 
 .form-errors,
 .field-errors {
-    color: var(--form-error, var(--color-error));
+    color: var(--form-error, var(--color-error-text));
     font-size: 13px;
 }
 
 .form-errors {
     padding: 14px 16px;
-    border-left: 3px solid var(--form-error, var(--color-error));
+    border-left: 3px solid var(--form-error, var(--color-error-text));
     border-radius: 8px;
     background: var(--form-error-bg, var(--color-error-bg));
 }
@@ -145,7 +188,7 @@
     margin: 0;
     padding: 10px 16px;
     border: 1px solid var(--color-border);
-    border-left: 3px solid var(--color-ink);
+    border-left: 3px solid var(--color-text);
     border-radius: 7px;
     background: var(--color-surface);
     font-size: 14px;
@@ -153,8 +196,8 @@
 }
 
 .site-message--error {
-    border-left-color: var(--color-error);
-    color: var(--color-error);
+    border-left-color: var(--color-error-text);
+    color: var(--color-error-text);
 }
 
 .back-link {
@@ -162,14 +205,14 @@
     align-items: center;
     gap: 9px;
     min-height: 36px;
-    color: var(--color-ink);
+    color: var(--color-text);
     font-size: 13px;
     font-weight: 600;
     text-decoration: none;
 }
 
 .back-link:hover {
-    color: var(--color-ink);
+    color: var(--color-text);
     text-decoration: underline;
 }
 
@@ -178,8 +221,8 @@
     align-items: center;
     border-radius: 6px;
     padding: 4px 9px;
-    background: var(--color-warning-bg);
-    color: var(--color-warning);
+    background: var(--color-brown-bg);
+    color: var(--color-brown-text);
     font-size: 12px;
     font-weight: 700;
     white-space: nowrap;
@@ -187,17 +230,17 @@
 
 .status-badge--success {
     background: var(--color-success-bg);
-    color: var(--color-success);
+    color: var(--color-success-text);
 }
 
 .status-badge--info {
     background: var(--color-info-bg);
-    color: var(--color-info);
+    color: var(--color-info-text);
 }
 
 .status-badge--withdrawn {
     background: var(--color-withdrawn-bg);
-    color: var(--color-withdrawn);
+    color: var(--color-withdrawn-text);
 }
 
 .brand-scene {
@@ -213,7 +256,7 @@
     inset: 10%;
     transform: rotate(8deg);
     border-radius: 32px;
-    background: var(--color-yellow);
+    background: var(--color-warning);
     content: "";
 }
 

@@ -1,0 +1,7 @@
+{# djlint:off #}
+<{% if href %}a href="{{ href }}"{% else %}button{% endif %} {% if type %}type="{{ type }}"{% endif %} {% if submit %}type="submit"{% endif %} {% if form %}form="{{ form }}"{% endif %} {% if name %}name="{{ name }}"{% endif %} {% if value %}value="{{ value }}"{% endif %} {% if title %}title="{{ title }}"{% endif %} {% include "unfold/helpers/attrs.html" with attrs=attrs %}
+class="button{% if variant == 'default' or variant == 'ghost' %} button__outlined{% elif variant == 'danger' %} button__error{% elif variant %} button__{{ variant }}{% endif %}{% if class %} {{ class }}{% endif %}" {% include "unfold/helpers/attrs.html" %} {% if extra_attrs %}{{ extra_attrs }}{% endif %}>
+{% if icon %}<span class="material-symbols-outlined">{{ icon }}</span>{% endif %}
+{{ children }}
+</{% if href %}a{% else %}button{% endif %}>
+{# djlint:on #}

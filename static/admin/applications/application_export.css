@@ -2,7 +2,7 @@
     width: min(560px, calc(100% - 32px));
     max-height: calc(100% - 32px);
     padding: 24px;
-    color: var(--color-ink);
+    color: var(--color-text);
     background: var(--admin-panel-bg);
     border: 1px solid var(--color-border);
     border-radius: 8px;
@@ -34,7 +34,7 @@
 }
 
 .application-export [role="alert"] {
-    color: var(--color-error);
+    color: var(--color-error-text);
 }
 
 .application-export__actions {
@@ -44,48 +44,9 @@
     margin-top: 20px;
 }
 
-.application-export__actions button {
-    background: var(--admin-panel-bg);
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-    padding: 8px 12px;
-    color: inherit;
-}
-
-.application-export__actions button[type="submit"] {
-    background: var(--color-accent);
-    color: var(--admin-accent-fg);
-    border-color: var(--color-accent);
-}
-
-.application-export :focus-visible,
-.application-export-button:focus-visible {
+.application-export :focus-visible {
     outline: 2px solid var(--admin-focus);
     outline-offset: 2px;
-}
-
-.application-export-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 40px;
-    padding: 8px 12px;
-    border: 1px solid var(--color-export);
-    border-radius: 6px;
-    background: var(--color-export);
-    color: var(--admin-accent-fg);
-    font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
-}
-
-.application-export-button:hover {
-    background: var(--color-export-hover);
-}
-
-.application-export-button:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
 }
 
 .application-export-button__icon {
@@ -93,7 +54,7 @@
 }
 
 @media (width < 800px) {
-    .application-export-button {
+    [data-export-open] {
         width: 40px;
         padding: 8px;
     }

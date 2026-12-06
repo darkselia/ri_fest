@@ -1,7 +1,9 @@
 <footer class="site-footer">
     <div class="site-footer__inner container">
-        <a class="site-footer__brand"
-           href="{% url 'home' %}">{% include "components/site_logo.html" %}{{ content_site_name|default:"РИ-фест" }}</a>
+        <div class="site-footer__identity">
+            <a class="site-footer__brand" href="{% url 'home' %}">{% include "components/site_logo.html" %}{{ content_site_name|default:"РИ-фест" }}<span class="site-footer__accent" aria-hidden="true">.</span></a>
+            <p class="site-footer__description{% if site_settings.logo_id %} site-footer__description--with-logo{% endif %}">Сибирский фестиваль ролевых игр</p>
+        </div>
         <nav class="site-footer__links" aria-label="Ссылки футера">
             {% for link in site_footer_links %}
                 {% if forloop.counter0|divisibleby:4 %}

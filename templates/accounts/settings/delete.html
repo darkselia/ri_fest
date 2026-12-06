@@ -7,8 +7,8 @@
             {% csrf_token %}
             {% include "components/forms/account_fields.html" with form=form %}
             <div class="account-deletion-actions">
-                {% include "components/button.html" with label="Удалить аккаунт" variant="danger" only %}
-                <a class="button button--secondary" href="{% url 'accounts:profile' %}">Отмена</a>
+                {% include "components/button.html" with label="Удалить аккаунт" variant="error" only %}
+                <a class="button button__outlined" href="{% url 'accounts:profile' %}">Отмена</a>
             </div>
         </form>
     </div>

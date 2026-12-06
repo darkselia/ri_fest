@@ -46,10 +46,6 @@
     font-size: 15px;
 }
 
-.application-add {
-    gap: 4px;
-}
-
 .application-back {
     background: transparent;
     border: 0;
@@ -65,7 +61,7 @@
 }
 
 .application-back:hover {
-    color: var(--color-ink);
+    color: var(--color-text);
 }
 
 .application-filters {
@@ -78,13 +74,13 @@
     padding: 6px 12px;
     border-radius: 20px;
     text-decoration: none;
-    color: var(--color-ink);
+    color: var(--color-text);
     font-size: 15px;
     font-weight: 400;
 }
 
 .application-filters a[aria-current=page] {
-    background: var(--color-background);
+    background: var(--color-festival-background);
 }
 
 .application-list {
@@ -100,7 +96,7 @@
     background: var(--color-surface);
 }
 
-.application-row:has(.application-row__delete) {
+.application-row:has([data-application-delete]) {
     padding-inline-end: 60px;
 }
 
@@ -126,7 +122,7 @@
 }
 
 .application-row__title {
-    color: var(--color-ink);
+    color: var(--color-text);
     text-decoration: none;
 }
 
@@ -138,8 +134,8 @@
     margin: 8px 0 0;
     padding: 8px 10px;
     border-radius: 6px;
-    background: var(--color-warning-bg);
-    color: var(--color-warning);
+    background: var(--color-brown-bg);
+    color: var(--color-brown-text);
     font-size: 13px;
     line-height: 1.5;
     font-weight: 500;
@@ -153,16 +149,16 @@
     margin-top: 3px;
 }
 
-.application-row__delete {
+[data-application-delete] {
     display: inline-flex;
     flex-shrink: 0;
     width: 34px;
     height: 34px;
+    min-height: 34px;
     align-items: center;
     justify-content: center;
     border-radius: 7px;
-    border: 1px solid var(--color-border);
-    color: var(--color-error);
+    padding: 0;
 }
 
 .application-row__delete-icon {
@@ -179,7 +175,7 @@
 }
 
 .application-delete {
-    color: var(--color-error);
+    color: var(--color-error-text);
 }
 
 .application-selector {
@@ -197,7 +193,7 @@
     border: 1px solid var(--color-surface-border);
     border-radius: 6px;
     background: var(--color-surface);
-    color: var(--color-ink);
+    color: var(--color-text);
     font: inherit;
 }
 
@@ -260,7 +256,7 @@
     margin-inline-start: auto;
     padding: 2px 8px;
     border-radius: 5px;
-    color: var(--color-success);
+    color: var(--color-success-text);
     background: var(--color-success-bg);
 }
 
@@ -269,26 +265,26 @@
 }
 
 .application-row__balance--due {
-    color: var(--color-error);
+    color: var(--color-error-text);
     background: var(--color-error-bg);
 }
 
 .application-row__balance--overpaid {
-    color: var(--color-info);
+    color: var(--color-info-text);
     background: var(--color-info-bg);
 }
 
 @media (width < 640px) {
-    .application-add .application-add__text {
+    .application-heading .application-add__text {
         display: none;
     }
 
-    .application-heading > .application-add {
+    .application-heading > .button {
         min-width: 40px;
         padding-inline: 10px;
     }
 
-    .application-heading > .application-add > span:first-child {
+    .application-heading > .button > span:first-child {
         font-size: 20px;
         line-height: 1;
     }

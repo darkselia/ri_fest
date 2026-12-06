@@ -17,12 +17,12 @@
 }
 
 .application-balance--due {
-    color: var(--color-error);
+    color: var(--color-error-text);
     font-weight: 600;
 }
 
 .application-balance--overpaid {
-    color: var(--color-info);
+    color: var(--color-info-text);
     font-weight: 600;
 }
 
@@ -151,13 +151,13 @@
 }
 
 .admin-fees__state--locked {
-    color: var(--color-success);
+    color: var(--color-success-text);
     background: var(--color-success-bg);
 }
 
 .admin-fees__state--unlocked {
-    color: var(--color-warning);
-    background: var(--color-warning-bg);
+    color: var(--color-brown-text);
+    background: var(--color-brown-bg);
 }
 
 .admin-fees__row .admin-fees__form > button {

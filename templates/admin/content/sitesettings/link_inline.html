@@ -18,7 +18,7 @@
                          x-sort:config="{handle: '[data-link-drag]', animation: 150}"></div>
                     {% if inline_admin_formset.has_add_permission %}
                         <button type="button"
-                                class="site-links__add"
+                                class="button site-links__add"
                                 data-link-add>Добавить ссылку</button>
                     {% endif %}
                 </div>
@@ -69,17 +69,17 @@
                                     <div class="schema-card__tools">
                                         {% if inline_admin_formset.has_change_permission %}
                                             <button type="button"
-                                                    class="schema-editor-icon site-links__visibility"
+                                                    class="button button__outlined schema-editor-icon site-links__visibility"
                                                     data-link-visibility
                                                     aria-label="Скрыть ссылку"
                                                     title="Скрыть ссылку"><span class="material-symbols-outlined" aria-hidden="true">visibility</span></button>
                                             <button type="button"
-                                                    class="schema-editor-icon site-links__move"
+                                                    class="button button__outlined schema-editor-icon site-links__move"
                                                     data-link-move="-1"
                                                     aria-label="Переместить ссылку выше"
                                                     title="Переместить ссылку выше"><span class="material-symbols-outlined" aria-hidden="true">arrow_upward</span></button>
                                             <button type="button"
-                                                    class="schema-editor-icon site-links__move"
+                                                    class="button button__outlined schema-editor-icon site-links__move"
                                                     data-link-move="1"
                                                     aria-label="Переместить ссылку ниже"
                                                     title="Переместить ссылку ниже"><span class="material-symbols-outlined" aria-hidden="true">arrow_downward</span></button>
@@ -88,13 +88,13 @@
                                             {% if inline_admin_form.original %}
                                                 <span hidden>{{ inline_admin_form.deletion_field.field }}</span>
                                                 <button type="button"
-                                                        class="schema-editor-icon site-links__delete"
+                                                        class="button button__outlined schema-editor-icon site-links__delete"
                                                         data-link-delete
                                                         aria-label="Удалить ссылку"
                                                         title="Удалить ссылку"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>
                                             {% else %}
                                                 <button type="button"
-                                                        class="schema-editor-icon site-links__delete delete-template"
+                                                        class="button button__outlined schema-editor-icon site-links__delete delete-template"
                                                         aria-label="Удалить ссылку"
                                                         title="Удалить ссылку"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>
                                             {% endif %}
@@ -117,11 +117,11 @@
         <template data-link-outline-template>
             <div class="schema-outline__item">
                 <button type="button"
-                        class="schema-editor-icon site-links__toggle"
+                        class="button button__outlined schema-editor-icon site-links__toggle"
                         data-link-toggle
                         aria-label="Раскрыть ссылку"><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></button>
                 <button type="button"
-                        class="schema-editor-icon schema-drag"
+                        class="button button__outlined schema-editor-icon schema-drag"
                         data-link-drag
                         title="Переместить ссылку: перетащите или нажмите Alt + стрелку"
                         aria-label="Переместить ссылку: перетащите или нажмите Alt + стрелку">

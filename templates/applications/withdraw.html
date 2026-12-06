@@ -11,7 +11,7 @@
         {% csrf_token %}
         <input type="hidden" name="confirmation" value="{{ confirmation }}">
         {% include "components/button.html" with label="Отозвать анкету" only %}
-        <a class="button button--secondary"
+        <a class="button button__outlined"
            href="{% url 'applications:detail' application.pk %}">Отмена</a>
     </form>
 {% endblock %}

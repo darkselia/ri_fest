@@ -38,7 +38,7 @@
         {% if can_edit %}<a class="button"
                             href="{% url 'applications:edit' application.pk %}">Открыть для
             редактирования</a>{% endif %}
-    {% if can_withdraw %}<a class="button button--secondary"
+    {% if can_withdraw %}<a class="button button__outlined"
                             href="{% url 'applications:withdraw' application.pk %}">Отозвать анкету</a>{% endif %}
     {% if is_draft %}<a class="application-delete"
                         href="{% url 'applications:delete' application.pk %}">Удалить черновик</a>{% endif %}

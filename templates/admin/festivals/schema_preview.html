@@ -30,7 +30,7 @@
         </p>
         {% if totals %}<p role="status" data-server-result>Проверено сервером: всего услуг {{ totals.total }} ₽.</p>{% elif preview_form.is_bound %}{% include "components/notice.html" with text="Исправьте ошибки заполнения." style="form" error=True only %}{% endif %}
         <button type="button"
-                class="button button--secondary"
+                class="button button__outlined"
                 data-validate-preview>Проверить заполнение на сервере</button>
     </form>
 </main>

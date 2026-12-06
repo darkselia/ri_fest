@@ -7,7 +7,7 @@
               action="{% url 'accounts:activation_skip' %}"
               class="account-form">
             {% csrf_token %}
-            {% include "components/button.html" with label="Пропустить" variant="secondary" wide=True only %}
+            {% include "components/button.html" with label="Пропустить" variant="outlined" wide=True only %}
             <p class="field-help">Подтверждение сейчас необязательно. Email останется неподтверждённым.</p>
         </form>
     {% endif %}

@@ -15,9 +15,13 @@
             </div>
             <div class="account-heading__actions">
                 {% if user.is_staff %}
-                    <a class="button button--secondary"
+                    <a class="button button__outlined"
                        href="{% url 'admin:index' %}">Открыть админку <span aria-hidden="true">↗</span></a>
                 {% endif %}
+                <form method="post" action="{% url 'accounts:logout' %}">
+                    {% csrf_token %}
+                    {% include "components/button.html" with label="Выйти" variant="outlined" only %}
+                </form>
             </div>
         </div>
         <nav class="account-navigation" aria-label="Разделы личного кабинета">

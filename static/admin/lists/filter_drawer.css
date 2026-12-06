@@ -9,7 +9,7 @@
     width: 40px;
     height: 40px;
     border-radius: 6px;
-    color: var(--color-ink);
+    color: var(--color-text);
     cursor: pointer;
 }
 
@@ -71,7 +71,7 @@ body.change-list #changelist-filter[hidden],
         margin: 0;
         padding: 16px;
         overflow-y: auto;
-        color: var(--color-ink);
+        color: var(--color-text);
         background: var(--admin-page-bg);
         border: 0;
         border-left: 1px solid var(--color-border);
@@ -106,7 +106,7 @@ body.change-list #changelist-filter[hidden],
         border: 1px solid var(--color-border);
         border-radius: 6px;
         background: var(--admin-panel-bg);
-        color: var(--color-ink);
+        color: var(--color-text);
         font-size: 26px;
         line-height: 1;
         cursor: pointer;

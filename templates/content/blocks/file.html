@@ -6,8 +6,9 @@
 <div class="content-file">
     <span class="content-file__icon" aria-hidden="true">
         <span class="content-file__type">{{ block.file_type }}</span></span>
-        <div class="content-file__details"><strong>{{ block.file.original_name }}</strong>{% if block.file_size is not None %}<span>{{ block.file_size|filesizeformat }}</span>{% endif %}</div>
-        <a class="content-file__download"
-           href="{{ download_url }}"
-           aria-label="Скачать {{ block.file.original_name }}">Скачать</a>
-    </div>
+    <div class="content-file__details"><strong>{{ block.file.original_name }}</strong>{% if block.file_size is not None %}<span>{{ block.file_size|filesizeformat }}</span>{% endif %}</div>
+    <a class="button"
+       data-content-download
+       href="{{ download_url }}"
+       aria-label="Скачать {{ block.file.original_name }}">Скачать</a>
+</div>

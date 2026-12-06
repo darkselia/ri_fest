@@ -128,7 +128,7 @@
     align-items: center;
     gap: 8px;
     padding: 4px 0 4px 18px;
-    color: var(--color-ink);
+    color: var(--color-text);
     font-weight: 400;
     white-space: normal;
 }

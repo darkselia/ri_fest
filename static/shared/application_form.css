@@ -17,12 +17,12 @@
 
 .application-form {
     --form-surface: var(--color-surface);
-    --form-ink: var(--color-ink);
+    --form-ink: var(--color-text);
     --form-border: var(--color-surface-border);
     --form-muted: var(--color-muted);
     --form-paper: var(--color-background);
     --form-line: var(--color-border);
-    --form-error: var(--color-error);
+    --form-error: var(--color-error-text);
     --form-error-bg: var(--color-error-bg);
     display: grid;
     gap: 0;
@@ -70,7 +70,7 @@
     border: 1px solid var(--form-border, var(--color-surface-border));
     border-radius: 6px;
     background: var(--form-surface, var(--color-surface));
-    color: var(--form-ink, var(--color-ink));
+    color: var(--form-ink, var(--color-text));
     font: inherit;
 }
 
@@ -185,7 +185,7 @@
 }
 
 .application-field__required {
-    color: var(--form-error, var(--color-error));
+    color: var(--form-error, var(--color-error-text));
 }
 
 .application-date-fee {
@@ -250,8 +250,8 @@
     --form-muted: var(--admin-subtle-text);
     --form-paper: var(--admin-page-bg);
     --form-line: var(--color-border);
-    --form-error: var(--color-red-400);
-    --form-error-bg: color-mix(in srgb, var(--color-red-400) 10%, var(--admin-panel-bg));
+    --form-error: var(--color-error-text);
+    --form-error-bg: var(--color-error-bg);
 }
 
 .financial-summary__groups dd {
@@ -275,15 +275,15 @@
 }
 
 .financial-summary__balance[data-balance-state=due] {
-    color: var(--color-error);
+    color: var(--color-error-text);
 }
 
 .financial-summary__balance[data-balance-state=overpaid] {
-    color: var(--color-info);
+    color: var(--color-info-text);
 }
 
 .financial-summary__balance[data-balance-state=paid] {
-    color: var(--color-success);
+    color: var(--color-success-text);
 }
 
 .application-form .application-date-fee > h3::before {

@@ -296,11 +296,11 @@ body.app-applications.model-application.change-list #result_list .field-particip
 }
 
 .registry-fee__icon--locked {
-    color: var(--color-success);
+    color: var(--color-success-text);
 }
 
 .registry-fee__icon--unlocked {
-    color: var(--color-error);
+    color: var(--color-error-text);
 }
 
 .app-applications.model-application #result_list {

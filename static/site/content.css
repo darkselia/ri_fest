@@ -79,7 +79,7 @@
     padding: 4px 14px;
     border-radius: 20px;
     background: var(--color-success-bg);
-    color: var(--color-success);
+    color: var(--color-success-text);
     font-size: 13px;
     font-weight: 700;
 }
@@ -110,7 +110,7 @@
 
 .festival-poster__text a {
     display: inline-block;
-    color: var(--color-ink);
+    color: var(--color-text);
     font-weight: 700;
 }
 
@@ -185,7 +185,7 @@
     justify-content: flex-end;
     align-self: stretch;
     min-width: 0;
-    background: var(--color-orange);
+    background: var(--color-secondary);
     clip-path: polygon(0 0, 100% 0, 100% 100%, 32% 100%);
 }
 
@@ -220,7 +220,7 @@
     border: 1px solid var(--color-border);
     border-radius: 10px;
     background: transparent;
-    color: var(--color-ink);
+    color: var(--color-text);
     font-weight: 700;
     cursor: pointer;
 }
@@ -277,17 +277,10 @@
     color: var(--color-muted);
 }
 
-.content-file__download {
+[data-content-download] {
     padding: 12px 26px;
     border-radius: 10px;
-    background: var(--color-accent);
-    color: var(--color-white);
-    text-decoration: none;
     white-space: nowrap;
-}
-
-.content-file__download:hover {
-    background: var(--color-accent-hover);
 }
 
 .content-block--image > img {
@@ -306,7 +299,7 @@
     width: max-content;
     min-width: 100%;
     background: var(--color-white);
-    color: var(--color-ink);
+    color: var(--color-text);
 }
 
 .content-table td {
@@ -330,7 +323,7 @@
         gap: 16px;
     }
 
-    .content-file__download {
+    [data-content-download] {
         margin-left: 68px;
     }
 

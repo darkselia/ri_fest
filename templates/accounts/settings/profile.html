@@ -3,98 +3,101 @@
     <div{% if account_tab == 'profile' %} class="profile-editor"{% endif %}>
         <div class="profile-editor__column">
             {% if account_tab == "profile" %}<h2>Как к вам обращаться</h2>{% endif %}
-            {% if description %}<p class="account-description profile-editor__description">{{ description }}</p>{% endif %}
-            <form method="post"
-                  action="{% url 'accounts:profile' %}"
-                  class="account-form"
-                  aria-label="{{ title }}">
-                {% csrf_token %}
-                {% if account_tab == "profile" %}
-                    {% include "components/forms/account_fields.html" with no_suffix=True %}
-                {% else %}
-                    {% include "components/forms/account_fields.html" %}
-                {% endif %}
-                <button type="submit"
-                        class="button{% if account_tab == 'profile' %} button--secondary{% endif %}">{% if account_tab == "profile" %}Сохранить имя{% else %}{{ submit_label }}{% endif %}</button>
-            </form>
+            <div class="profile-editor__content">
+                {% if description %}<p class="account-description profile-editor__description">{{ description }}</p>{% endif %}
+                <form method="post"
+                      action="{% url 'accounts:profile' %}"
+                      class="account-form"
+                      aria-label="{{ title }}">
+                    {% csrf_token %}
+                    {% if account_tab == "profile" %}
+                        {% include "components/forms/account_fields.html" with no_suffix=True %}
+                    {% else %}
+                        {% include "components/forms/account_fields.html" %}
+                    {% endif %}
+                    <button type="submit"
+                            class="button">{% if account_tab == "profile" %}Сохранить имя{% else %}{{ submit_label }}{% endif %}</button>
+                </form>
+            </div>
         </div>
         {% if account_tab == "profile" %}
             <aside class="profile-editor__email" aria-labelledby="account-email-title">
                 <h2 id="account-email-title">Электронная почта</h2>
-                <div class="profile-editor__identity">
-                    <p class="profile-editor__address">{{ user.email }}</p>
-                    {% if user.email_verified_at %}
-                        {% include "components/status_badge.html" with label="Email подтверждён" variant="success" only %}
-                    {% else %}
-                        {% include "components/status_badge.html" with label="Email не подтверждён" only %}
-                    {% endif %}
-                </div>
-                {% if not user.email_verified_at %}
-                    <p class="field-help">Для подтверждения перейдите по ссылке из письма.</p>
-                    <form method="post" action="{% url 'accounts:activation_resend' %}">
-                        {% csrf_token %}
-                        {% include "components/button.html" with label="Отправить письмо повторно" variant="secondary" only %}
-                    </form>
-                {% endif %}
-                {% if user.pending_email %}
-                    <div class="email-change-pending">
-                        <p class="field-help">Ожидает подтверждения: <strong>{{ user.pending_email }}</strong></p>
-                        <p class="field-help">Новый email станет адресом для входа после подтверждения. Пока используйте прежний адрес: {{ user.email }}.</p>
-                        {% if not email_verification_required %}<p class="field-help">Чтобы применить новый адрес сразу без подтверждения, заново сохраните его в форме «Изменить email».</p>{% endif %}
-                        <div class="email-change-pending__actions">
-                            <form method="post" action="{% url 'accounts:email_change_resend' %}">
-                                {% csrf_token %}
-                                {% include "components/button.html" with label="Отправить письмо повторно" variant="secondary" only %}
-                            </form>
-                            <form method="post" action="{% url 'accounts:email_change_cancel' %}">
-                                {% csrf_token %}
-                                {% include "components/button.html" with label="Отменить изменение" variant="secondary" only %}
-                            </form>
-                        </div>
+                <div class="profile-editor__content">
+                    <div class="profile-editor__identity">
+                        <p class="profile-editor__address">{{ user.email }}</p>
+                        {% if user.email_verified_at %}
+                            {% include "components/status_badge.html" with label="Email подтверждён" variant="success" only %}
+                        {% else %}
+                            {% include "components/status_badge.html" with label="Email не подтверждён" only %}
+                        {% endif %}
                     </div>
-                {% endif %}
-                <details class="email-change"{% if email_change_form.is_bound %} open{% endif %}>
-                    <summary>Изменить email</summary>
-                    {% if email_verification_required %}
-                        <p class="field-help">Новый адрес станет логином после подтверждения. До этого прежний email продолжит работать.</p>
-                    {% else %}
-                        <p class="field-help">Новый адрес сразу станет логином. Подтверждение почты необязательно.</p>
+                    {% if not user.email_verified_at %}
+                        <p class="field-help">Для подтверждения перейдите по ссылке из письма.</p>
+                        <form method="post" action="{% url 'accounts:activation_resend' %}">
+                            {% csrf_token %}
+                            {% include "components/button.html" with label="Отправить письмо повторно" variant="outlined" only %}
+                        </form>
                     {% endif %}
-                    <form method="post"
-                          action="{% url 'accounts:email_change' %}"
-                          class="account-form">
-                        {% csrf_token %}
-                        {% include "components/forms/account_fields.html" with form=email_change_form %}
-                        {% include "components/button.html" with label="Изменить email" variant="secondary" only %}
-                    </form>
-                </details>
+                    {% if user.pending_email %}
+                        <div class="email-change-pending">
+                            <p class="field-help">Ожидает подтверждения: <strong>{{ user.pending_email }}</strong></p>
+                            <p class="field-help">Новый email станет адресом для входа после подтверждения. Пока используйте прежний адрес: {{ user.email }}.</p>
+                            {% if not email_verification_required %}<p class="field-help">Чтобы применить новый адрес сразу без подтверждения, заново сохраните его в форме «Изменить email».</p>{% endif %}
+                            <div class="email-change-pending__actions">
+                                <form method="post"
+                                      action="{% url 'accounts:email_change_resend' %}">
+                                    {% csrf_token %}
+                                    {% include "components/button.html" with label="Отправить письмо повторно" variant="outlined" only %}
+                                </form>
+                                <form method="post"
+                                      action="{% url 'accounts:email_change_cancel' %}">
+                                    {% csrf_token %}
+                                    {% include "components/button.html" with label="Отменить изменение" variant="outlined" only %}
+                                </form>
+                            </div>
+                        </div>
+                    {% endif %}
+                    <details class="email-change"{% if email_change_form.is_bound %} open{% endif %}>
+                        <summary>Изменить email</summary>
+                        {% if email_verification_required %}
+                            <p class="field-help">Новый адрес станет логином после подтверждения. До этого прежний email продолжит работать.</p>
+                        {% else %}
+                            <p class="field-help">Новый адрес сразу станет логином. Подтверждение почты необязательно.</p>
+                        {% endif %}
+                        <form method="post"
+                              action="{% url 'accounts:email_change' %}"
+                              class="account-form">
+                            {% csrf_token %}
+                            {% include "components/forms/account_fields.html" with form=email_change_form %}
+                            {% include "components/button.html" with label="Изменить email" variant="outlined" only %}
+                        </form>
+                    </details>
+                </div>
             </aside>
             <section class="profile-editor__password"
                      aria-labelledby="account-password-title">
                 <h2 id="account-password-title">Пароль</h2>
-                <details{% if password_form.is_bound %} open{% endif %}>
-                    <summary>Изменить пароль</summary>
-                    <form method="post"
-                          action="{% url 'accounts:password_change' %}"
-                          class="account-form">
-                        {% csrf_token %}
-                        {% include "components/forms/account_fields.html" with form=password_form %}
-                        {% include "components/button.html" with label="Сохранить пароль" variant="secondary" only %}
-                    </form>
-                </details>
-            </section>
-            <section class="profile-editor__session">
-                <h2>Сеанс</h2>
-                <form method="post" action="{% url 'accounts:logout' %}">
-                    {% csrf_token %}
-                    {% include "components/button.html" with label="Выйти из аккаунта" variant="secondary" only %}
-                </form>
+                <div class="profile-editor__content">
+                    <details{% if password_form.is_bound %} open{% endif %}>
+                        <summary>Изменить пароль</summary>
+                        <form method="post"
+                              action="{% url 'accounts:password_change' %}"
+                              class="account-form">
+                            {% csrf_token %}
+                            {% include "components/forms/account_fields.html" with form=password_form %}
+                            {% include "components/button.html" with label="Сохранить пароль" variant="outlined" only %}
+                        </form>
+                    </details>
+                </div>
             </section>
             <section class="profile-editor__delete">
                 <h2>Удаление аккаунта</h2>
-                <p class="profile-editor__description">Удаление необходимо подтвердить текущим паролем.</p>
-                <a class="button button--secondary"
-                   href="{% url 'accounts:delete' %}">Удалить аккаунт</a>
+                <div class="profile-editor__delete-content">
+                    <p class="profile-editor__description">Удаление необходимо подтвердить текущим паролем.</p>
+                    <a class="button button__error"
+                       href="{% url 'accounts:delete' %}">Удалить аккаунт</a>
+                </div>
             </section>
         {% endif %}
     </div>

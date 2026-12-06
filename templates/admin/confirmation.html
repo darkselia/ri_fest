@@ -23,7 +23,7 @@
                     {% else %}
                         {% if confirm_label %}
                             <button type="submit"
-                                    class="festival-action {% if danger %}festival-action--danger{% elif confirm_variant == 'archive' or confirm_variant == 'save' %}festival-action--archive{% else %}festival-action--draft{% endif %}">{{ confirm_label }}</button>
+                                    class="button {% if danger %}button__error{% elif confirm_variant == 'archive' or confirm_variant == 'save' %}button__secondary{% else %}button__brown{% endif %}">{{ confirm_label }}</button>
                         {% endif %}
                         {% component "unfold/components/button.html" with href=cancel_url variant="default" class="ml-auto" %}Отмена
                         {% endcomponent %}
