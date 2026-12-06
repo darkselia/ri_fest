@@ -23,6 +23,7 @@
         <nav class="account-navigation" aria-label="Разделы личного кабинета">
             <a href="{% url 'accounts:home' %}"{% if account_tab == 'applications' %} aria-current="page"{% endif %}>Анкеты</a>
             <a href="{% url 'accounts:profile' %}"{% if account_tab == 'profile' or account_tab == 'password' %} aria-current="page"{% endif %}>Личные данные</a>
+            {% if can_manage_notifications %}<a href="{% url 'notifications:preferences' %}"{% if account_tab == 'notifications' %} aria-current="page"{% endif %}>Уведомления</a>{% endif %}
         </nav>
         <div class="account-workspace">
             <div class="account-surface">

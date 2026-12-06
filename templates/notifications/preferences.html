@@ -1,0 +1,45 @@
+{% extends "layouts/cabinet.html" %}
+{% block account_content %}
+    <div class="notification-preferences">
+        <section class="notification-preferences__section" aria-labelledby="channels-title">
+            <h2 id="channels-title">Каналы доставки</h2>
+            <div>
+                {% if channels %}
+                    <p>Выберите, куда получать уведомления.</p>
+                    <form method="post" class="notification-preferences__form">
+                        {% csrf_token %}
+                        {{ channels_form.non_field_errors }}
+                        {{ channels_form.channels.errors }}
+                        {{ channels_form.channels }}
+                        <button class="button" type="submit" name="action" value="channels">Сохранить каналы</button>
+                        <button class="button button__outlined" type="submit" name="action" value="clear_channels">Отключить все каналы</button>
+                    </form>
+                {% else %}
+                    <p>Доставка уведомлений пока недоступна. Когда появятся доступные каналы, их можно будет подключить здесь.</p>
+                    {% if has_saved_channels %}
+                        <form method="post">
+                            {% csrf_token %}
+                            <button class="button button__outlined" type="submit" name="action" value="clear_channels">Отключить все каналы</button>
+                        </form>
+                    {% endif %}
+                {% endif %}
+            </div>
+        </section>
+        {% if show_teams %}
+            <section class="notification-preferences__section" aria-labelledby="teams-title">
+                <h2 id="teams-title">Команды</h2>
+                <div>
+                    <p>Выберите команды, о фестивалях которых хотите получать уведомления.</p>
+                    <form method="post" class="notification-preferences__form">
+                        {% csrf_token %}
+                        {{ teams_form.non_field_errors }}
+                        {{ teams_form.teams.errors }}
+                        {{ teams_form.snapshot }}
+                        {{ teams_form.teams }}
+                        <button class="button" type="submit" name="action" value="teams">Сохранить команды</button>
+                    </form>
+                </div>
+            </section>
+        {% endif %}
+    </div>
+{% endblock %}

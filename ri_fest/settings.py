@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "applications.apps.ApplicationsConfig",
     "billing.apps.BillingConfig",
     "content.apps.ContentConfig",
+    "notifications",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -209,6 +210,7 @@ LOGOUT_REDIRECT_URL = "accounts:login"
 
 # Set True to require confirmation. False signs new users in without confirmation.
 EMAIL_VERIFICATION_REQUIRED = False
+NOTIFICATION_ENABLED_CHANNELS = ()
 EMAIL_VERIFICATION_TIMEOUT = 24 * 60 * 60
 PASSWORD_RESET_TIMEOUT = 24 * 60 * 60
 
@@ -238,6 +240,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "content.context_processors.site_settings",
+                "notifications.context_processors.notification_access",
             ],
         },
     },

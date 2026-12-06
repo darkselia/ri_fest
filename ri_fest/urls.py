@@ -89,6 +89,7 @@ urlpatterns = [
         "info/files/<int:page_id>/<int:block_id>/", page_file, name="content_page_file"
     ),
     path("", include("accounts.urls")),
+    path("account/notifications/", include("notifications.urls")),
     path("account/applications/", include("applications.urls")),
     path(
         "admin/login/",
