@@ -233,6 +233,10 @@ def _save_application(
         raise ValidationError("Выберите фестиваль.")
     with transaction.atomic():
         festival = Festival.objects.select_for_update().get(pk=festival_id)
+        from notifications.models import NotificationEvent
+        from notifications.services import candidate_ids, record_event
+
+        recipient_ids = candidate_ids(festival)
         if organizer:
             owner_id = (
                 Application.objects.values_list("owner_id", flat=True).get(
@@ -245,7 +249,7 @@ def _save_application(
                 user.pk: user
                 for user in get_user_model()
                 .objects.select_for_update()
-                .filter(pk__in=[actor.pk, owner_id])
+                .filter(pk__in=[actor.pk, owner_id, *recipient_ids])
                 .order_by("pk")
             }
             employee = locked_users.get(actor.pk)
@@ -266,12 +270,16 @@ def _save_application(
             if application_id is None:
                 require_visibility(current, festival)
         else:
-            current = (
-                get_user_model()
+            locked_users = {
+                user.pk: user
+                for user in get_user_model()
                 .objects.select_for_update()
-                .filter(pk=actor.pk, is_active=True)
-                .first()
-            )
+                .filter(pk__in=[actor.pk, *recipient_ids])
+                .order_by("pk")
+            }
+            current = locked_users.get(actor.pk)
+            if current is not None and not current.is_active:
+                current = None
             if current is not None:
                 from festivals.access import require_visibility
 
@@ -348,6 +356,18 @@ def _save_application(
             raise ValidationError("Переданы неизвестные поля анкеты.")
         if not form.is_valid():
             return application, form
+        previous_status = application.status
+        previous_submitted = application.was_submitted
+        old_answers = (
+            dict(application.answers.values_list("field_id", "value"))
+            if application.pk
+            else {}
+        )
+        old_services = (
+            set(application.service_selections.values_list("option_id", flat=True))
+            if application.pk
+            else set()
+        )
         application.save()
         for entry in form.entries:
             if entry["kind"] in ("info", "datefee"):
@@ -378,6 +398,29 @@ def _save_application(
             application.status = Application.Status.ACTIVE
             application.was_submitted = True
         application.save(update_fields=["status", "was_submitted", "updated_at"])
+        event_type = None
+        if restoring:
+            event_type = NotificationEvent.Type.RESTORED
+        elif previous_status == Application.Status.DRAFT and submit:
+            event_type = (
+                NotificationEvent.Type.REPEATED_SUBMISSION
+                if previous_submitted
+                else NotificationEvent.Type.FIRST_SUBMISSION
+            )
+        elif previous_status == Application.Status.ACTIVE:
+            new_answers = dict(application.answers.values_list("field_id", "value"))
+            new_services = set(
+                application.service_selections.values_list("option_id", flat=True)
+            )
+            if old_answers != new_answers or old_services != new_services:
+                event_type = NotificationEvent.Type.UPDATED
+        if event_type:
+            record_event(
+                application,
+                actor,
+                event_type,
+                [locked_users[pk] for pk in recipient_ids if pk in locked_users],
+            )
         return application, form
 
 
@@ -424,12 +467,20 @@ def withdraw_application(
     )
     with transaction.atomic():
         festival = Festival.objects.select_for_update().get(pk=festival_id)
-        current = (
-            get_user_model()
+        from notifications.models import NotificationEvent
+        from notifications.services import candidate_ids, record_event
+
+        recipient_ids = candidate_ids(festival)
+        locked_users = {
+            user.pk: user
+            for user in get_user_model()
             .objects.select_for_update()
-            .filter(pk=actor.pk, is_active=True)
-            .first()
-        )
+            .filter(pk__in=[actor.pk, *recipient_ids])
+            .order_by("pk")
+        }
+        current = locked_users.get(actor.pk)
+        if current is not None and not current.is_active:
+            current = None
         if current is None:
             raise PermissionDenied
         from festivals.access import require_management, require_visibility
@@ -466,6 +517,12 @@ def withdraw_application(
             )
         application.status = Application.Status.WITHDRAWN
         application.save(update_fields=["status", "updated_at"])
+        record_event(
+            application,
+            current,
+            NotificationEvent.Type.WITHDRAWN,
+            [locked_users[pk] for pk in recipient_ids if pk in locked_users],
+        )
         return application
 
 

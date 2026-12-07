@@ -20,6 +20,27 @@
     color: var(--color-muted);
 }
 
+.notification-preferences__channel {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.notification-matrix { padding: 26px 0 12px; min-width: 0; }
+.notification-matrix p { color: var(--color-muted); }
+.notification-matrix__team { margin-top: 26px; }
+.account-shell .notification-matrix__team h3 { font-size: 20px; margin-bottom: 12px; }
+.notification-matrix__scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--color-border); border-radius: 8px; }
+.notification-matrix__table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
+.notification-matrix__table th:first-child { width: 42%; }
+.notification-matrix__table th, .notification-matrix__table td { padding: 8px 20px; border-bottom: 1px solid var(--color-border); }
+.notification-matrix__table thead { background: var(--color-black-bg); }
+.notification-matrix__table th:not(:first-child), .notification-matrix__table td { text-align: center; min-width: 110px; }
+.notification-matrix__table input { width: 18px; height: 18px; accent-color: var(--color-accent); }
+.notification-matrix__save { margin-top: 24px; }
+
 .notification-preferences__form > div {
     display: grid;
     gap: 14px;
@@ -43,6 +64,7 @@
 
 .account-shell .site-main > .container {
     width: min(100%, 1200px);
+    min-width: 0;
     padding-inline: 24px;
 }
 
@@ -331,6 +353,17 @@
 }
 
 @media (width < 640px) {
+    .notification-matrix__table th,
+    .notification-matrix__table td {
+        padding: 8px 6px;
+        font-size: 13px;
+    }
+
+    .notification-matrix__table th:not(:first-child),
+    .notification-matrix__table td {
+        min-width: 72px;
+    }
+
     .account-heading {
         align-items: flex-start;
     }

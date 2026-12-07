@@ -20,7 +20,7 @@
                 {% endif %}
                 <form method="post" action="{% url 'accounts:logout' %}">
                     {% csrf_token %}
-                    {% include "components/button.html" with label="Выйти" variant="outlined" only %}
+                    {% include "components/button.html" with label="Выйти" variant="black" only %}
                 </form>
             </div>
         </div>

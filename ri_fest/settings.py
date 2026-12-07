@@ -97,12 +97,12 @@ UNFOLD = {
                                 )
                             )
                             and not request.path.startswith(
-                                str(
-                                    reverse_lazy(
-                                        "admin:applications_application_answers"
-                                    )
+                            str(
+                                reverse_lazy(
+                                    "admin:applications_application_answers"
                                 )
                             )
+                        )
                         ),
                         "permission": lambda request: request.user.has_perm(
                             "applications.view_application"
@@ -119,6 +119,31 @@ UNFOLD = {
                 ],
             },
             {
+                "title": "Уведомления",
+                "items": [
+                    {
+                        "title": "События уведомлений",
+                        "icon": "notifications",
+                        "link": reverse_lazy(
+                            "admin:notifications_notificationevent_changelist"
+                        ),
+                        "permission": lambda request: (
+                            request.user.is_active and request.user.is_superuser
+                        ),
+                    },
+                    {
+                        "title": "Доставки уведомлений",
+                        "icon": "outgoing_mail",
+                        "link": reverse_lazy(
+                            "admin:notifications_notificationdelivery_changelist"
+                        ),
+                        "permission": lambda request: (
+                            request.user.is_active and request.user.is_superuser
+                        ),
+                    },
+                ]
+            },
+            {
                 "title": "Сайт",
                 "items": [
                     {
@@ -128,9 +153,9 @@ UNFOLD = {
                         "permission": lambda request: (
                             can_manage_site(request)
                             and any(
-                                request.user.has_perm(f"content.{action}_page")
-                                for action in ("view", "add", "change", "delete")
-                            )
+                            request.user.has_perm(f"content.{action}_page")
+                            for action in ("view", "add", "change", "delete")
+                        )
                         ),
                     },
                     {
@@ -140,9 +165,9 @@ UNFOLD = {
                         "permission": lambda request: (
                             can_manage_site(request)
                             and any(
-                                request.user.has_perm(f"content.{action}_contentfile")
-                                for action in ("view", "add", "change", "delete")
-                            )
+                            request.user.has_perm(f"content.{action}_contentfile")
+                            for action in ("view", "add", "change", "delete")
+                        )
                         ),
                     },
                     {
@@ -154,9 +179,9 @@ UNFOLD = {
                         "permission": lambda request: (
                             can_manage_site(request)
                             and any(
-                                request.user.has_perm(f"content.{action}_sitesettings")
-                                for action in ("view", "change")
-                            )
+                            request.user.has_perm(f"content.{action}_sitesettings")
+                            for action in ("view", "change")
+                        )
                         ),
                     },
                 ],

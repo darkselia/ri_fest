@@ -10,7 +10,7 @@
             <a href="?tab=submitted"{% if tab == 'submitted' %} aria-current="page"{% endif %}>Отправленные · {{ application_counts.submitted }}</a>
             <a href="?tab=archive"{% if tab == 'archive' %} aria-current="page"{% endif %}>Архив · {{ application_counts.archive }}</a>
         </nav>
-        <a class="button button__black"
+        <a class="button"
            href="{% url 'applications:new' %}"
            aria-label="Добавить анкету"
            title="Добавить анкету"><span aria-hidden="true">＋</span><span class="application-add__text">Добавить</span></a>

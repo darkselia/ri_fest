@@ -9,9 +9,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from .access import can_manage_notifications, notification_teams
-from .channels import available_channels, selected_channels
-from .forms import ChannelsForm, TeamsForm
-from .models import OrganizerNotificationPreference
+from .channels import available_channels
+from .models import NotificationEvent, NotificationSubscription
 
 
 @never_cache
@@ -20,101 +19,81 @@ from .models import OrganizerNotificationPreference
 def preferences(request):
     with transaction.atomic():
         user = get_user_model().objects.select_for_update().get(pk=request.user.pk)
-        teams = notification_teams(user)
-        team_ids = list(teams.values_list("pk", flat=True))
         if not can_manage_notifications(user):
             raise PermissionDenied
+        teams = list(notification_teams(user))
         channels = available_channels(user)
-        preference = OrganizerNotificationPreference.objects.filter(user=user).first()
-        initial_channels = selected_channels(user, preference)
-        muted_ids = (
-            set(preference.muted_teams.values_list("pk", flat=True))
-            if preference
-            else set()
-        )
-        channels_form = ChannelsForm(
-            channels=channels, initial={"channels": initial_channels}
-        )
-        teams_form = TeamsForm(
-            teams=teams,
-            initial={
-                "teams": [pk for pk in team_ids if pk not in muted_ids],
-                "snapshot": signing.dumps(sorted(team_ids), salt="notifications.teams"),
-            },
-        )
-
+        snapshot = {
+            "teams": sorted(team.pk for team in teams),
+            "channels": sorted(channels),
+        }
+        token = signing.dumps(snapshot, salt="notifications.matrix")
+        allowed = {
+            f"{team.pk}:{event_type}:{channel}"
+            for team in teams
+            for event_type, _ in NotificationEvent.Type.choices
+            for channel in channels
+        }
+        selected = {
+            f"{team_id}:{event_type}:{channel}"
+            for team_id, event_type, channel in NotificationSubscription.objects.filter(
+                user=user
+            ).values_list("team_id", "event_type", "channel")
+        }
+        error = ""
         if request.method == "POST":
-            action = request.POST.get("action")
-            if action == "teams" and len(team_ids) > 1:
-                teams_form = TeamsForm(request.POST, teams=teams)
-                if teams_form.is_valid():
-                    try:
-                        snapshot = signing.loads(
-                            teams_form.cleaned_data["snapshot"],
-                            salt="notifications.teams",
-                        )
-                    except signing.BadSignature:
-                        snapshot = None
-                    if snapshot != sorted(team_ids):
-                        teams_form.add_error(
-                            None,
-                            "Состав команд изменился. Обновите страницу и проверьте выбор.",
-                        )
-                    else:
-                        preference, _ = (
-                            OrganizerNotificationPreference.objects.get_or_create(
-                                user=user
-                            )
-                        )
-                        selected = set(
-                            teams_form.cleaned_data["teams"].values_list(
-                                "pk", flat=True
-                            )
-                        )
-                        preference.muted_teams.remove(*team_ids)
-                        preference.muted_teams.add(*(set(team_ids) - selected))
-                        messages.success(request, "Настройки команд сохранены.")
-                        return redirect("notifications:preferences")
-            elif action == "channels" and channels:
-                channels_form = ChannelsForm(request.POST, channels=channels)
-                if channels_form.is_valid():
-                    preference, _ = (
-                        OrganizerNotificationPreference.objects.get_or_create(user=user)
-                    )
-                    preference.channels.filter(channel__in=channels).delete()
-                    preference.channels.bulk_create(
-                        [
-                            preference.channels.model(
-                                preference=preference, channel=code
-                            )
-                            for code in channels_form.cleaned_data["channels"]
-                        ]
-                    )
-                    preference.channels_configured = True
-                    preference.save(update_fields=["channels_configured"])
-                    messages.success(request, "Настройки каналов сохранены.")
-                    return redirect("notifications:preferences")
-            elif action == "clear_channels":
-                preference, _ = OrganizerNotificationPreference.objects.get_or_create(
-                    user=user
+            try:
+                previous = signing.loads(
+                    request.POST.get("snapshot", ""), salt="notifications.matrix"
                 )
-                preference.channels.all().delete()
-                preference.channels_configured = True
-                preference.save(update_fields=["channels_configured"])
-                messages.success(request, "Уведомления по всем каналам отключены.")
-                return redirect("notifications:preferences")
+            except signing.BadSignature:
+                previous = None
+            posted = set(request.POST.getlist("subscriptions"))
+            if previous != snapshot or not posted <= allowed:
+                error = "Состав групп или каналов изменился. Обновите страницу и проверьте настройки."
             else:
-                raise PermissionDenied
-
+                NotificationSubscription.objects.filter(
+                    user=user, team_id__in=snapshot["teams"], channel__in=channels
+                ).delete()
+                NotificationSubscription.objects.bulk_create(
+                    [
+                        NotificationSubscription(
+                            user=user,
+                            team_id=int(team_id),
+                            event_type=event_type,
+                            channel=channel,
+                        )
+                        for team_id, event_type, channel in (
+                            value.split(":", 2) for value in posted
+                        )
+                    ]
+                )
+                messages.success(request, "Настройки уведомлений сохранены.")
+                return redirect("notifications:preferences")
+        tables = []
+        for team in teams:
+            rows = []
+            for event_type, label in NotificationEvent.Type.choices:
+                cells = [
+                    {
+                        "value": f"{team.pk}:{event_type}:{code}",
+                        "label": item.label,
+                        "checked": f"{team.pk}:{event_type}:{code}" in selected,
+                    }
+                    for code, item in channels.items()
+                ]
+                rows.append({"label": label, "cells": cells})
+            tables.append({"team": team, "rows": rows})
         return render(
             request,
             "notifications/preferences.html",
             {
                 "account_tab": "notifications",
                 "channels": channels,
-                "has_saved_channels": bool(preference and preference.channels.exists()),
-                "channels_form": channels_form,
-                "teams_form": teams_form,
-                "show_teams": len(team_ids) > 1,
+                "tables": tables,
+                "snapshot": token,
+                "error": error,
+                "has_selection": bool(selected & allowed),
             },
+            status=409 if error else 200,
         )
