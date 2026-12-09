@@ -4,8 +4,10 @@
     {% if block.rendered_text %}<div class="festival-poster__text">{{ block.rendered_text }}</div>{% endif %}
     <div class="festival-poster__facts">
         <div class="festival-poster__details">
-            <p><span class="festival-poster__icon festival-poster__icon--calendar" aria-hidden="true"></span><span>{% if block.festival.start_date|date:"Ym" == block.festival.end_date|date:"Ym" %}{{ block.festival.start_date|date:'j' }}–{{ block.festival.end_date|date:'j E Y' }}{% else %}{{ block.festival.start_date }} — {{ block.festival.end_date }}{% endif %}</span></p>
-            {% if block.description %}<p><span class="festival-poster__icon festival-poster__icon--location" aria-hidden="true"></span><span>{{ block.description }}</span></p>{% endif %}
+            <p><span class="festival-poster__icon festival-poster__icon--calendar"
+                     aria-hidden="true"></span><span>{% if block.festival.start_date|date:"Ym" == block.festival.end_date|date:"Ym" %}{{ block.festival.start_date|date:'j' }}–{{ block.festival.end_date|date:'j E Y' }}{% else %}{{ block.festival.start_date }} — {{ block.festival.end_date }}{% endif %}</span></p>
+            {% if block.description %}<p><span class="festival-poster__icon festival-poster__icon--location"
+                                               aria-hidden="true"></span><span>{{ block.description }}</span></p>{% endif %}
         </div>
         <p class="festival-poster__count"
            aria-label="Активных анкет: {{ block.application_count }}"><strong aria-hidden="true">{{ block.application_count }}</strong><span aria-hidden="true">анкет</span></p>

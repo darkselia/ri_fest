@@ -10,7 +10,10 @@
         <form method="post" class="mt-4">
             {% csrf_token %}
             <label for="team">Команда организаторов</label>
-            <select id="team" name="team" required class="admin-border rounded-default px-3 py-2 bg-white dark:bg-base-900">
+            <select id="team"
+                    name="team"
+                    required
+                    class="admin-border rounded-default px-3 py-2 bg-white dark:bg-base-900">
                 {% for team in teams %}
                     <option value="{{ team.pk }}"{% if team.pk == festival.team_id %} selected{% endif %}>{{ team }}</option>
                 {% endfor %}
