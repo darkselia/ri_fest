@@ -1,0 +1,6 @@
+{% extends "emails/application.html" %}
+{% block hero_title %}Новая анкета<br>на фестиваль{% endblock %}
+{% block explanation %}{% if organizer_name %}Организатор создал новую анкету на фестиваль.{% else %}На фестиваль поступила новая анкета от участника.{% endif %} Она доступна для просмотра и обработки в вашем личном кабинете организатора.{% endblock %}
+{% block details %}
+    {% include "emails/submission_details.html" %}
+{% endblock %}

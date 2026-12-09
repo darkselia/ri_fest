@@ -1,0 +1,5 @@
+{% extends "emails/application.html" %}
+{% block explanation %}Анкета была повторно отправлена после возврата в черновик. Она снова доступна для просмотра и обработки в вашем личном кабинете организатора.{% endblock %}
+{% block details %}
+    {% include "emails/submission_details.html" %}
+{% endblock %}

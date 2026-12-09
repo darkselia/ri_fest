@@ -1,0 +1,14 @@
+<table role="presentation" cellspacing="0" cellpadding="0">
+    <tr>
+        {% if icon_url %}
+            <td style="padding-right:9px;">
+                <img src="{{ icon_url }}"
+                     width="35"
+                     alt=""
+                     style="display:block;
+                            height:auto">
+            </td>
+        {% endif %}
+        <td style="font-size:23px;font-weight:bold;line-height:110%;">{{ site_name }}<span style="color:{{ colors.accent }};">.</span></td>
+    </tr>
+</table>

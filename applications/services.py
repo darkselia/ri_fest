@@ -433,33 +433,12 @@ def _save_application(
                         }
                         if before == after:
                             continue
-                        value = ", ".join(
-                            item["label"]
-                            for item in choices
-                            if str(item["id"]) in after
-                        )
-                    else:
-                        if old_answers.get(field_id) == new_answers.get(field_id):
-                            continue
-                        value = new_answers.get(field_id)
-                        if entry["kind"] in ("single", "multi"):
-                            selected = value if isinstance(value, list) else [value]
-                            value = ", ".join(
-                                item["label"]
-                                for item in entry["row"]["options"]
-                                if str(item["id"]) in {str(v) for v in selected}
-                            )
-                        elif isinstance(value, bool):
-                            value = "Да" if value else "Нет"
-                        elif isinstance(value, list):
-                            value = ", ".join(map(str, value))
+                    elif old_answers.get(field_id) == new_answers.get(field_id):
+                        continue
                     changes.append(
                         {
                             "field_id": field_id,
                             "field": entry["row"]["label"],
-                            "value": str(value)
-                            if value not in (None, "")
-                            else "Не указано",
                         }
                     )
         if event_type:

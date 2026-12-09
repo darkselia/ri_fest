@@ -6,7 +6,6 @@ from django.contrib.admin.models import DELETION, LogEntry
 from django.contrib.contenttypes.models import ContentType
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.core.mail import EmailMessage
 from django.db import IntegrityError, transaction
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -14,6 +13,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
 from applications.models import Application, ApplicationAnswer
+from content.email import email_message, site_email_context
 from festivals.models import Festival
 from festivals.services import get_effective_status, synchronize_locked_festival
 
@@ -135,13 +135,29 @@ def verification_user(token, *, lock=False):
     return None
 
 
-def send_account_email(subject, body, recipient):
+def send_account_email(
+    subject,
+    body,
+    recipient,
+    *,
+    title="",
+    subtitle="",
+    url="",
+    button="",
+    template,
+    data=None,
+):
     try:
-        EmailMessage(
+        email_message(
             subject,
             body,
-            settings.DEFAULT_FROM_EMAIL,
-            [recipient],
+            recipient,
+            title=title or subject,
+            subtitle=subtitle,
+            url=url,
+            button=button,
+            template=template,
+            data=data,
         ).send()
         return True
     except Exception as error:
@@ -154,8 +170,20 @@ def send_verification_email(user, request):
     url = request.build_absolute_uri(
         reverse("accounts:activate", args=[verification_token(user)])
     )
-    body = render_to_string("accounts/emails/verification.txt", {"url": url})
-    return send_account_email("Подтверждение email — РИ-фест", body, user.email)
+    name = site_email_context(url)["site_name"]
+    body = render_to_string(
+        "accounts/emails/verification.txt", {"url": url, "site_name": name}
+    )
+    return send_account_email(
+        f"Подтверждение email — {name}",
+        body,
+        user.email,
+        title="Подтвердите электронную почту",
+        subtitle=f"Завершите настройку аккаунта в личном кабинете {name}.",
+        url=url,
+        button="Подтвердить электронную почту",
+        template="accounts/emails/verification.html",
+    )
 
 
 def confirm_email(token):
@@ -233,12 +261,26 @@ def send_email_change_confirmation(user, request):
     url = request.build_absolute_uri(
         reverse("accounts:email_change_confirm", args=[token])
     )
+    name = site_email_context(url)["site_name"]
     body = render_to_string(
         "accounts/emails/email_change.txt",
-        {"url": url, "email": user.email, "new_email": user.pending_email},
+        {
+            "url": url,
+            "email": user.email,
+            "new_email": user.pending_email,
+            "site_name": name,
+        },
     )
     return send_account_email(
-        "Подтверждение нового email — РИ-фест", body, user.pending_email
+        f"Подтверждение нового email — {name}",
+        body,
+        user.pending_email,
+        title="Подтвердите новый email",
+        subtitle="Завершите смену адреса электронной почты.",
+        url=url,
+        button="Подтвердить новый email",
+        template="accounts/emails/email_change.html",
+        data={"email": user.email, "new_email": user.pending_email},
     )
 
 

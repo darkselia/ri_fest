@@ -1,0 +1,34 @@
+<tr>
+    <td width="27"
+        style="padding:9px 8px 9px 12px;
+               {% if not last %}border-bottom:1px solid {{ colors.base_200 }};
+               {% endif %}">
+        {% if icon %}
+            <img src="{{ icon }}" width="19" height="19" alt="" style="display:block;">
+        {% endif %}
+    </td>
+    <th scope="row"
+        class="detail-label"
+        align="left"
+        width="23%"
+        style="padding:9px 8px 9px 0;
+               color:{{ colors.base_700 }};
+               font-size:16px;
+               font-weight:normal;
+               {% if not last %}border-bottom:1px solid {{ colors.base_200 }};
+               {% endif %}">{{ label }}:</th>
+    <td class="detail-value"
+        style="padding:9px 12px 9px 0;
+               font-size:16px;
+               overflow-wrap:anywhere;
+               word-break:break-word;
+               {% if not last %}border-bottom:1px solid {{ colors.base_200 }};
+               {% endif %}">
+        {% if badge %}<span style="display:inline-block;
+                                   background-color:{{ colors.success_bg }};
+                                   color:{{ colors.success_text }};
+                                   padding:2px 11px;
+                                   border-radius:9px;
+                                   font-weight:bold">{{ value }}</span>{% elif normal %}{{ value }}{% else %}<strong>{{ value }}</strong>{% endif %}
+    </td>
+</tr>

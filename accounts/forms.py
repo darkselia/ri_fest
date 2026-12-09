@@ -64,9 +64,25 @@ class AccountPasswordResetForm(PasswordResetForm):
         to_email,
         html_email_template_name=None,
     ):
+        from django.urls import reverse
+
+        from content.email import site_email_context
+
+        url = f"{context['protocol']}://{context['domain']}" + reverse(
+            "accounts:password_reset_confirm",
+            kwargs={"uidb64": context["uid"], "token": context["token"]},
+        )
+        context["site_name"] = site_email_context(url)["site_name"]
         subject = "".join(render_to_string(subject_template_name, context).splitlines())
         send_account_email(
-            subject, render_to_string(email_template_name, context), to_email
+            subject,
+            render_to_string(email_template_name, context),
+            to_email,
+            title="Восстановите пароль",
+            subtitle="Создайте новый пароль для входа в личный кабинет.",
+            url=url,
+            button="Восстановить пароль",
+            template="accounts/emails/password_reset.html",
         )
 
 

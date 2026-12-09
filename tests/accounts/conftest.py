@@ -33,7 +33,8 @@ def organizer(django_user_model):
     user = django_user_model.objects.create_user(
         "organizer@example.invalid", PASSWORD, is_staff=True
     )
-    user.groups.add(Group.objects.get(name="Организаторы РИ-фест"))
+    group, _ = Group.objects.get_or_create(name="Организаторы РИ-фест")
+    user.groups.add(group)
     return user
 
 

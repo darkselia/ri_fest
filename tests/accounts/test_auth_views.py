@@ -52,7 +52,7 @@ def test_signup_normalizes_email_sends_link_after_commit_and_has_no_privileges(
     signup, client, settings
 ):
     settings.EMAIL_VERIFICATION_REQUIRED = True
-    group = Group.objects.get(name="Организаторы РИ-фест")
+    group, _ = Group.objects.get_or_create(name="Организаторы РИ-фест")
     response = signup(
         {
             **signup_data(" New@Example.INVALID "),
@@ -152,7 +152,10 @@ def test_confirmation_setting_controls_automatic_login_without_debug(
         assert client.login(username=user.email, password=PASSWORD)
 
 
-def test_automatic_login_does_not_invalidate_confirmation_link(signup, client):
+def test_automatic_login_does_not_invalidate_confirmation_link(
+    signup, client, settings
+):
+    settings.EMAIL_VERIFICATION_REQUIRED = False
     signup()
     url = email_url(mail.outbox[0])
     assert client.post(url).status_code == 302
@@ -226,7 +229,8 @@ def test_enabling_required_confirmation_rejects_skipped_login_and_session(
     assert not response.wsgi_request.user.is_authenticated
 
 
-def test_skip_requires_registration_session_and_csrf(pending_user):
+def test_skip_requires_registration_session_and_csrf(pending_user, settings):
+    settings.EMAIL_VERIFICATION_REQUIRED = False
     client = Client()
     assert (
         client.post(
@@ -323,10 +327,11 @@ def test_admin_block_cancels_pending_activation(
 
 @pytest.mark.django_db(transaction=True)
 def test_mail_failure_keeps_account_usable_without_logging_secret(
-    signup, client, caplog
+    signup, client, caplog, settings
 ):
+    settings.EMAIL_VERIFICATION_REQUIRED = False
     with patch(
-        "accounts.services.EmailMessage.send",
+        "django.core.mail.EmailMessage.send",
         side_effect=OSError("private@example.invalid token-secret"),
     ):
         response = signup()
@@ -343,8 +348,9 @@ def test_mail_failure_keeps_account_usable_without_logging_secret(
 
 
 def test_confirmation_from_account_uses_current_user_and_returns_to_profile(
-    signup, client, pending_user
+    signup, client, pending_user, settings
 ):
+    settings.EMAIL_VERIFICATION_REQUIRED = False
     signup()
     mail.outbox.clear()
     response = client.post(
@@ -360,6 +366,7 @@ def test_confirmation_from_account_uses_current_user_and_returns_to_profile(
 
 
 def test_account_confirmation_cannot_bypass_email_rate_limit(signup, client, settings):
+    settings.EMAIL_VERIFICATION_REQUIRED = False
     signup()
     settings.AUTH_RATE_LIMITS = {"mail": {"email": (1, 60)}}
     url = reverse("accounts:activation_resend")
@@ -367,7 +374,8 @@ def test_account_confirmation_cannot_bypass_email_rate_limit(signup, client, set
     assert client.post(url, {"email": "second@example.invalid"}).status_code == 429
 
 
-def test_account_confirmation_handles_smtp_failure(signup, client):
+def test_account_confirmation_handles_smtp_failure(signup, client, settings):
+    settings.EMAIL_VERIFICATION_REQUIRED = False
     signup()
     with patch("accounts.views.send_verification_email", return_value=False):
         response = client.post(reverse("accounts:activation_resend"))

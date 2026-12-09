@@ -67,10 +67,13 @@ def test_email_changes_and_revoked_subscription(cabinet, settings, client):
     save_application(actor=owner, application_id=app.pk, data=data)
     assert send_email_delivery(delivery.pk) == "sent"
     assert len(mail.outbox) == 1
-    assert "Новый ответ" in mail.outbox[0].body
+    assert f"Изменено: {field.label}" in mail.outbox[0].body
+    assert "Старый ответ" not in mail.outbox[0].body
+    assert "Новый ответ" not in mail.outbox[0].body
+    assert mail.outbox[0].alternatives[0].mimetype == "text/html"
     assert "Позднее изменение" not in mail.outbox[0].body
     assert owner.email in mail.outbox[0].body
-    assert str(app.pk) in mail.outbox[0].body
+    assert f"/admin/applications/application/{app.pk}/change/" in mail.outbox[0].body
     client.force_login(recipient)
     assert (
         client.get(f"/admin/applications/application/{app.pk}/change/").status_code

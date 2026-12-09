@@ -1,0 +1,11 @@
+{% extends "emails/application.html" %}
+{% block explanation %}{% if organizer_name or actor_unknown %}Данные анкеты изменились.{% else %}Участник изменил данные своей анкеты.{% endif %} Обновлённая анкета доступна для просмотра в вашем личном кабинете организатора.{% endblock %}
+{% block details %}
+    {% include "emails/detail.html" with label="Фестиваль" value=festival icon=row_icons.calendar %}
+    {% include "emails/detail.html" with label="Участник" value=participant icon=row_icons.person %}
+    {% if organizer_name %}
+        {% include "emails/detail.html" with label="Организатор" value=organizer_name icon=row_icons.person %}
+    {% endif %}
+    {% include "emails/detail.html" with label="Изменено" value=changed_fields icon=row_icons.tag %}
+    {% include "emails/detail.html" with label="Дата изменения" value=event_date icon=row_icons.clock normal=True last=True %}
+{% endblock %}

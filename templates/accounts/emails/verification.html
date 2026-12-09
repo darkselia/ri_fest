@@ -1,0 +1,8 @@
+{% extends "emails/base.html" %}
+{% block hero_title_size %}36px{% endblock %}
+{% block button_width %}405px{% endblock %}
+{% block email_content %}
+    <p style="margin:0 0 10px;">Вы указали этот адрес электронной почты при регистрации или изменении данных в личном кабинете {{ site_name }}.</p>
+    <p style="margin:0;">Чтобы подтвердить почту и получать важные уведомления о фестивале, перейдите по кнопке ниже.</p>
+{% endblock %}
+{% block after_link %}<p style="margin:20px 0 0;font-size:15px;">Если вы не создавали аккаунт на сайте {{ site_name }}, просто проигнорируйте это письмо.</p>{% endblock %}

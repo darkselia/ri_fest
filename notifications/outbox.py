@@ -3,15 +3,12 @@ import smtplib
 from datetime import timedelta
 
 from django.conf import settings
-from django.core.mail import EmailMessage
 from django.db import transaction
-from django.urls import reverse
 from django.utils import timezone
 
 from applications.models import Application
 
 from .channels import available_channels, configured_channels
-from .email import user_name
 from .models import (
     NotificationDelivery,
     NotificationDispatch,
@@ -106,54 +103,6 @@ def allowed(delivery):
             event_type=event.event_type,
             channel=delivery.channel,
         ).exists()
-    )
-
-
-def build_email(dispatch, deliveries):
-    first = deliveries[0]
-    event = first.event
-    app = event.application
-    festival = app.festival
-    is_update = event.event_type == NotificationEvent.Type.UPDATED
-    action = "Изменения анкеты" if is_update else event.get_event_type_display()
-    lines = [
-        f"{action} в фестивале «{festival.name}».",
-        f"Анкета: {app.display_name} (ID {app.pk})",
-        f"Владелец: {user_name(app.owner)}",
-    ]
-    actors = list(
-        dict.fromkeys(
-            user_name(d.event.actor) if d.event.actor else "Удалённый пользователь"
-            for d in deliveries
-        )
-    )
-    lines.append("Действие выполнили: " + ", ".join(actors))
-    if is_update:
-        lines.append("Изменённые ответы:")
-        values = {}
-        for delivery in deliveries:
-            for index, item in enumerate(delivery.event.changes):
-                key = (
-                    ("field", item["field_id"])
-                    if "field_id" in item
-                    else ("legacy", delivery.pk, index)
-                )
-                values[key] = f"{item['field']}: {item['value']}"
-        lines.extend(list(values.values()) or ["Сведения об изменениях недоступны."])
-    lines.extend(
-        [
-            "",
-            "Посмотреть на сайте: "
-            + settings.SITE_URL
-            + reverse("admin:applications_application_change", args=[app.pk]),
-        ]
-    )
-    return EmailMessage(
-        f"{festival.name}: {action}",
-        "\n".join(lines),
-        settings.DEFAULT_FROM_EMAIL,
-        [first.recipient.email],
-        headers={"Message-ID": f"<notification-{dispatch.pk}@ri-fest.local>"},
     )
 
 

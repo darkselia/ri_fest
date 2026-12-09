@@ -41,7 +41,7 @@ def setup_recipient(cabinet, settings, address="outbox@example.invalid"):
     return owner, field, data, app
 
 
-def test_updates_wait_for_last_edit_and_send_latest_value(cabinet, settings):
+def test_updates_wait_for_last_edit_and_list_changed_fields(cabinet, settings):
     owner, field, data, app = setup_recipient(cabinet, settings)
     process_notification_outbox()
     assert len(mail.outbox) == 1
@@ -67,7 +67,16 @@ def test_updates_wait_for_last_edit_and_send_latest_value(cabinet, settings):
     )
     process_notification_outbox()
     assert len(mail.outbox) == 2
-    assert "Последнее" in mail.outbox[1].body
+    assert f"Изменено: {field.label}" in mail.outbox[1].body
+    assert "Последнее" not in mail.outbox[1].body
+    assert "Начало" not in mail.outbox[1].body
+    html = mail.outbox[1].alternatives[0].content
+    assert "Вы получили это письмо" in html
+    assert "Изменение анкеты" in html
+    assert f"<strong>{field.label}</strong>" in html
+    assert "Последнее" not in html
+    assert "Начало" not in html
+    assert "/account/notifications/" in html
     assert "Первое" not in mail.outbox[1].body
     assert list(
         NotificationDelivery.objects.filter(event__in=events).values_list(
@@ -109,14 +118,38 @@ def test_revoked_subscription_skips_pending_delivery(cabinet, settings):
     assert not getattr(mail, "outbox", [])
 
 
-def test_combined_updates_reach_mailpit(cabinet, settings):
+def test_all_application_email_types_reach_mailpit(cabinet, settings):
     import json
     from urllib.parse import urlencode
     from urllib.request import urlopen
     from uuid import uuid4
 
+    from applications.schema import schema_revision
+    from applications.services import (
+        restore_organizer_application,
+        withdraw_application,
+    )
+    from content.models import ContentFile, SiteSettings
+
     address = f"outbox-{uuid4().hex}@example.invalid"
     owner, field, data, app = setup_recipient(cabinet, settings, address)
+    owner.first_name = "Алексей"
+    owner.last_name = "Морозов"
+    owner.save(update_fields=["first_name", "last_name"])
+    recipient = get_user_model().objects.get(email=address)
+    for event_type in ("repeated_submission", "withdrawn", "restored"):
+        NotificationSubscription.objects.create(
+            user=recipient,
+            team=app.festival.team,
+            event_type=event_type,
+            channel="email",
+        )
+    logo = ContentFile.objects.create(
+        name="Логотип", original_name="logo.png", file="test/logo.png"
+    )
+    SiteSettings.objects.update_or_create(
+        pk=1, defaults={"name": "РИ-фест", "logo": logo}
+    )
     settings.MAILERS = {
         "default": {
             "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
@@ -124,6 +157,7 @@ def test_combined_updates_reach_mailpit(cabinet, settings):
         }
     }
     settings.NOTIFICATION_UPDATE_DELAY_SECONDS = 1
+    process_notification_outbox()
     for value in ("Старое значение", "Новое значение"):
         data[f"field_{field.pk}"] = value
         save_application(actor=owner, application_id=app.pk, data=data)
@@ -138,21 +172,57 @@ def test_combined_updates_reach_mailpit(cabinet, settings):
             created_at=start + timedelta(microseconds=index)
         )
     process_notification_outbox()
+    app.status = "draft"
+    app.save(update_fields=["status"])
+    _, form = save_application(
+        actor=owner, application_id=app.pk, data=data, submit=True
+    )
+    assert form.is_valid()
+    process_notification_outbox()
+    withdraw_application(app.pk, actor=owner)
+    process_notification_outbox()
+    app.refresh_from_db()
+    organizer = get_user_model().objects.create_superuser(
+        "review-organizer@example.invalid", "password"
+    )
+    _, form = restore_organizer_application(
+        app.pk,
+        actor=organizer,
+        data=data,
+        revision=schema_revision(app.festival),
+        expected_updated_at=app.updated_at.isoformat(),
+    )
+    assert form.is_valid()
+    process_notification_outbox()
     with urlopen(
         "http://mailpit:8025/api/v1/search?" + urlencode({"query": f"to:{address}"}),
         timeout=5,
     ) as response:
         messages = json.load(response)["messages"]
-    summaries = [
-        message for message in messages if "Изменения анкеты" in message["Subject"]
-    ]
-    assert len(summaries) == 1
-    with urlopen(
-        f"http://mailpit:8025/api/v1/message/{summaries[0]['ID']}", timeout=5
-    ) as response:
-        body = json.load(response)["Text"]
-    assert "Новое значение" in body
-    assert "Старое значение" not in body
+    expected = {
+        "Первая отправка анкеты": "Новая анкета на фестиваль",
+        "Изменения анкеты": "Дата изменения",
+        "Повторная отправка анкеты": "повторно отправлена",
+        "Отзыв анкеты": "Дата отзыва",
+        "Восстановление участия": "Дата восстановления",
+    }
+    assert len(messages) == len(expected)
+    for message in messages:
+        with urlopen(
+            f"http://mailpit:8025/api/v1/message/{message['ID']}", timeout=5
+        ) as response:
+            payload = json.load(response)
+        action = message["Subject"].split(": ", 1)[1]
+        assert expected[action] in payload["HTML"].replace("<br>", " ")
+        assert "Алексей Морозов" in payload["HTML"]
+        assert "Открыть анкету" in payload["HTML"]
+        if action == "Изменения анкеты":
+            assert field.label in payload["HTML"]
+            assert all(
+                value not in payload[part]
+                for value in ("Старое значение", "Новое значение", "Начало")
+                for part in ("HTML", "Text")
+            )
 
 
 @pytest.mark.django_db(transaction=True)

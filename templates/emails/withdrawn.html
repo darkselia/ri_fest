@@ -1,0 +1,5 @@
+{% extends "emails/application.html" %}
+{% block explanation %}Анкета отозвана. Вы можете посмотреть её в личном кабинете организатора.{% endblock %}
+{% block details %}
+    {% include "emails/status_details.html" with date_label="Дата отзыва" %}
+{% endblock %}

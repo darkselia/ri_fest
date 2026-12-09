@@ -32,9 +32,9 @@ class EmailChannel:
         return send_email_delivery(delivery.pk)
 
     def send_dispatch(self, dispatch, deliveries):
-        from .outbox import build_email
+        from .email import build_email
 
-        return build_email(dispatch, deliveries).send()
+        return build_email(deliveries, dispatch_id=dispatch.pk).send()
 
 
 CHANNELS = {"email": EmailChannel()}

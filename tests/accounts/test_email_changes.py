@@ -213,7 +213,7 @@ def test_mail_failure_preserves_mode_and_allows_retry(
     change, client, member, settings, required
 ):
     settings.EMAIL_VERIFICATION_REQUIRED = required
-    with patch("accounts.services.EmailMessage.send", side_effect=OSError("synthetic")):
+    with patch("django.core.mail.EmailMessage.send", side_effect=OSError("synthetic")):
         response = change()
     assert "Не удалось отправить письмо" in client.get(response.url).text
     member.refresh_from_db()

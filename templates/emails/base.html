@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ru">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{{ title }}</title>
+        <style>
+            @media screen and (max-width: 600px) {
+
+                .hero-copy,
+                .hero-art,
+                .footer-brand,
+                .footer-copy {
+                    display: block !important;
+                    width: auto !important;
+                }
+
+                .header,
+                .article,
+                .hero-copy {
+                    padding: 22px !important;
+                }
+
+                .hero-art {
+                    padding: 14px !important;
+                    border-radius: 0 0 12px 12px !important;
+                }
+
+                .hero-art img {
+                    max-width: 116px !important;
+                }
+
+                .hero-copy h1 {
+                    font-size: 30px !important;
+                }
+
+                .hero-copy p {
+                    font-size: 17px !important;
+                }
+
+                .footer-copy {
+                    border: 0 !important;
+                    padding: 10px 0 0 !important;
+                }
+
+                .detail-label,
+                .detail-value {
+                    font-size: 14px !important;
+                    padding-right: 5px !important;
+                }
+
+                .detail-label {
+                    width: 34% !important;
+                    overflow-wrap: normal !important;
+                }
+            }
+        </style>
+    </head>
+    <body style="margin:0;
+                 background-color:{{ colors.header_background }};
+                 color:{{ colors.text }};
+                 font-family:Arial,Helvetica,sans-serif">
+        <table role="presentation"
+               width="100%"
+               cellspacing="0"
+               cellpadding="0"
+               style="background-color:{{ colors.header_background }}">
+            <tr>
+                <td align="center" style="padding:12px 8px;">
+                    <table role="presentation"
+                           width="100%"
+                           cellspacing="0"
+                           cellpadding="0"
+                           style="max-width:760px;
+                                  border:1px solid {{ colors.base_200 }};
+                                  border-radius:14px;
+                                  background-color:{{ colors.background }}">
+                        <tr>
+                            <td class="header" style="padding:24px 44px;">
+                                <table role="presentation"
+                                       width="100%"
+                                       cellspacing="0"
+                                       cellpadding="0">
+                                    <tr>
+                                        <td>{% include "emails/brand.html" %}</td>
+                                        <td align="right" style="font-size:15px;padding-left:10px;"><a href="{{ account_url }}"
+                                                                                                       style="color:{{ colors.text }};
+                                                                                                              text-decoration:none">Личный кабинет</a></td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding:0 12px;">
+                                <table role="presentation"
+                                       width="100%"
+                                       cellspacing="0"
+                                       cellpadding="0"
+                                       style="background-color:{{ colors.festival_background }};
+                                              border-radius:12px;
+                                              table-layout:fixed">
+                                    <tr>
+                                        <td class="hero-copy"
+                                            style="width:56%;
+                                                   padding:33px 0 33px 36px">
+                                            <h1 style="font-size:{% block hero_title_size %}42px{% endblock %};
+                                                       line-height:108%;
+                                                       letter-spacing:-0.5px;
+                                                       margin:0 0 14px">{% block hero_title %}{{ title }}{% endblock %}</h1>
+                                            <p style="font-size:20px;line-height:140%;margin:0;">{{ subtitle }}</p>
+                                        </td>
+                                        {% if logo_url %}
+                                            <td class="hero-art"
+                                                align="center"
+                                                style="width:44%;
+                                                       padding:16px 14px 16px 30px;
+                                                       border-radius:0 12px 12px 0;
+                                                       background-color:{{ colors.secondary }};
+                                                       background-image:linear-gradient(69deg,{{ colors.festival_background }} 24%,transparent 24%),linear-gradient(117deg,{{ colors.secondary }} 46%,transparent 46%),linear-gradient(225deg,{{ colors.secondary }} 27%,{{ colors.accent }} 27%)">
+                                                <img src="{{ logo_url }}"
+                                                     alt=""
+                                                     width="190"
+                                                     style="display:block;
+                                                            width:100%;
+                                                            max-width:190px;
+                                                            height:auto">
+                                            </td>
+                                        {% endif %}
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="article"
+                                style="padding:28px 44px 30px;
+                                       font-size:16px;
+                                       line-height:145%;
+                                       overflow-wrap:anywhere">
+                                <h2 style="font-size:24px;line-height:120%;margin:0 0 10px;">Здравствуйте!</h2>
+                                {% block email_content %}{% endblock %}
+                                <table role="presentation"
+                                       cellspacing="0"
+                                       cellpadding="0"
+                                       style="margin:22px 0;
+                                              width:100%;
+                                              max-width:{% block button_width %}300px{% endblock %}">
+                                    <tr>
+                                        <td align="center"
+                                            bgcolor="{{ colors.accent }}"
+                                            style="border-radius:9px;
+                                                   background-color:{{ colors.accent }}">
+                                            <a href="{{ url }}"
+                                               style="display:block;
+                                                      padding:14px 12px;
+                                                      color:{{ colors.white }};
+                                                      font-weight:bold;
+                                                      font-size:18px;
+                                                      line-height:125%;
+                                                      text-decoration:none">{{ button }}</a>
+                                        </td>
+                                    </tr>
+                                </table>
+                                <p style="margin:0 0 10px;font-size:15px;">Если кнопка не работает, скопируйте и откройте ссылку в браузере:</p>
+                                <p style="margin:0;
+                                          padding:12px 16px;
+                                          background-color:{{ colors.header_background }};
+                                          border:1px solid {{ colors.base_200 }};
+                                          border-radius:9px;
+                                          word-break:break-all;
+                                          font-family:Consolas,monospace;
+                                          font-size:14px;
+                                          line-height:145%">{{ url }}</p>
+                                {% block after_link %}{% endblock %}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding:20px 48px;
+                                       border-radius:0 0 13px 13px;
+                                       background-color:{{ colors.header_background }};
+                                       background-image:linear-gradient(45deg,{{ colors.secondary }} 42px,transparent 42px),linear-gradient(315deg,{{ colors.accent }} 42px,transparent 42px)">
+                                <table role="presentation"
+                                       width="100%"
+                                       cellspacing="0"
+                                       cellpadding="0">
+                                    <tr>
+                                        <td class="footer-brand"
+                                            style="width:31%;
+                                                   padding-right:22px">
+                                            {% include "emails/brand.html" %}
+                                        </td>
+                                        {% if notification_type %}
+                                            <td class="footer-copy"
+                                                style="border-left:1px solid {{ colors.base_200 }};
+                                                       padding-left:22px;
+                                                       font-size:13px;
+                                                       line-height:145%">Вы получили это письмо, потому что выбрали тип уведомлений «{{ notification_type }}». Отменить можно в <a href="{{ preferences_url }}" style="color:{{ colors.text }};">личном кабинете</a>.</td>
+                                        {% endif %}
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+        </table>
+    </body>
+</html>

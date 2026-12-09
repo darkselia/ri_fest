@@ -1,0 +1,74 @@
+import json
+from urllib.parse import urlencode
+from urllib.request import urlopen
+from uuid import uuid4
+
+import pytest
+from django.test import RequestFactory
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts.services import (
+    change_email,
+    send_email_change_confirmation,
+    send_verification_email,
+)
+from content.models import ContentFile, SiteSettings
+
+
+@pytest.mark.django_db
+def test_account_email_design_uses_site_settings(settings, django_user_model, client):
+    settings.SITE_URL = "http://localhost:8081"
+    settings.MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {"host": "mailpit", "port": 1025, "timeout": 5},
+        }
+    }
+    logo = ContentFile.objects.create(
+        name="Логотип", original_name="logo.png", file="test/logo.png"
+    )
+    SiteSettings.objects.update_or_create(
+        pk=1, defaults={"name": "Тестовый фестиваль", "logo": logo}
+    )
+    address = f"email-design-{uuid4().hex}@example.invalid"
+    user = django_user_model.objects.create_user(address, "password")
+    request = RequestFactory().get("/", HTTP_HOST="localhost:8081")
+    assert send_verification_email(user, request)
+    user.email_verified_at = timezone.now()
+    user.save(update_fields=["email_verified_at"])
+    response = client.post(reverse("accounts:password_reset"), {"email": address})
+    assert response.url == reverse("accounts:password_reset_done")
+    settings.EMAIL_VERIFICATION_REQUIRED = True
+    new_address = address.replace("email-design-", "email-design-change-")
+    pending_user, status = change_email(user.pk, new_address, "password")
+    assert status == "pending"
+    assert send_email_change_confirmation(pending_user, request)
+    messages = []
+    for recipient in (address, new_address):
+        with urlopen(
+            "http://mailpit:8025/api/v1/search?"
+            + urlencode({"query": f"to:{recipient}"}),
+            timeout=5,
+        ) as response:
+            messages.extend(json.load(response)["messages"])
+    expected = {
+        "Подтверждение email": ("Подтвердите электронную почту", "/accounts/activate/"),
+        "Подтверждение нового email": (
+            "Подтвердите новый email",
+            reverse("accounts:email_change_confirm", args=["token"]).split("token")[0],
+        ),
+        "Восстановление пароля": ("Восстановите пароль", "/accounts/reset/"),
+    }
+    assert len(messages) == len(expected)
+    for item in messages:
+        with urlopen(
+            f"http://mailpit:8025/api/v1/message/{item['ID']}", timeout=5
+        ) as response:
+            message = json.load(response)
+        title, path = expected[item["Subject"].split(" — ")[0]]
+        assert title in message["HTML"]
+        assert "Тестовый фестиваль" in message["HTML"]
+        assert "Личный кабинет" in message["HTML"]
+        assert "http://localhost:8081/site-image/logo/" in message["HTML"]
+        assert path in message["Text"]
