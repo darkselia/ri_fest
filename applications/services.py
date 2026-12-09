@@ -399,6 +399,7 @@ def _save_application(
             application.was_submitted = True
         application.save(update_fields=["status", "was_submitted", "updated_at"])
         event_type = None
+        changes = []
         if restoring:
             event_type = NotificationEvent.Type.RESTORED
         elif previous_status == Application.Status.DRAFT and submit:
@@ -414,12 +415,60 @@ def _save_application(
             )
             if old_answers != new_answers or old_services != new_services:
                 event_type = NotificationEvent.Type.UPDATED
+                for entry in form.entries:
+                    if entry["kind"] in ("info", "datefee"):
+                        continue
+                    field_id = entry["row"]["id"]
+                    if entry["kind"] in ("service", "service1"):
+                        choices = entry["row"]["services"]
+                        before = {
+                            str(item["id"])
+                            for item in choices
+                            if item["id"] in old_services
+                        }
+                        after = {
+                            str(item["id"])
+                            for item in choices
+                            if item["id"] in new_services
+                        }
+                        if before == after:
+                            continue
+                        value = ", ".join(
+                            item["label"]
+                            for item in choices
+                            if str(item["id"]) in after
+                        )
+                    else:
+                        if old_answers.get(field_id) == new_answers.get(field_id):
+                            continue
+                        value = new_answers.get(field_id)
+                        if entry["kind"] in ("single", "multi"):
+                            selected = value if isinstance(value, list) else [value]
+                            value = ", ".join(
+                                item["label"]
+                                for item in entry["row"]["options"]
+                                if str(item["id"]) in {str(v) for v in selected}
+                            )
+                        elif isinstance(value, bool):
+                            value = "Да" if value else "Нет"
+                        elif isinstance(value, list):
+                            value = ", ".join(map(str, value))
+                    changes.append(
+                        {
+                            "field_id": field_id,
+                            "field": entry["row"]["label"],
+                            "value": str(value)
+                            if value not in (None, "")
+                            else "Не указано",
+                        }
+                    )
         if event_type:
             record_event(
                 application,
                 actor,
                 event_type,
                 [locked_users[pk] for pk in recipient_ids if pk in locked_users],
+                changes=changes,
             )
         return application, form
 

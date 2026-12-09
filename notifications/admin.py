@@ -38,7 +38,16 @@ class NotificationEventAdmin(NotificationReadOnlyAdmin):
 
 @admin.register(NotificationDelivery)
 class NotificationDeliveryAdmin(NotificationReadOnlyAdmin):
-    list_display = ("id", "event", "recipient", "channel", "status", "attempts")
+    list_display = (
+        "id",
+        "event",
+        "recipient",
+        "channel",
+        "status",
+        "attempts",
+        "dispatch",
+        "next_attempt",
+    )
     list_filter = ("channel", "status", "event__application__festival")
     readonly_fields = (
         "event",
@@ -47,7 +56,17 @@ class NotificationDeliveryAdmin(NotificationReadOnlyAdmin):
         "status",
         "attempts",
         "last_error",
+        "dispatch",
+        "next_attempt",
     )
+
+    @admin.display(description="Следующая попытка")
+    def next_attempt(self, obj):
+        return (
+            obj.dispatch.next_attempt_at
+            if obj.dispatch_id and obj.dispatch.status == "pending"
+            else None
+        )
 
     def get_queryset(self, request):
         return (

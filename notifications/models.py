@@ -40,6 +40,7 @@ class NotificationEvent(models.Model):
     )
     event_type = models.CharField(max_length=32, choices=Type.choices)
     created_at = models.DateTimeField(auto_now_add=True)
+    changes = models.JSONField(default=list, blank=True)
 
     class Meta:
         verbose_name = "событие уведомления"
@@ -61,6 +62,12 @@ class NotificationSubscription(models.Model):
         ]
 
 
+class NotificationDispatch(models.Model):
+    next_attempt_at = models.DateTimeField()
+    status = models.CharField(max_length=16, default="pending")
+    attempts = models.PositiveIntegerField(default=0)
+
+
 class NotificationDelivery(models.Model):
     event = models.ForeignKey(
         NotificationEvent, on_delete=models.CASCADE, related_name="deliveries"
@@ -70,6 +77,13 @@ class NotificationDelivery(models.Model):
     status = models.CharField(max_length=16, default="pending")
     attempts = models.PositiveIntegerField(default=0)
     last_error = models.TextField(blank=True)
+    dispatch = models.ForeignKey(
+        NotificationDispatch,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="deliveries",
+    )
 
     class Meta:
         verbose_name = "доставка уведомления"

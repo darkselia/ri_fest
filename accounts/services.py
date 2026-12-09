@@ -81,6 +81,11 @@ def delete_account(user_id, *, actor, password):
         history = [
             item for item in applications if item.status != Application.Status.DRAFT
         ]
+        from notifications.models import NotificationEvent
+
+        NotificationEvent.objects.filter(
+            application_id__in=[item.pk for item in history]
+        ).update(changes=[])
         ApplicationAnswer.objects.filter(
             application_id__in=[item.pk for item in history]
         ).delete()

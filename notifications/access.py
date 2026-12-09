@@ -1,14 +1,8 @@
-from festivals.models import OrganizerTeam
+from festivals.access import selectable_teams
 
 
 def notification_teams(user):
-    if not user.is_authenticated or not user.is_active or not user.is_staff:
-        return OrganizerTeam.objects.none()
-    return (
-        OrganizerTeam.objects.filter(group__in=user.groups.all())
-        .select_related("group")
-        .order_by("group__name", "pk")
-    )
+    return selectable_teams(user).order_by("group__name", "pk")
 
 
 def can_manage_notifications(user):

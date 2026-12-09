@@ -9,7 +9,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from .access import can_manage_notifications, notification_teams
-from .channels import available_channels
+from .channels import available_channels, configured_channels
 from .models import NotificationEvent, NotificationSubscription
 
 
@@ -94,6 +94,9 @@ def preferences(request):
                 "snapshot": token,
                 "error": error,
                 "has_selection": bool(selected & allowed),
+                "email_unverified": "email" in configured_channels()
+                and not user.email_verified_at,
+                "email_address": user.email,
             },
             status=409 if error else 200,
         )

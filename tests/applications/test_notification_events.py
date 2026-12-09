@@ -19,13 +19,15 @@ def test_event_delivery_and_rollback(cabinet, monkeypatch, settings):
     class Channel:
         label = "Почта"
 
+        def configured(self):
+            return True
+
         def available(self, user):
             return True
 
     monkeypatch.setattr(
         channels, "CHANNELS", {"email": Channel(), "telegram": Channel()}
     )
-    settings.NOTIFICATION_ENABLED_CHANNELS = ("email", "telegram")
     owner, _, festival, field, price, option = cabinet
     recipient = get_user_model().objects.create_user(
         "organizer@example.invalid", "password", is_staff=True
@@ -122,11 +124,13 @@ def test_repeated_submission_and_delete(cabinet, monkeypatch, settings):
     from notifications import channels
 
     class Channel:
+        def configured(self):
+            return True
+
         def available(self, user):
             return True
 
     monkeypatch.setattr(channels, "CHANNELS", {"email": Channel(), "vk": Channel()})
-    settings.NOTIFICATION_ENABLED_CHANNELS = ("email", "vk")
 
     owner, _, festival, field, price, option = cabinet
     recipient = get_user_model().objects.create_user(
@@ -176,11 +180,13 @@ def test_parallel_submissions_same_team(cabinet, monkeypatch, settings):
     from notifications import channels
 
     class Channel:
+        def configured(self):
+            return True
+
         def available(self, user):
             return True
 
     monkeypatch.setattr(channels, "CHANNELS", {"email": Channel()})
-    settings.NOTIFICATION_ENABLED_CHANNELS = ("email",)
     owner, other, festival, field, price, option = cabinet
     for user in (owner, other):
         user.groups.add(festival.team.group)

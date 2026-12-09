@@ -1,37 +1,79 @@
 {% extends "layouts/cabinet.html" %}
 {% load static %}
-{% block extra_css %}{{ block.super }}<script src="{% static 'accounts/notification_preferences.js' %}" defer></script>{% endblock %}
+{% block extra_css %}{{ block.super }}
+    <script src="{% static 'accounts/notification_preferences.js' %}"
+            defer></script>{% endblock %}
 {% block account_content %}
     <div class="notification-preferences">
-        <section class="notification-preferences__section" aria-labelledby="channels-title">
-            <div><h2 id="channels-title">Подключённые каналы</h2><p>Каналы, на которые можно получать уведомления от фестиваля.</p></div>
+        <section class="notification-preferences__section"
+                 aria-labelledby="channels-title">
+            <h2 id="channels-title">Подключённые каналы</h2>
             <div>
                 {% for code, channel in channels.items %}
-                    <div class="notification-preferences__channel"><strong>{{ channel.label }}</strong><span class="status-badge status-badge--success">Подключено</span></div>
+                    <div class="notification-preferences__channel">
+                        <div><strong>{{ channel.label }}</strong>{% if code == "email" %}
+                            <p>{{ email_address }}</p>{% endif %}</div>
+                        <span class="status-badge status-badge--success">Подключено</span></div>
                 {% empty %}
-                    <p>Доступных каналов пока нет. Когда появится возможность подключения, она будет показана здесь.</p>
+                    {% if not email_unverified %}
+                        <p>Доступных каналов пока нет. Когда появится возможность подключения, она будет показана
+                            здесь.</p>{% endif %}
                 {% endfor %}
+                {% if email_unverified %}
+                    <div class="notification-preferences__channel">
+                        <div><strong>Электронная почта</strong>
+                            <p>{{ email_address }} · Email не подтверждён</p></div>
+                        <a class="button button__outlined" href="{% url 'accounts:profile' %}">Подтвердить email</a>
+                    </div>{% endif %}
             </div>
         </section>
         <section class="notification-matrix" aria-labelledby="matrix-title">
             <h2 id="matrix-title">Настройки уведомлений</h2>
             <p>Выберите уведомления и подключённые каналы для каждой группы.</p>
-            {% if channels and tables %}<p id="notification-empty"{% if has_selection %} hidden{% endif %}>Вы сейчас не получаете никаких уведомлений.</p>{% endif %}
+            {% if channels and tables %}
+                <div id="notification-empty"{% if has_selection %} hidden{% endif %}>
+                    <div class="site-messages">
+                        {% include "components/notice.html" with text="Вы сейчас не получаете никаких уведомлений." style="site" only %}
+                    </div>
+                </div>
+            {% endif %}
             {% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
             {% if not channels %}<p>Подключите канал, чтобы выбрать уведомления для каждой группы.</p>{% endif %}
             <form method="post">
-                {% csrf_token %}<input type="hidden" name="snapshot" value="{{ snapshot }}">
-                {% for table in tables %}
-                    <section class="notification-matrix__team"><h3>{{ table.team }}</h3>
-                        {% if channels %}
-                            <div class="notification-matrix__scroll"><table class="notification-matrix__table">
-                                <thead><tr><th scope="col">Тип уведомления</th>{% for code, channel in channels.items %}<th scope="col">{{ channel.label }}</th>{% endfor %}</tr></thead>
-                                <tbody>{% for row in table.rows %}<tr><th scope="row">{{ row.label }}</th>{% for cell in row.cells %}<td><input type="checkbox" name="subscriptions" value="{{ cell.value }}" aria-label="{{ table.team }}, {{ row.label }}, {{ cell.label }}"{% if cell.checked %} checked{% endif %}></td>{% endfor %}</tr>{% endfor %}</tbody>
-                            </table></div>
-                        {% endif %}
+                {% csrf_token %}
+                <input type="hidden" name="snapshot" value="{{ snapshot }}">
+                {% if channels %}{% for table in tables %}
+                    <section class="notification-matrix__team">
+                        <h3>{{ table.team }}</h3>
+                        <div class="notification-matrix__scroll">
+                            <table class="notification-matrix__table">
+                                <thead>
+                                <tr>
+                                    <th scope="col">Тип уведомления</th>
+                                    {% for code, channel in channels.items %}
+                                        <th scope="col">
+                                            {{ channel.label }}
+                                        </th>{% endfor %}
+                                </tr>
+                                </thead>
+                                <tbody>
+                                {% for row in table.rows %}
+                                    <tr>
+                                        <th scope="row">{{ row.label }}</th>{% for cell in row.cells %}
+                                        <td><input type="checkbox"
+                                                   name="subscriptions"
+                                                   value="{{ cell.value }}"
+                                                   aria-label="{{ table.team }}, {{ row.label }}, {{ cell.label }}"
+                                            {% if cell.checked %} checked{% endif %}></td>{% endfor %}
+                                    </tr>{% endfor %}</tbody>
+                            </table>
+                        </div>
                     </section>
-                {% endfor %}
-                {% if channels and tables %}<button class="button notification-matrix__save" type="submit">Сохранить настройки</button>{% endif %}
+                {% endfor %}{% endif %}
+                {% if channels and tables %}
+                    <button class="button notification-matrix__save"
+                            type="submit">Сохранить настройки
+                    </button>{% endif %}
             </form>
         </section>
     </div>
