@@ -97,12 +97,12 @@ UNFOLD = {
                                 )
                             )
                             and not request.path.startswith(
-                            str(
-                                reverse_lazy(
-                                    "admin:applications_application_answers"
+                                str(
+                                    reverse_lazy(
+                                        "admin:applications_application_answers"
+                                    )
                                 )
                             )
-                        )
                         ),
                         "permission": lambda request: request.user.has_perm(
                             "applications.view_application"
@@ -119,31 +119,6 @@ UNFOLD = {
                 ],
             },
             {
-                "title": "Уведомления",
-                "items": [
-                    {
-                        "title": "События уведомлений",
-                        "icon": "notifications",
-                        "link": reverse_lazy(
-                            "admin:notifications_notificationevent_changelist"
-                        ),
-                        "permission": lambda request: (
-                            request.user.is_active and request.user.is_superuser
-                        ),
-                    },
-                    {
-                        "title": "Доставки уведомлений",
-                        "icon": "outgoing_mail",
-                        "link": reverse_lazy(
-                            "admin:notifications_notificationdelivery_changelist"
-                        ),
-                        "permission": lambda request: (
-                            request.user.is_active and request.user.is_superuser
-                        ),
-                    },
-                ]
-            },
-            {
                 "title": "Сайт",
                 "items": [
                     {
@@ -153,9 +128,9 @@ UNFOLD = {
                         "permission": lambda request: (
                             can_manage_site(request)
                             and any(
-                            request.user.has_perm(f"content.{action}_page")
-                            for action in ("view", "add", "change", "delete")
-                        )
+                                request.user.has_perm(f"content.{action}_page")
+                                for action in ("view", "add", "change", "delete")
+                            )
                         ),
                     },
                     {
@@ -165,9 +140,9 @@ UNFOLD = {
                         "permission": lambda request: (
                             can_manage_site(request)
                             and any(
-                            request.user.has_perm(f"content.{action}_contentfile")
-                            for action in ("view", "add", "change", "delete")
-                        )
+                                request.user.has_perm(f"content.{action}_contentfile")
+                                for action in ("view", "add", "change", "delete")
+                            )
                         ),
                     },
                     {
@@ -179,9 +154,9 @@ UNFOLD = {
                         "permission": lambda request: (
                             can_manage_site(request)
                             and any(
-                            request.user.has_perm(f"content.{action}_sitesettings")
-                            for action in ("view", "change")
-                        )
+                                request.user.has_perm(f"content.{action}_sitesettings")
+                                for action in ("view", "change")
+                            )
                         ),
                     },
                 ],
@@ -212,6 +187,31 @@ UNFOLD = {
                     },
                 ],
             },
+            {
+                "title": "Уведомления",
+                "items": [
+                    {
+                        "title": "События",
+                        "icon": "notifications",
+                        "link": reverse_lazy(
+                            "admin:notifications_notificationevent_changelist"
+                        ),
+                        "permission": lambda request: (
+                            request.user.is_active and request.user.is_superuser
+                        ),
+                    },
+                    {
+                        "title": "Доставки",
+                        "icon": "outgoing_mail",
+                        "link": reverse_lazy(
+                            "admin:notifications_notificationdelivery_changelist"
+                        ),
+                        "permission": lambda request: (
+                            request.user.is_active and request.user.is_superuser
+                        ),
+                    },
+                ],
+            },
         ],
     },
 }
@@ -234,8 +234,23 @@ LOGIN_URL = "accounts:login"
 LOGOUT_REDIRECT_URL = "accounts:login"
 
 # Set True to require confirmation. False signs new users in without confirmation.
-EMAIL_VERIFICATION_REQUIRED = False
-NOTIFICATION_ENABLED_CHANNELS = ()
+EMAIL_VERIFICATION_REQUIRED = env.bool("EMAIL_VERIFICATION_REQUIRED", default="True")
+SITE_URL = env.str("SITE_URL", default="").strip().rstrip("/")
+if SITE_URL:
+    from urllib.parse import urlsplit
+
+    notification_url = urlsplit(SITE_URL)
+    if (
+        notification_url.scheme not in ("http", "https")
+        or not notification_url.netloc
+        or notification_url.path
+        or notification_url.query
+        or notification_url.fragment
+        or notification_url.username
+    ):
+        raise ImproperlyConfigured(
+            "SITE_URL должен содержать адрес сайта, например https://example.com."
+        )
 EMAIL_VERIFICATION_TIMEOUT = 24 * 60 * 60
 PASSWORD_RESET_TIMEOUT = 24 * 60 * 60
 
@@ -357,9 +372,15 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 # Synchronize stored states hourly; requests check calendar boundaries immediately.
 FESTIVAL_SYNC_INTERVAL_SECONDS = 3600
 CELERY_BEAT_SCHEDULE = {
+    "process-notification-outbox": {
+        "task": "notifications.tasks.process_outbox",
+        "schedule": 60,
+        "options": {"expires": 60},
+    },
     "sync-festival-states": {
         "task": "festivals.tasks.synchronize_festivals",
         "schedule": FESTIVAL_SYNC_INTERVAL_SECONDS,
         "options": {"expires": FESTIVAL_SYNC_INTERVAL_SECONDS},
     },
 }
+NOTIFICATION_UPDATE_DELAY_SECONDS = 30 * 60

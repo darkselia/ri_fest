@@ -84,11 +84,12 @@ def test_signup_normalizes_email_sends_link_after_commit_and_has_no_privileges(
     user.refresh_from_db()
     assert not user.is_active
     response = client.post(url)
-    assert response.url == reverse("accounts:profile")
+    assert response.status_code == 200
+    assert "Email подтверждён" in response.text
     user.refresh_from_db()
     assert user.is_active and not user.email_verification_pending
     assert user.email_verified_at is not None
-    assert int(client.session["_auth_user_id"]) == user.pk
+    assert "_auth_user_id" not in client.session
 
 
 @pytest.mark.parametrize(
@@ -161,6 +162,39 @@ def test_automatic_login_does_not_invalidate_confirmation_link(signup, client):
     )
 
 
+def test_confirmation_of_another_account_preserves_current_session(
+    client, member, django_user_model
+):
+    admin = django_user_model.objects.create_superuser(
+        "admin@example.invalid", PASSWORD
+    )
+    token = verification_token(admin)
+    client.force_login(member)
+    session_key = client.session.session_key
+    response = client.post(reverse("accounts:activate", args=[token]))
+    admin.refresh_from_db()
+    assert response.status_code == 200
+    assert "Email подтверждён" in response.text
+    assert admin.email_verified_at is not None
+    assert client.session.session_key == session_key
+    assert int(client.session["_auth_user_id"]) == member.pk
+    assert client.get(reverse("accounts:profile")).wsgi_request.user.pk == member.pk
+
+
+def test_confirmation_preserves_unrelated_pending_registration(
+    client, pending_user, member
+):
+    session = client.session
+    session[PENDING_SESSION_KEY] = pending_user.pk
+    session.save()
+    response = client.post(
+        reverse("accounts:activate", args=[verification_token(member)])
+    )
+    assert response.status_code == 200
+    assert client.session[PENDING_SESSION_KEY] == pending_user.pk
+    assert "_auth_user_id" not in client.session
+
+
 def test_legacy_pending_registration_can_still_skip(client, pending_user, settings):
     settings.EMAIL_VERIFICATION_REQUIRED = False
     session = client.session
@@ -219,7 +253,7 @@ def test_activation_invalid_links_never_log_in(client, pending_user, settings, r
         pending_user.save()
     elif reason == "used":
         assert (
-            client.post(reverse("accounts:activate", args=[token])).status_code == 302
+            client.post(reverse("accounts:activate", args=[token])).status_code == 200
         )
         client.logout()
     url = reverse("accounts:activate", args=[token])

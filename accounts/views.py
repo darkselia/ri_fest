@@ -157,10 +157,16 @@ class ActivateEmailView(View):
                 {"title": "Ссылка недействительна", "valid_link": False},
                 status=400,
             )
-        request.session.pop(PENDING_SESSION_KEY, None)
-        login(request, user)
-        messages.success(request, "Email подтверждён.")
-        return redirect("accounts:profile")
+        if request.session.get(PENDING_SESSION_KEY) == user.pk:
+            request.session.pop(PENDING_SESSION_KEY, None)
+        if request.user.is_authenticated and request.user.pk == user.pk:
+            messages.success(request, "Email подтверждён.")
+            return redirect("accounts:profile")
+        return TemplateResponse(
+            request,
+            "accounts/auth/activate.html",
+            {"title": "Email подтверждён", "confirmed": True},
+        )
 
 
 @require_POST

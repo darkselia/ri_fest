@@ -31,6 +31,7 @@
 | `EMAIL_HOST`, `EMAIL_PORT` | SMTP-сервер и порт из контейнера: `mailpit`, `1025`. |
 | `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | Необязательные логин и пароль SMTP; по умолчанию пустые. |
 | `EMAIL_USE_TLS`, `EMAIL_USE_SSL` | Режимы SMTP, оба по умолчанию `False`; одновременно включать нельзя. |
+| `SITE_URL` | Базовый адрес сайта для ссылок в письмах, например `http://localhost:8081`. При заполнении Email становится доступен организаторам с подтверждённым адресом. |
 | `DEFAULT_FROM_EMAIL` | Адрес отправителя; пример — `no-reply@ri-fest.invalid`. |
 | `DEV_WEB_PORT`, `DEV_DB_PORT`, `DEV_REDIS_PORT` | Внешние порты сайта, PostgreSQL и Redis: `8081`, `5432`, `6379`. |
 | `DEV_MAILPIT_WEB_PORT`, `DEV_MAILPIT_SMTP_PORT` | Внешние порты интерфейса Mailpit и его SMTP: `8025`, `1025`. |

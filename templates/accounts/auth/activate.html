@@ -1,6 +1,10 @@
 {% extends "layouts/auth.html" %}
 {% block auth_content %}
-    {% if valid_link %}
+    {% if confirmed %}
+        <p class="auth-layout__description">Email подтверждён. Для входа используйте email и пароль этого аккаунта.</p>
+        {% if not user.is_authenticated %}<a class="button"
+                                             href="{% url 'accounts:login' %}">Перейти ко входу</a>{% endif %}
+    {% elif valid_link %}
         <form method="post" class="account-form">
             {% csrf_token %}
             <p class="auth-layout__description">Подтвердите email своего аккаунта.</p>

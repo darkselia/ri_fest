@@ -191,7 +191,13 @@ def test_smtp_delivery_activation_and_reset_through_mailpit(client, settings, re
         )
     message = delivered_message("Подтверждение email — РИ-фест")
     activation_url = re.search(r"https?://\S+", message["Text"])[0]
-    assert client.post(activation_url).url == reverse("accounts:profile")
+    confirmation = client.post(activation_url)
+    if required:
+        assert confirmation.status_code == 200
+        assert "_auth_user_id" not in client.session
+        assert client.login(username=email, password="Synthetic-account-42!xy")
+    else:
+        assert confirmation.url == reverse("accounts:profile")
     user = User.objects.get(email=email)
     assert user.email_verified_at is not None
 
