@@ -6,6 +6,7 @@ x-dev: &dev
       target: /app
       read_only: true
   environment:
+    DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
     PYTEST_ADDOPTS: "-o cache_dir=/tmp/pytest-cache"
     RUFF_CACHE_DIR: /tmp/ruff-cache
 

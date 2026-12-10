@@ -218,7 +218,9 @@ def test_account_sections_share_shell_navigation_and_community_links(
             in section_navigation
         )
         assert ("Открыть админку" in response.text) == user.is_staff
-        assert ("Выйти из аккаунта" in response.text) == (tab == "profile")
+        assert f'<form method="post" action="{reverse("accounts:logout")}">' in (
+            response.text
+        )
         for url, label in (
             ("https://vk.ru/ri.fest", "Группа ВКонтакте"),
             ("https://t.me/+J_oZLtGqPu81OTE6", "Telegram-чат участников"),

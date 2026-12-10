@@ -8,7 +8,9 @@ def test_migration_preserves_group_membership_and_existing_festival():
     executor = MigrationExecutor(connection)
     latest = executor.loader.graph.leaf_nodes()
     previous = [
-        target for target in latest if target[0] not in ("festivals", "accounts")
+        target
+        for target in latest
+        if target[0] not in ("festivals", "accounts", "notifications")
     ] + [
         ("festivals", "0007_remove_festival_theme"),
         ("accounts", "0005_user_hide_archived_festivals"),

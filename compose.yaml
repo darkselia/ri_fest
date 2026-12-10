@@ -4,12 +4,13 @@ x-app: &app
   image: ri-fest-app:local
   build: .
   environment: &app-env
-    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Fill .env}
-    DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY}
+    DJANGO_DEBUG: ${DJANGO_DEBUG:-False}
     DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1]}
+    DJANGO_TRUST_PROXY_HTTPS: ${DJANGO_TRUST_PROXY_HTTPS:-False}
     DB_NAME: ${DB_NAME:-ri_fest}
     DB_USER: ${DB_USER:-ri_fest}
-    DB_PASSWORD: ${DB_PASSWORD:?Fill .env}
+    DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
     DB_HOST: ${DB_HOST:-db}
     DB_PORT: ${DB_PORT:-5432}
     CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/0}
@@ -30,10 +31,10 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_DB: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Fill .env}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD}
       DB_NAME: ${DB_NAME:-ri_fest}
       DB_USER: ${DB_USER:-ri_fest}
-      DB_PASSWORD: ${DB_PASSWORD:?Fill .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
       DB_TEST_NAME: ${DB_TEST_NAME:-ri_fest_test}
     volumes:
       - postgres_data:/var/lib/postgresql/data

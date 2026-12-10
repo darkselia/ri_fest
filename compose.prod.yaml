@@ -1,0 +1,36 @@
+x-production: &production
+  image: ri-fest-app:production
+  environment:
+    DJANGO_DEBUG: "False"
+    DJANGO_ALLOWED_HOSTS: ""
+    DJANGO_TRUST_PROXY_HTTPS: "True"
+    SITE_URL: ${SITE_URL:?Set production SITE_URL}
+    EMAIL_HOST: ${EMAIL_HOST:?Set production SMTP host}
+    DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:?Set production sender}
+
+services:
+  migrate:
+    <<: *production
+
+  web:
+    <<: *production
+    command:
+      - sh
+      - -ec
+      - |
+        python manage.py collectstatic --noinput
+        exec gunicorn ri_fest.wsgi:application --bind 0.0.0.0:8081 --workers 2
+    ports:
+      - "127.0.0.1:${PROD_WEB_PORT:-8081}:8081"
+    volumes:
+      - type: bind
+        source: /var/www/ri-fest/static
+        target: /var/lib/ri-fest/static
+        bind:
+          create_host_path: false
+
+  worker:
+    <<: *production
+
+  beat:
+    <<: *production

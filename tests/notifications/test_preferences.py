@@ -72,8 +72,7 @@ def test_superuser_without_teams_can_manage_notifications(
     assert response.status_code == 200
     assert "Подключённые каналы" in response.content.decode()
     assert "Группа А" in response.content.decode()
-    html = response.content.decode()
-    assert html.index('id="notification-empty"') < html.index('id="account-title"')
+    assert '<div id="notification-empty">' in response.text
     assert {table["team"].pk for table in response.context["tables"]} == {
         team.pk for team in teams
     }

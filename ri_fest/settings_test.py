@@ -14,6 +14,7 @@ os.environ.update(
 from .settings import *  # noqa: E402, F403
 
 DEBUG = False
+SECURE_SSL_REDIRECT = False
 CACHES = {
     "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
     "auth": {

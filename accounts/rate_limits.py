@@ -15,6 +15,8 @@ def rate_limit_response(request, action, *, email=None):
         else request.POST.get("email", request.POST.get("username", ""))
     )
     ip = request.META.get("REMOTE_ADDR", "")
+    if settings.TRUST_PROXY_HTTPS:
+        ip = request.META.get("HTTP_X_REAL_IP") or ip
     identities = {"ip": ip, "email": email, "email_ip": f"{email}:{ip}"}
     cache = caches["auth"]
     try:

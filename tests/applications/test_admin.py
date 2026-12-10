@@ -73,6 +73,7 @@ def test_restore_validates_answers_and_preserves_identity(
     number, created = app.number, app.created_at
     url = reverse("admin:applications_application_change", args=[app.pk])
     client.force_login(staff)
+    assert 'href="?restore=1"' in client.get(url).text
     response = client.get(url, {"restore": "1"})
     assert response.status_code == 200
     version = response.context["version"]

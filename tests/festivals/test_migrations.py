@@ -17,7 +17,14 @@ def test_existing_festivals_and_applications_are_migrated_without_data_loss(
         target
         for target in latest
         if target[0]
-        not in ("applications", "festivals", "billing", "content", "accounts")
+        not in (
+            "applications",
+            "festivals",
+            "billing",
+            "content",
+            "accounts",
+            "notifications",
+        )
     ] + [
         ("applications", "0002_anonymized_history"),
         ("festivals", "0005_soft_deletion"),

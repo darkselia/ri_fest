@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
 
 # Python and development tools
 __pycache__/
@@ -14,6 +15,8 @@ venv/
 
 
 # Local database and generated files
+/backups/
+/docker/tls/
 db.sqlite3
 db.sqlite3-*
 media/

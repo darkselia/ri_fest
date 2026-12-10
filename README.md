@@ -4,7 +4,7 @@
 
 ## Документация и текущий объём
 
-Реализованы аккаунты, несколько фестивалей, конструктор анкет, ответы, услуги и тарифные блоки платы по дате. Главная пока заглушка. Учёт внесённых денег, индивидуальные фиксации, архивные финансовые снимки, XLSX, редактируемый публичный контент и уведомления организаторов ещё не реализованы. Предварительная сумма анкеты не означает подтверждённую оплату.
+Сайт поддерживает аккаунты, регистрацию на несколько фестивалей, настраиваемые анкеты и услуги, учёт оплаты и тарифов, архив, XLSX, редактируемые публичные страницы и уведомления организаторов по почте.
 
 ## Подготовка один раз
 
@@ -15,13 +15,14 @@
 
 ### Переменные окружения
 
-Все переменные проекта приведены в [.env.example](.env.example). Compose подставляет значения из `.env` при создании конфигурации, а значения из окружения запускающей оболочки имеют приоритет. Django также читает `.env` при непосредственном запуске. После изменения настроек контейнеров выполните `docker compose -f compose.yaml -f compose.dev.yaml --profile dev-mail up -d`: `restart` и `start` не применяют новую конфигурацию.
+Настройки разработки приведены в [.env.example](.env.example), настройки сервера — в [.env.prod.example](.env.prod.example). Compose подставляет значения из `.env` при создании конфигурации, а значения из окружения запускающей оболочки имеют приоритет. Django также читает `.env` при непосредственном запуске. После изменения настроек контейнеров выполните `docker compose -f compose.yaml -f compose.dev.yaml --profile dev-mail up -d`: `restart` и `start` не применяют новую конфигурацию.
 
 | Переменная | Назначение и значение для Docker по умолчанию |
 | --- | --- |
 | `DJANGO_SECRET_KEY` | Обязательный секрет Django; используйте собственное случайное значение. |
 | `DJANGO_DEBUG` | Режим отладки, `True` для разработки; вне разработки используйте `False`. |
-| `DJANGO_ALLOWED_HOSTS` | Допустимые имена и IP через запятую: `localhost,127.0.0.1,[::1]`. |
+| `DJANGO_ALLOWED_HOSTS` | Допустимые имена и IP для разработки, через запятую: `localhost,127.0.0.1,[::1]`. Production Compose берёт хост из `SITE_URL`. |
+| `DJANGO_TRUST_PROXY_HTTPS` | По умолчанию `False`. Включайте только за доверенным HTTPS-прокси, который перезаписывает `X-Forwarded-Proto` и закрывает прямой доступ к Django. |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | База, роль и пароль приложения: `ri_fest`, `ri_fest` и обязательный пароль. |
 | `POSTGRES_ADMIN_PASSWORD` | Обязательный пароль администратора PostgreSQL при инициализации тома. |
 | `DB_HOST`, `DB_PORT` | Адрес PostgreSQL **из контейнера**: `db` и `5432`. Для внешней БД укажите её адрес и порт. |
@@ -31,14 +32,20 @@
 | `EMAIL_HOST`, `EMAIL_PORT` | SMTP-сервер и порт из контейнера: `mailpit`, `1025`. |
 | `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | Необязательные логин и пароль SMTP; по умолчанию пустые. |
 | `EMAIL_USE_TLS`, `EMAIL_USE_SSL` | Режимы SMTP, оба по умолчанию `False`; одновременно включать нельзя. |
-| `SITE_URL` | Базовый адрес сайта для ссылок в письмах, например `http://localhost:8081`. При заполнении Email становится доступен организаторам с подтверждённым адресом. |
+| `SITE_URL` | Публичный адрес сайта для прокси, проверки хоста и ссылок в письмах. В production укажите HTTPS-адрес без порта и пути, например `https://fest.example.org`. Для локальной почты можно указать `http://localhost:8081`. |
 | `DEFAULT_FROM_EMAIL` | Адрес отправителя; пример — `no-reply@ri-fest.invalid`. |
 | `DEV_WEB_PORT`, `DEV_DB_PORT`, `DEV_REDIS_PORT` | Внешние порты сайта, PostgreSQL и Redis: `8081`, `5432`, `6379`. |
 | `DEV_MAILPIT_WEB_PORT`, `DEV_MAILPIT_SMTP_PORT` | Внешние порты интерфейса Mailpit и его SMTP: `8025`, `1025`. |
 
 `DEV_*_PORT` используются только с `compose.dev.yaml` и меняют порт на компьютере, не порт внутри Docker. Например, при `DEV_DB_PORT=5433` приложение продолжает обращаться к `db:5432`, а клиент на компьютере — к `localhost:5433`. Порты публикуются на всех сетевых интерфейсах; ограничивайте доступ сетевым экраном.
 
+С `DJANGO_DEBUG=False` Django перенаправляет HTTP на HTTPS, выставляет `Secure` для cookies сессии и CSRF и объявляет HSTS на один час для текущего хоста.
+
 При изменении `CONTENT_MEDIA_ROOT` Compose подключает тот же том к новому пути внутри контейнера; содержимое тома не переносится в каталог проекта. Путь должен быть абсолютным и доступным пользователю `app` для записи. При новом томе и нестандартном пути проверьте права тома: каталог вне подготовленного в образе `/var/lib/ri-fest/content` может потребовать отдельной настройки владельца. Не меняйте путь одновременно с удалением тома; резервируйте файлы вместе с базой.
+
+## Production: запуск на сервере
+
+Используйте `compose.yaml` и `compose.prod.yaml`. Gunicorn работает в Docker, Nginx или Caddy — на сервере. Настройки PostgreSQL и SMTP, создание суперпользователя и подключение прокси описаны в [инструкции по развёртыванию](DEPLOYMENT.md).
 
 ## Dev: повседневная разработка
 
@@ -164,13 +171,12 @@ docker compose -f compose.yaml -f compose.dev.yaml exec -T db rm -f /tmp/ri-back
 Затем упакуйте содержимое Docker-тома и скопируйте архив в тот же каталог:
 
 ```powershell
-docker create --name ri-backup-files --user 0 -v content_data:/source ri-fest-app:local tar -C /source -cf /tmp/content.tar .
-docker start -a ri-backup-files
-docker cp ri-backup-files:/tmp/content.tar "$backupDir/content.tar"
-docker rm ri-backup-files
+docker compose -f compose.yaml -f compose.dev.yaml exec -T web sh -c 'tar -C "$CONTENT_MEDIA_ROOT" -cf /tmp/ri-content-backup.tar .'
+docker compose -f compose.yaml -f compose.dev.yaml cp web:/tmp/ri-content-backup.tar "$backupDir/content.tar"
+docker compose -f compose.yaml -f compose.dev.yaml exec -T web rm -f /tmp/ri-content-backup.tar
 ```
 
-Копия состоит из `database.dump` и `content.tar`.
+Копия состоит из `database.dump` и `content.tar`. Ограничьте доступ к каталогу с копиями. Каталог `backups/` исключён из Git и контекста сборки Docker.
 
 ### Проверка резервной копии
 
@@ -198,7 +204,7 @@ docker rm -f ri-restore-files
 3. Запустите приложение с восстановленной базой и томом только для чтения. Оно будет доступно только на этом компьютере по адресу `http://127.0.0.1:18081/`:
 
 ```powershell
-docker compose -f compose.yaml -f compose.dev.yaml run -d --no-deps --name ri-restore-web -e DB_NAME=ri_restore_check -e CONTENT_MEDIA_ROOT=/restore -v ri-restore-check:/restore:ro -p 127.0.0.1:18081:8081 web /opt/venv/bin/python manage.py runserver 0.0.0.0:8081
+docker compose -f compose.yaml -f compose.dev.yaml run -d --no-deps --name ri-restore-web -e DB_NAME=ri_restore_check -e CONTENT_MEDIA_ROOT=/restore -e DJANGO_DEBUG=True -e DJANGO_ALLOWED_HOSTS=127.0.0.1 -e DJANGO_TRUST_PROXY_HTTPS=False -e CELERY_BROKER_URL=memory:// -v ri-restore-check:/restore:ro -p 127.0.0.1:18081:8081 web /opt/venv/bin/python manage.py runserver 0.0.0.0:8081
 ```
 
 Откройте адрес и проверьте страницу и загруженный файл. Для закрытой страницы войдите под аккаунтом из восстановленной копии. Это копия реальных данных: не публикуйте её в сети и не запускайте фоновые задачи.

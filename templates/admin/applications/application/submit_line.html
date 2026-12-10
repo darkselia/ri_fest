@@ -8,6 +8,10 @@
             {% component "unfold/components/button.html" with submit=1 form="application_form" name="action" value="restore" %}
                 Восстановить
             {% endcomponent %}
+        {% elif can_restore %}
+            {% component "unfold/components/button.html" with href="?restore=1" %}
+                Восстановить
+            {% endcomponent %}
         {% elif show_save %}
             {% component "unfold/components/button.html" with submit=1 form="application_form" name="_save" value="1" %}
                 {% if original %}

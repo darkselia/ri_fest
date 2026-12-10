@@ -23,6 +23,15 @@ if not SECRET_KEY.strip():
 DEBUG = env("DJANGO_DEBUG")
 ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS")
 
+SECURE_SSL_REDIRECT = not DEBUG
+SECURE_HSTS_SECONDS = 0 if DEBUG else 3600
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+TRUST_PROXY_HTTPS = env.bool("DJANGO_TRUST_PROXY_HTTPS", default=False)
+SECURE_PROXY_SSL_HEADER = (
+    ("HTTP_X_FORWARDED_PROTO", "https") if TRUST_PROXY_HTTPS else None
+)
+
 INSTALLED_APPS = [
     "unfold",
     "unfold.contrib.filters",
@@ -242,7 +251,7 @@ if SITE_URL:
     notification_url = urlsplit(SITE_URL)
     if (
         notification_url.scheme not in ("http", "https")
-        or not notification_url.netloc
+        or not notification_url.hostname
         or notification_url.path
         or notification_url.query
         or notification_url.fragment
@@ -251,6 +260,12 @@ if SITE_URL:
         raise ImproperlyConfigured(
             "SITE_URL должен содержать адрес сайта, например https://example.com."
         )
+    if not ALLOWED_HOSTS:
+        if not DEBUG and SITE_URL != f"https://{notification_url.hostname}":
+            raise ImproperlyConfigured(
+                "Укажите SITE_URL в формате https://example.com без порта и пути."
+            )
+        ALLOWED_HOSTS = [notification_url.hostname]
 EMAIL_VERIFICATION_TIMEOUT = 24 * 60 * 60
 PASSWORD_RESET_TIMEOUT = 24 * 60 * 60
 
@@ -337,6 +352,7 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "/static/"
+STATIC_ROOT = Path("/var/lib/ri-fest/static")
 STATICFILES_DIRS = [BASE_DIR / "static", ("brand", BASE_DIR / "assets")]
 MEDIA_ROOT = env.str("CONTENT_MEDIA_ROOT", default="/var/lib/ri-fest/content")
 

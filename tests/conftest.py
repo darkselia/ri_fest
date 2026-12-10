@@ -1,7 +1,16 @@
 from importlib import import_module
 
 import pytest
+from django.db import connection
 from django.db.migrations import RunPython
+
+
+def pytest_collection_modifyitems(items):
+    if connection.vendor != "postgresql":
+        requires_postgres = pytest.mark.skip(reason="Requires isolated PostgreSQL")
+        for item in items:
+            if item.get_closest_marker("postgres"):
+                item.add_marker(requires_postgres)
 
 
 @pytest.fixture(autouse=True)

@@ -1,0 +1,13 @@
+@SITE_URL@ {
+	handle_path /static/* {
+		root * /var/www/ri-fest/static
+		header Strict-Transport-Security "max-age=3600"
+		file_server
+	}
+
+	handle {
+		reverse_proxy @WEB_UPSTREAM@ {
+			header_up X-Real-IP {http.request.remote.host}
+		}
+	}
+}

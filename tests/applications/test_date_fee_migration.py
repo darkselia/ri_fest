@@ -13,7 +13,8 @@ def test_fee_end_dates_preserve_prices_ids_and_round_trip():
     previous = [
         target
         for target in latest
-        if target[0] not in ("applications", "billing", "festivals", "accounts")
+        if target[0]
+        not in ("applications", "billing", "festivals", "accounts", "notifications")
     ] + [
         ("billing", "0001_initial"),
         ("applications", "0012_date_fees"),

@@ -1,0 +1,32 @@
+server {
+    listen 80;
+    listen [::]:80;
+    server_name @SITE_HOST@;
+    access_log off;
+
+    return 308 https://@SITE_HOST@$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name @SITE_HOST@;
+    access_log off;
+
+    ssl_certificate /etc/letsencrypt/live/@SITE_HOST@/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/@SITE_HOST@/privkey.pem;
+    client_max_body_size 25m;
+
+    location /static/ {
+        root /var/www/ri-fest;
+        add_header Strict-Transport-Security "max-age=3600" always;
+        try_files $uri =404;
+    }
+
+    location / {
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_pass http://@WEB_UPSTREAM@;
+    }
+}
