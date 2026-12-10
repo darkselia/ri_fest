@@ -5,6 +5,7 @@ from django.contrib.auth.admin import GroupAdmin as DjangoGroupAdmin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
@@ -23,10 +24,70 @@ from .services import AccountDeletionConflict, delete_account
 admin.site.unregister(Group)
 
 
+def organizer_permissions(team):
+    scope = Q()
+    allowed = {
+        "festivals": {
+            "festival": ("add", "view", "change", "delete", "publish", "restore")
+        },
+        "applications": {
+            "application": ("add", "view", "change"),
+            "formfield": ("add", "view", "change", "delete"),
+            "formoption": ("add", "view", "change", "delete"),
+            "serviceoption": ("add", "view", "change", "delete"),
+        },
+    }
+    if team and team.is_site:
+        allowed["content"] = {
+            "page": ("add", "view", "change", "delete"),
+            "contentfile": ("add", "view", "change", "delete"),
+            "sitesettings": ("view", "change"),
+        }
+    for app, models in allowed.items():
+        for model, actions in models.items():
+            scope |= Q(
+                content_type__app_label=app,
+                content_type__model=model,
+                codename__in=[f"{action}_{model}" for action in actions],
+            )
+    return Permission.objects.filter(scope)
+
+
+def organizer_permission_label(permission):
+    model = permission.content_type.model_class()
+    action = {
+        "add": "добавление",
+        "view": "просмотр",
+        "change": "редактирование",
+        "delete": "удаление",
+        "publish": "публикация",
+        "restore": "возврат из архива",
+    }.get(permission.codename.partition("_")[0])
+    if model and action:
+        return f"{capfirst(model._meta.verbose_name_plural)} — {action}"
+    return str(permission)
+
+
 class OrganizerGroupForm(forms.ModelForm):
     class Meta:
         model = Group
-        fields = ("name",)
+        fields = ("name", "permissions")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "permissions" in self.fields:
+            team = getattr(self.instance, "organizer_team", None)
+            self.fields["permissions"].queryset = (
+                (organizer_permissions(team) | self.instance.permissions.all())
+                .select_related("content_type")
+                .distinct()
+            )
+            self.fields["permissions"].label_from_instance = organizer_permission_label
+            self.fields["permissions"].label = "Возможности группы"
+            self.fields["permissions"].help_text = (
+                "Выберите действия, доступные участникам группы. "
+                "Права из других групп и личные разрешения пользователя продолжают действовать."
+            )
 
     def clean_name(self):
         from festivals.models import OrganizerTeam
@@ -46,7 +107,9 @@ class OrganizerGroupForm(forms.ModelForm):
 @admin.register(Group)
 class GroupAdmin(DjangoGroupAdmin, ModelAdmin):
     form = OrganizerGroupForm
-    fields = ("name",)
+
+    def get_fields(self, request, obj=None):
+        return ("name", "permissions") if obj else ("name",)
 
     def has_module_permission(self, request):
         return request.user.is_superuser
@@ -68,46 +131,12 @@ class GroupAdmin(DjangoGroupAdmin, ModelAdmin):
 
         super().save_model(request, obj, form, change)
         if not change:
-            OrganizerTeam.objects.create(
+            team = OrganizerTeam.objects.create(
                 group=obj,
                 is_test=obj.name == "Тестовая",
                 is_site=obj.name == "Организаторы РИ-фест",
             )
-
-    def save_related(self, request, form, formsets, change):
-        from festivals.models import OrganizerTeam
-
-        super().save_related(request, form, formsets, change)
-        team = OrganizerTeam.objects.filter(group=form.instance).first()
-        if team:
-            allowed = {
-                "festival": ("add", "view", "change", "delete", "publish", "restore"),
-                "application": ("add", "view", "change"),
-                "formfield": ("add", "view", "change", "delete"),
-                "formoption": ("add", "view", "change", "delete"),
-                "serviceoption": ("add", "view", "change", "delete"),
-            }
-            if team.is_site:
-                allowed.update(
-                    page=("add", "view", "change", "delete"),
-                    contentfile=("add", "view", "change", "delete"),
-                    sitesettings=("view", "change"),
-                )
-            for model, actions in allowed.items():
-                app_label = (
-                    "festivals"
-                    if model == "festival"
-                    else "content"
-                    if model in {"page", "contentfile", "sitesettings"}
-                    else "applications"
-                )
-                form.instance.permissions.add(
-                    *Permission.objects.filter(
-                        content_type__app_label=app_label,
-                        content_type__model=model,
-                        codename__in=[f"{action}_{model}" for action in actions],
-                    )
-                )
+            obj.permissions.add(*organizer_permissions(team))
 
 
 @admin.register(User)

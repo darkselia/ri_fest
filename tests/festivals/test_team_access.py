@@ -242,3 +242,14 @@ def test_group_admin_creates_team_and_grants_organizer_permissions(
     assert user.is_staff and user.has_perm("festivals.add_festival")
     assert user.has_perm("applications.change_application")
     assert not user.has_perm("content.change_page")
+
+    url = reverse("admin:auth_group_change", args=[team.group_id])
+    view_permission = team.group.permissions.get(codename="view_application")
+    response = client.post(
+        url, {"name": team.group.name, "permissions": [view_permission.pk]}
+    )
+    assert response.status_code == 302
+    user = django_user_model.objects.get(pk=user.pk)
+    assert user.has_perm("applications.view_application")
+    assert not user.has_perm("applications.change_application")
+    assert not user.has_perm("festivals.add_festival")
