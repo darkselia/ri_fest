@@ -1,5 +1,3 @@
-from urllib.parse import urlsplit
-
 from django.conf import settings
 
 
@@ -7,21 +5,9 @@ class EmailChannel:
     label = "Электронная почта"
 
     def configured(self):
-        try:
-            url = urlsplit(settings.SITE_URL)
-            return bool(
-                url.scheme in ("http", "https")
-                and url.hostname
-                and url.port != 0
-                and not url.username
-                and not url.password
-                and not url.path
-                and not url.query
-                and not url.fragment
-                and settings.MAILERS.get("default", {}).get("BACKEND")
-            )
-        except ValueError:
-            return False
+        return bool(
+            settings.SITE_URL and settings.MAILERS.get("default", {}).get("BACKEND")
+        )
 
     def available(self, user):
         return bool(user.email_verified_at)
