@@ -13,9 +13,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     if (!Array.isArray(blocks)) blocks = [];
     const error = document.querySelector("[data-block-validation-error]")?.textContent.trim() || "";
-    const errorIndex = Number(error.match(/Блок (\d+)/)?.[1]) - 1;
-    let selected = errorIndex >= 0 && errorIndex < blocks.length ? errorIndex : 0;
-    const narrow = window.matchMedia("(width < 1024px)");
+    const errorBlock = blocks[Number(error.match(/Блок (\d+)/)?.[1]) - 1];
+    let selected = errorBlock ?? blocks[0];
+    const expanded = new WeakSet();
+    if (selected) expanded.add(selected);
+    const desktop = window.schemaControls.desktop;
     const types = {
         text: "Текст",
         image: "Изображение",
@@ -46,21 +48,26 @@ document.addEventListener("DOMContentLoaded", () => {
         el.addEventListener("click", action);
         return el;
     };
-    const move = (from, to) => {
-        if (to < 0 || to >= blocks.length || from === to) return;
-        blocks.splice(to, 0, blocks.splice(from, 1)[0]);
-        selected = to;
-        save();
-        render();
+    const blockCard = document.querySelector("[data-block-card]");
+    const blockFields = document.querySelector("[data-block-fields]");
+    const blockRow = document.querySelector("[data-block-row]");
+    const textWidget = document.querySelector("[data-page-text-widget]");
+    // Unfold looks up the same toolbar template for every Trix editor.
+    const toolbar = textWidget.content.querySelector("#trix-toolbar");
+    if (toolbar) textWidget.before(toolbar);
+    const dragHandle = () => {
+        const handle = button("Перетащите блок", "drag_indicator", () => {});
+        handle.classList.add("schema-drag");
+        handle.setAttribute("data-drag-handle", "");
+        handle.tabIndex = -1;
+        return handle;
     };
-    window.riPageBlockSort = index => {
+    window.riPageBlockSort = (index, position) => {
         const from = Number(index);
-        const position = [...outline.querySelectorAll(":scope > [data-block-index]")]
-            .findIndex(row => Number(row.dataset.blockIndex) === from);
-        if (!Number.isInteger(from)) return;
+        if (!Number.isInteger(from) || !Number.isInteger(position)) return;
         if (from < 0 || from >= blocks.length || position < 0 || position >= blocks.length || from === position) return;
         blocks.splice(position, 0, blocks.splice(from, 1)[0]);
-        selected = position;
+        selected = blocks[position];
         save();
         requestAnimationFrame(render);
     };
@@ -68,55 +75,68 @@ document.addEventListener("DOMContentLoaded", () => {
     function render() {
         if (window.django?.jQuery?.fn.select2) {
             window.django.jQuery(editor).find(".select2-hidden-accessible").select2("destroy");
-            window.django.jQuery(outline).find(".select2-hidden-accessible").select2("destroy");
         }
         document.querySelector("[data-block-count]").textContent = blocks.length;
         outline.replaceChildren();
         editor.replaceChildren();
         blocks.forEach((block, index) => {
-            const row = document.querySelector("[data-block-row]").content.firstElementChild.cloneNode(true);
+            const label = block.title || "Без названия";
+            if (!desktop.matches) {
+                const open = expanded.has(block);
+                const item = blockCard.content.firstElementChild.cloneNode(true);
+                const title = item.firstElementChild;
+                const summary = title.querySelector(".schema-card__summary");
+                summary.textContent = label;
+                title.querySelector("[data-card-number]").textContent = index + 1;
+                title.querySelector(".schema-card__type").textContent = types[block.kind];
+                title.querySelector(".schema-hidden-note").hidden = block.visible;
+                item.dataset.blockIndex = index;
+                item.setAttribute("x-sort:item", JSON.stringify(index));
+                const toggle = button("Раскрыть блок", "expand_more", () => {
+                    if (open) expanded.delete(block);
+                    else {
+                        expanded.add(block);
+                        selected = block;
+                    }
+                    render();
+                    editor.querySelector(`[data-block-index="${index}"] [aria-expanded]`)?.focus();
+                });
+                title.prepend(toggle, dragHandle());
+                window.schemaControls.cardDisclosure(item, toggle, open, "блок");
+                window.schemaControls.visibility(item, block.visible, null, "блок");
+                editor.append(item);
+                if (open) renderFields(item, block, index, summary);
+                return;
+            }
+
+            const row = blockRow.content.firstElementChild.cloneNode(true);
             row.dataset.blockIndex = index;
             row.setAttribute("x-sort:item", JSON.stringify(index));
-            if (narrow.matches) {
-                const expanded = index === selected;
-                const toggle = button(expanded ? "Свернуть блок" : "Раскрыть блок", expanded ? "expand_less" : "expand_more", () => {
-                    selected = expanded ? -1 : index;
-                    render();
-                });
-                toggle.setAttribute("aria-expanded", String(expanded));
-                row.prepend(toggle);
-            }
-            const handle = button("Переместить блок: перетащите или нажмите Alt + стрелку", "drag_indicator", () => {});
-            handle.classList.add("schema-drag");
-            handle.setAttribute("data-drag-handle", "");
-            handle.addEventListener("keydown", event => {
-                if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
-                event.preventDefault();
-                const target = index + (event.key === "ArrowUp" ? -1 : 1);
-                move(index, target);
-                outline.querySelector(`[data-block-index="${target}"] .schema-drag`)?.focus();
-            });
             const choose = row.querySelector(".schema-outline__choose");
-            choose.setAttribute("aria-pressed", index === selected ? "true" : "false");
-            if (narrow.matches) choose.setAttribute("aria-expanded", index === selected ? "true" : "false");
-            const number = row.querySelector(".schema-outline__number");
-            number.textContent = index + 1;
+            choose.setAttribute("aria-pressed", String(block === selected));
+            row.querySelector(".schema-outline__number").textContent = index + 1;
             const summary = row.querySelector(".schema-outline__summary");
-            summary.textContent = block.title || "Без названия";
-            const type = row.querySelector(".schema-outline__type");
-            type.textContent = types[block.kind];
+            summary.textContent = label;
+            row.querySelector(".schema-outline__type").textContent = types[block.kind];
             row.querySelector(".schema-hidden-note").hidden = block.visible;
             choose.addEventListener("click", () => {
-                selected = narrow.matches && selected === index ? -1 : index;
+                selected = block;
                 render();
+                outline.querySelector(`[data-block-index="${index}"] .schema-outline__choose`)?.focus();
             });
-            choose.before(handle);
+            choose.before(dragHandle());
             outline.append(row);
+            if (block === selected) {
+                const card = blockCard.content.firstElementChild.cloneNode(true);
+                editor.append(card);
+                renderFields(card, block, index, summary);
+            }
         });
-        const block = blocks[selected];
-        if (!block) return;
-        const card = document.querySelector("[data-block-card]").content.firstElementChild.cloneNode(true);
-        if (selected === errorIndex && error) {
+    }
+
+    function renderFields(card, block, index, titleSummary) {
+        card.append(blockFields.content.cloneNode(true));
+        if (block === errorBlock) {
             const notice = card.querySelector("[data-block-error]");
             notice.hidden = false;
             notice.textContent = error;
@@ -127,7 +147,7 @@ document.addEventListener("DOMContentLoaded", () => {
             control.addEventListener("input", () => {
                 block[key] = control.value;
                 save();
-                if (key === "title") outline.querySelector(`[data-block-index="${selected}"] .schema-outline__summary`).textContent = block.title || "Без названия";
+                if (key === "title") titleSummary.textContent = block.title || "Без названия";
             });
             return control;
         }
@@ -140,13 +160,15 @@ document.addEventListener("DOMContentLoaded", () => {
             render();
         });
         if (["text", "festival"].includes(block.kind)) {
-            const text = document.querySelector("[data-page-text-widget]").content.cloneNode(true);
+            const text = textWidget.content.cloneNode(true);
             const value = text.querySelector('input[type="hidden"]');
             const wysiwyg = text.querySelector("trix-editor");
             const wrapper = card.querySelector("[data-text-fields]");
             wrapper.hidden = false;
+            value.id = `page-block-text-${index}`;
             value.value = block.text || "";
             value.removeAttribute("name");
+            wysiwyg.setAttribute("input", value.id);
             wysiwyg.setAttribute("aria-label", "Текст");
             wysiwyg.addEventListener("trix-file-accept", event => event.preventDefault());
             wysiwyg.addEventListener("trix-change", () => {
@@ -161,10 +183,12 @@ document.addEventListener("DOMContentLoaded", () => {
             fileFields.hidden = false;
             fileSelect = fileOptions.cloneNode(true);
             fileSelect.hidden = false;
-            fileSelect.id = "page-block-file";
-            fileSelect.setAttribute("aria-labelledby", "page-block-file-label");
+            fileSelect.id = `page-block-file-${index}`;
+            const fileLabel = card.querySelector("[data-block-file-label]");
+            fileLabel.id = `${fileSelect.id}-label`;
+            fileSelect.setAttribute("aria-labelledby", fileLabel.id);
             if (block.kind !== "festival") fileSelect.setAttribute("aria-required", "true");
-            if (block.kind === "festival") card.querySelector("#page-block-file-label").textContent = "Изображение афиши (необязательно)";
+            if (block.kind === "festival") fileLabel.textContent = "Изображение афиши (необязательно)";
             card.querySelector("[data-file-select]").replaceWith(fileSelect);
             if (["image", "festival"].includes(block.kind)) {
                 [...fileSelect.options].forEach(option => {
@@ -225,15 +249,6 @@ document.addEventListener("DOMContentLoaded", () => {
             card.querySelector("[data-festival-select]").replaceWith(bind(festival, "festival_id"));
         }
         const tools = card.querySelector(".schema-card__tools");
-        [
-            ["Выше", -1],
-            ["Ниже", 1]
-        ].forEach(([label, step]) => {
-            const action = button(`Переместить ${label.toLowerCase()}`, step < 0 ? "arrow_upward" : "arrow_downward", () => move(selected, selected + step));
-            action.classList.add("content-mobile-move");
-            action.disabled = selected + step < 0 || selected + step >= blocks.length;
-            tools.append(action);
-        });
         const visibility = button("Видимость блока", null, () => {
             block.visible = !block.visible;
             save();
@@ -243,22 +258,22 @@ document.addEventListener("DOMContentLoaded", () => {
         tools.append(
             visibility,
             button("Дублировать блок", "content_copy", () => {
-                blocks.splice(selected + 1, 0, {
+                const copy = {
                     ...block
-                });
-                selected++;
+                };
+                blocks.splice(index + 1, 0, copy);
+                selected = copy;
+                expanded.add(copy);
                 save();
                 render();
             }),
             button("Удалить блок", "delete", () => {
-                blocks.splice(selected, 1);
-                selected = Math.max(0, selected - 1);
+                blocks.splice(index, 1);
+                if (selected === block) selected = blocks[Math.max(0, index - 1)];
                 save();
                 render();
             })
         );
-        if (narrow.matches) outline.querySelector(`[data-block-index="${selected}"]`).after(card);
-        else editor.append(card);
         if (fileSelect && window.django?.jQuery?.fn.djangoCustomSelect2) {
             window.django.jQuery(fileSelect).djangoCustomSelect2().on("change", () => {
                 block.file_id = fileSelect.value;
@@ -270,14 +285,16 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
     document.querySelector("[data-block-add]").addEventListener("click", () => {
-        blocks.push({
+        const block = {
             kind: "text",
             title: "",
             text: "",
             description: "",
             visible: true
-        });
-        selected = blocks.length - 1;
+        };
+        blocks.push(block);
+        selected = block;
+        expanded.add(block);
         save();
         render();
     });
@@ -292,7 +309,8 @@ document.addEventListener("DOMContentLoaded", () => {
             const data = await response.json();
             if (blocks.length + data.blocks.length > 200) throw new Error();
             blocks.push(...data.blocks);
-            selected = Math.max(0, blocks.length - data.blocks.length);
+            selected = data.blocks[0] ?? selected;
+            if (selected) expanded.add(selected);
             save();
             render();
         } catch (_) {
@@ -326,6 +344,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
     dialog.querySelector("[data-preview-close]").onclick = () => dialog.close();
-    narrow.addEventListener("change", render);
+    desktop.addEventListener("change", render);
     render();
 });

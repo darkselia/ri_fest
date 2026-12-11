@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from django.apps import apps
-from django.contrib.auth.models import Group, Permission
+from django.contrib.auth.models import AnonymousUser, Group, Permission
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
@@ -16,6 +16,7 @@ from django.utils import timezone
 from applications.models import Application
 from content.blocks import serialize_blocks, validate_blocks
 from content.models import ContentFile, Page, PageBlock, PageVersion
+from content.views import page_view
 from festivals.models import Festival, OrganizerTeam
 
 
@@ -306,6 +307,8 @@ def test_published_file_access_follows_page_and_file_is_protected(
     page = Page.objects.get(slug="rules-file")
     block = page.versions.get(state="published").blocks.get()
     file_url = reverse("content_page_file", args=[page.pk, block.pk])
+    page_url = reverse("content_page", args=[page.slug])
+    assert client.get(page_url).status_code == 200
     assert client.get(file_url).status_code == 200
     with pytest.raises(ProtectedError):
         asset.delete()
@@ -324,6 +327,7 @@ def test_published_file_access_follows_page_and_file_is_protected(
     with pytest.raises(ProtectedError):
         asset.delete()
     client.logout()
+    assert client.get(page_url).status_code == 302
     assert client.get(file_url).status_code == 302
     assert (
         client.get(
@@ -552,6 +556,27 @@ def test_stale_save_does_not_replace_draft_or_published(client, organizer):
     assert response.status_code == 200
     assert "Страница уже изменена" in response.content.decode()
     assert set(page.versions.values_list("title", flat=True)) == {"Первая правка"}
+
+
+@pytest.mark.django_db
+def test_publication_reads_version_and_blocks_in_one_query(
+    rf, monkeypatch, django_assert_num_queries
+):
+    page = Page.objects.create(slug="rules", published_slug="rules")
+    version = PageVersion.objects.create(page=page, state="published", title="Правила")
+    PageBlock.objects.create(
+        version=version, kind="text", position=0, text="Текст публикации"
+    )
+    request = rf.get(reverse("content_page", args=[page.slug]))
+    request.user = AnonymousUser()
+    monkeypatch.setattr(
+        "content.views.render", lambda request, template, context: context
+    )
+
+    with django_assert_num_queries(1):
+        context = page_view(request, slug=page.slug)
+    assert context["version"] == version
+    assert [block.rendered_text for block in context["blocks"]] == ["Текст публикации"]
 
 
 @pytest.mark.django_db

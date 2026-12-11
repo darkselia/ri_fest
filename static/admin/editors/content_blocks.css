@@ -2,13 +2,9 @@
     margin-bottom: 16px;
 }
 
-#content-editor [data-block-editor] {
-    min-width: 0;
-}
-
 #content-editor .content-block-fields > .schema-control,
 #content-editor .content-file-picker,
-#content-editor [data-image-description] {
+#content-editor [data-file-fields] > .schema-control {
     width: 100%;
     margin-top: 12px;
 }
@@ -44,24 +40,4 @@
     overflow: hidden !important;
     clip: rect(0, 0, 0, 0) !important;
     border: 0 !important;
-}
-
-.content-mobile-move {
-    display: none !important;
-}
-
-@media (width < 1024px) {
-    #content-editor .schema-workspace {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-    }
-
-    #content-editor .schema-outline {
-        display: grid;
-    }
-
-    .content-mobile-move {
-        display: inline-flex !important;
-    }
 }

@@ -16,35 +16,15 @@
     margin: 12px 8px 0 0;
 }
 
-.schema-card__title--open {
-    margin-bottom: 16px;
-}
-
-.schema-card__summary {
-    flex: 1 1 180px;
-    min-width: 0;
-    overflow-wrap: anywhere;
-}
-
-.schema-card__type {
-    margin-left: auto;
-    font-weight: 400;
-}
-
 .schema-question-actions {
     display: none;
     flex-wrap: wrap;
     gap: 8px;
 }
 
-.schema-workspace [data-schema-fields] > .schema-card {
-    margin-top: 0;
-}
-
 .schema-workspace [data-schema-fields] {
     position: sticky;
     top: 80px;
-    min-width: 0;
     container-type: inline-size;
 }
 
@@ -230,17 +210,8 @@
         display: flex;
     }
 
-    .schema-workspace > *,
-    .schema-workspace [data-schema-fields] {
-        width: 100%;
-    }
-
     .schema-workspace [data-schema-fields] {
         position: static;
-    }
-
-    .schema-workspace [data-schema-fields] > .schema-card {
-        margin-top: 16px;
     }
 
     .schema-option {

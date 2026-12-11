@@ -65,6 +65,20 @@ fieldset.module {
     border: 1px solid var(--color-border);
 }
 
+/* Обычные поля используют всю доступную ширину строки Unfold. */
+.change-form #content-main .field-line > .grow.relative {
+    min-width: 0;
+}
+
+.change-form #content-main .field-line > .grow.relative :is(.max-w-2xl, .max-w-4xl) {
+    max-width: none;
+}
+
+/* Unfold добавляет флажкам отдельную обёртку с отступом и узкой подписью. */
+.change-form #content-main .field-line > .flex:has(> .min-w-32) {
+    padding-block: 0;
+}
+
 /* Адаптер штатного виджета Unfold: сводка пароля и действие переносятся отдельно. */
 .field-password .grow {
     min-width: 0;
@@ -135,6 +149,11 @@ body.app-applications.model-application.change-list #header-inner h1 > span.font
 }
 
 @media (width < 1024px) {
+    .change-form #content-main .field-line > .flex > .min-w-32 {
+        min-width: 0;
+        width: auto;
+    }
+
     #page > div:has(#nav-sidebar) > div:has(#nav-sidebar) {
         position: fixed;
     }

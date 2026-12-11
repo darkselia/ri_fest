@@ -2,7 +2,8 @@ from pathlib import Path
 
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import ValidationError
-from django.http import FileResponse, Http404
+from django.db.models import Exists, OuterRef
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_safe
@@ -63,25 +64,52 @@ def prepare_blocks(blocks, user):
 
 
 def page_view(request, slug=None):
-    if slug is None:
-        version = PageVersion.objects.filter(
-            page__is_home=True, state=PageVersion.State.PUBLISHED
-        ).first()
-        if version is None:
-            return render(request, "pages/home.html")
-    else:
-        version = get_object_or_404(
-            PageVersion,
-            page__published_slug=slug,
-            page__is_home=False,
-            state=PageVersion.State.PUBLISHED,
-        )
-    if version.login_required and not request.user.is_authenticated:
-        return redirect_to_login(request.get_full_path())
-    blocks = prepare_blocks(
-        version.blocks.select_related("file", "festival"), request.user
+    versions = PageVersion.objects.filter(
+        state=PageVersion.State.PUBLISHED, page__is_home=slug is None
     )
-    return render(request, "content/page.html", {"version": version, "blocks": blocks})
+    if slug is not None:
+        versions = versions.filter(page__published_slug=slug)
+    published_blocks = PageBlock.objects.filter(version__in=versions).select_related(
+        "version__page", "file", "festival"
+    )
+    is_guest = not request.user.is_authenticated
+    if is_guest:
+        published_blocks = published_blocks.filter(version__login_required=False)
+
+    for _ in range(2):
+        # The join reads the access policy and block data in the same SQL snapshot.
+        blocks = list(published_blocks.all())
+        if blocks:
+            version = blocks[0].version
+            break
+        version = (
+            versions.select_related("page")
+            .annotate(
+                has_blocks=Exists(PageBlock.objects.filter(version_id=OuterRef("pk")))
+            )
+            .first()
+        )
+        if version is None:
+            if slug is None:
+                return render(request, "pages/home.html")
+            raise Http404
+        if not version.has_blocks or (is_guest and version.login_required):
+            break
+    else:
+        # A publication acquired blocks between the reads. Retry on a new request.
+        return HttpResponse(
+            "Страница обновляется. Попробуйте открыть её снова.",
+            status=503,
+            headers={"Retry-After": "1", "Cache-Control": "no-store"},
+        )
+
+    if version.login_required and is_guest:
+        return redirect_to_login(request.get_full_path())
+    return render(
+        request,
+        "content/page.html",
+        {"version": version, "blocks": prepare_blocks(blocks, request.user)},
+    )
 
 
 def page_file(request, page_id, block_id):

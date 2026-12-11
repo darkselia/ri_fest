@@ -1,4 +1,5 @@
 window.schemaControls = {
+    desktop: window.matchMedia("(width >= 800px)"),
     caption(text, required = false) {
         const caption = document.createElement("span");
         caption.textContent = text;
@@ -21,6 +22,12 @@ window.schemaControls = {
         button.setAttribute("aria-label", label);
         button.title = label;
         return button;
+    },
+    cardDisclosure(card, toggle, open, label) {
+        for (const field of [...card.children].slice(1)) field.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+        this.icon(toggle, `${open ? "Свернуть" : "Раскрыть"} ${label}`, open ? "expand_less" : "expand_more");
+        card.firstElementChild.classList.toggle("schema-card__title--open", open);
     },
     visibility(card, visible, button, item) {
         card.classList.toggle("schema-card--hidden", !visible);

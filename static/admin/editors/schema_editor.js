@@ -63,7 +63,7 @@
         const editable = root.dataset.editable === "true";
         const container = root.querySelector("[data-schema-fields]");
         const outline = root.querySelector("[data-schema-outline]");
-        const desktop = window.matchMedia("(width >= 800px)");
+        const desktop = window.schemaControls.desktop;
         const dialog = document.getElementById("schema-preview-dialog");
         const previewFrame = dialog.querySelector("iframe");
         const hidingInput = root.querySelector('[name="schema_hiding"]');
@@ -313,12 +313,7 @@
                 const setExpanded = () => {
                     const open = desktop.matches || expanded.has(row);
                     card.hidden = desktop.matches && selected !== row;
-                    [...card.children].slice(1).forEach(child => child.hidden = !open);
-                    toggle.setAttribute("aria-expanded", String(open));
-                    toggle.setAttribute("aria-label", open ? "Свернуть вопрос" : "Раскрыть вопрос");
-                    toggle.title = open ? "Свернуть вопрос" : "Раскрыть вопрос";
-                    toggle.firstElementChild.textContent = open ? "expand_less" : "expand_more";
-                    title.classList.toggle("schema-card__title--open", open);
+                    window.schemaControls.cardDisclosure(card, toggle, open, "вопрос");
                 };
                 toggle.disabled = false;
                 title.prepend(toggle);

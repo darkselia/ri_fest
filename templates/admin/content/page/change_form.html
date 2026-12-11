@@ -61,65 +61,66 @@
                 {% include "admin/editors/outline_item.html" %}
             </template>
             <template data-block-card>
-                <section class="schema-card admin-panel admin-panel--muted">
-                    <div class="content-block-fields">
-                        <p data-block-error
-                           role="alert"
-                           class="text-red-600 dark:text-red-400"
-                           hidden></p>
-                        <div class="schema-card__head">
-                            <label class="schema-control">
-                                Заголовок<input data-field="title"
-                                                class="border border-base-200 bg-white dark:bg-base-900 dark:border-base-700 rounded-default px-3 py-2 w-full text-important">
-                            </label>
-                            <label class="schema-control">
-                                <span>Тип <span class="text-red-600 dark:text-red-400">*</span></span><select data-field="kind"
-                                                                                                              aria-required="true"
-                                                                                                              class="border border-base-200 bg-white dark:bg-base-900 dark:border-base-700 rounded-default px-3 py-2 w-full text-important">
-                                    <option value="text">Текст</option>
-                                    <option value="image">Изображение</option>
-                                    <option value="file">Файл</option>
-                                    <option value="table">Таблица</option>
-                                    <option value="festival">Фестиваль</option>
-                                </select>
-                            </label>
-                        </div>
-                        <div data-text-fields
-                             class="schema-control content-text-editor"
-                             hidden><span>Текст</span></div>
-                        <div data-file-fields hidden>
-                            <div class="content-file-picker">
-                                <div class="schema-control">
-                                    <span id="page-block-file-label">Файл <span class="text-red-600 dark:text-red-400">*</span></span>
-                                    <div data-file-select></div>
-                                </div>
-                                <span data-upload-button></span>
+                {% include "admin/editors/card.html" %}
+            </template>
+            <template data-block-fields>
+                <div class="content-block-fields">
+                    <p data-block-error
+                       role="alert"
+                       class="text-red-600 dark:text-red-400"
+                       hidden></p>
+                    <div class="schema-card__head">
+                        <label class="schema-control">
+                            Заголовок<input data-field="title"
+                                            class="border border-base-200 bg-white dark:bg-base-900 dark:border-base-700 rounded-default px-3 py-2 w-full text-important">
+                        </label>
+                        <label class="schema-control">
+                            <span>Тип <span class="text-red-600 dark:text-red-400">*</span></span><select data-field="kind"
+                                                                                                          aria-required="true"
+                                                                                                          class="border border-base-200 bg-white dark:bg-base-900 dark:border-base-700 rounded-default px-3 py-2 w-full text-important">
+                                <option value="text">Текст</option>
+                                <option value="image">Изображение</option>
+                                <option value="file">Файл</option>
+                                <option value="table">Таблица</option>
+                                <option value="festival">Фестиваль</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div data-text-fields
+                         class="schema-control content-text-editor"
+                         hidden><span>Текст</span></div>
+                    <div data-file-fields hidden>
+                        <div class="content-file-picker">
+                            <div class="schema-control">
+                                <span data-block-file-label>Файл <span class="text-red-600 dark:text-red-400">*</span></span>
+                                <div data-file-select></div>
                             </div>
-                            <input data-upload type="file" hidden>
-                            <p data-upload-status class="text-subtle" role="status"></p>
-                            <label data-image-description class="schema-control">
-                                Описание изображения<input data-field="description"
-                                                           class="border border-base-200 bg-white dark:bg-base-900 dark:border-base-700 rounded-default px-3 py-2 w-full text-important">
-                            </label>
-                            <label data-image-height class="schema-control" hidden>
-                                Высота изображения, пикселей
-                                <input data-field="image_height"
-                                       type="number"
-                                       min="1"
-                                       max="10000"
-                                       step="1"
-                                       class="border border-base-200 bg-white dark:bg-base-900 dark:border-base-700 rounded-default px-3 py-2 w-full text-important">
-                                <span class="text-subtle">Оставьте поле пустым, чтобы использовать исходную высоту. Ширина изменяется пропорционально.</span>
-                            </label>
+                            <span data-upload-button></span>
                         </div>
-                        <label data-festival-fields
-                               class="schema-control"
-                               hidden>Фестиваль<span data-festival-select></span></label>
+                        <input data-upload type="file" hidden>
+                        <p data-upload-status class="text-subtle" role="status"></p>
+                        <label data-image-description class="schema-control">
+                            Описание изображения<input data-field="description"
+                                                       class="border border-base-200 bg-white dark:bg-base-900 dark:border-base-700 rounded-default px-3 py-2 w-full text-important">
+                        </label>
+                        <label data-image-height class="schema-control" hidden>
+                            Высота изображения, пикселей
+                            <input data-field="image_height"
+                                   type="number"
+                                   min="1"
+                                   max="10000"
+                                   step="1"
+                                   class="border border-base-200 bg-white dark:bg-base-900 dark:border-base-700 rounded-default px-3 py-2 w-full text-important">
+                            <span class="text-subtle">Оставьте поле пустым, чтобы использовать исходную высоту. Ширина изменяется пропорционально.</span>
+                        </label>
                     </div>
-                    <div class="schema-flags">
-                        <div class="schema-card__tools"></div>
-                    </div>
-                </section>
+                    <label data-festival-fields
+                           class="schema-control"
+                           hidden>Фестиваль<span data-festival-select></span></label>
+                </div>
+                <div class="schema-flags">
+                    <div class="schema-card__tools"></div>
+                </div>
             </template>
             {% if can_upload_content_file %}
                 <span hidden
@@ -145,13 +146,15 @@
         <div class="schema-outline"
              data-block-outline
              x-sort="window.riPageBlockSort($item, $position)"
-             x-sort:config="{handle: '[data-drag-handle]', draggable: '.schema-outline__item', animation: 150}">
-        </div>
+             x-sort:config="{handle: '[data-drag-handle]', animation: 150}"></div>
         {% component "unfold/components/button.html" with type="button" extra_attrs='data-block-add' class="mt-4" %}
             Добавить блок
         {% endcomponent %}
     </div>
-    <div data-block-editor></div>
+    <div class="schema-card-list"
+         data-block-editor
+         x-sort="window.riPageBlockSort($item, $position)"
+         x-sort:config="{handle: '[data-drag-handle]', animation: 150}"></div>
 </div>
 <noscript>Для редактирования блоков включите JavaScript.</noscript>
 </div>
