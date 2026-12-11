@@ -174,16 +174,20 @@ def edit_application(request, pk=None):
     festivals = [] if application else available_festivals(request.user)
     festival = application.festival if application else None
     snapshot = None
-    if request.method == "POST" and not application:
+    snapshot_token = request.POST.get("form_snapshot", "")
+    if request.method == "POST":
         try:
             candidate = signing.loads(
-                request.POST.get("form_snapshot", ""),
+                snapshot_token,
                 salt="applications.form",
-                max_age=3600,
+                max_age=3600 if pk is None else None,
             )
-            if candidate["actor"] == request.user.pk and str(
-                candidate["festival"]
-            ) == request.POST.get("festival"):
+            if (
+                candidate["actor"] == request.user.pk
+                and str(candidate["festival"]) == request.POST.get("festival")
+                and candidate.get("application") == pk
+                and (pk is None or isinstance(candidate.get("updated_at"), str))
+            ):
                 snapshot = candidate
         except (signing.BadSignature, KeyError, TypeError):
             pass
@@ -255,6 +259,10 @@ def edit_application(request, pk=None):
             )
             if action not in allowed_actions or posted_festival != str(festival.pk):
                 raise ValidationError("Недопустимое действие или фестиваль.")
+            if pk is not None and snapshot is None:
+                raise ValidationError(
+                    "Версию анкеты не удалось подтвердить. Откройте актуальную анкету в новой вкладке и перенесите нужные изменения."
+                )
             application, form = save_application(
                 actor=request.user,
                 data=data,
@@ -262,6 +270,7 @@ def edit_application(request, pk=None):
                 festival_id=None if pk else festival.pk,
                 submit=action == "submit",
                 revision=revision,
+                expected_updated_at=snapshot["updated_at"] if pk is not None else None,
             )
             if form.is_valid():
                 messages.success(
@@ -286,7 +295,9 @@ def edit_application(request, pk=None):
                     require_complete=False,
                     timezone_name=festival.timezone,
                 )
-                if snapshot is not None and get_effective_status(festival) != "open"
+                if pk is None
+                and snapshot is not None
+                and get_effective_status(festival) != "open"
                 else application_form(festival, application, data=data)
             )
             form.is_valid()
@@ -310,20 +321,28 @@ def edit_application(request, pk=None):
     )
     displayed_revision = (
         snapshot["revision"]
-        if snapshot is not None and get_effective_status(festival) != "open"
+        if pk is None
+        and snapshot is not None
+        and get_effective_status(festival) != "open"
         else schema_revision(festival)
     )
     context["schema_revision"] = displayed_revision
-    context["form_snapshot"] = signing.dumps(
-        {
-            "actor": request.user.pk,
-            "festival": festival.pk,
-            "rows": [entry["row"] for entry in form.entries],
-            "revision": displayed_revision,
-        },
-        salt="applications.form",
-        compress=True,
-    )
+    if request.method == "POST" and pk is not None:
+        # Keep the submitted version tied to the rejected input, even on retry.
+        context["form_snapshot"] = snapshot_token if snapshot is not None else ""
+    else:
+        context["form_snapshot"] = signing.dumps(
+            {
+                "actor": request.user.pk,
+                "festival": festival.pk,
+                "application": pk,
+                "updated_at": application.updated_at.isoformat() if pk else None,
+                "rows": [entry["row"] for entry in form.entries],
+                "revision": displayed_revision,
+            },
+            salt="applications.form",
+            compress=True,
+        )
     return render(request, "applications/edit.html", context, status=status)
 
 

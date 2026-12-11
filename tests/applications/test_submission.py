@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 from django.test import Client
 from django.urls import reverse
@@ -31,6 +33,7 @@ def test_create_save_services_submit_same_id(client, cabinet):
     assert app.service_selections.get().option_id == option.pk
     created = app.created_at
     data = payload(festival, field, price, option, "submit")
+    data["form_snapshot"] = client.get(response.url).context["form_snapshot"]
     assert client.post(response.url, data).url == reverse("accounts:home")
     app.refresh_from_db()
     assert app.status == "active" and app.created_at == created
@@ -65,15 +68,54 @@ def test_hidden_services_preserved_and_can_be_removed(client, cabinet):
     option.is_active = False
     option.save()
     url = reverse("applications:edit", args=[app.pk])
-    assert (
-        client.post(url, payload(festival, field, price, option, "submit")).status_code
-        == 302
-    )
+    data = payload(festival, field, price, option, "submit")
+    data["form_snapshot"] = client.get(url).context["form_snapshot"]
+    assert client.post(url, data).status_code == 302
     assert app.service_selections.count() == 1
     Application.objects.filter(pk=app.pk).update(status="draft")
     data = payload(festival, field, price, option)
+    data["form_snapshot"] = client.get(url).context["form_snapshot"]
     data.pop(f"field_{price.pk}")
     assert client.post(url, data).status_code == 302
+    assert not app.service_selections.exists()
+
+
+@pytest.mark.parametrize("state", ["active", "draft"])
+def test_stale_application_form_preserves_input_without_overwriting(
+    client, cabinet, monkeypatch, state
+):
+    owner, _, festival, field, price, option = cabinet
+    app = Application.objects.create(owner=owner, festival=festival, status=state)
+    client.force_login(owner)
+    url = reverse("applications:edit", args=[app.pk])
+    stale = client.get(url).context["form_snapshot"]
+    current = client.get(url).context["form_snapshot"]
+    later = app.updated_at + timedelta(seconds=1)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: later)
+
+    action = "update" if state == "active" else "draft"
+    data = payload(festival, field, price, option, action)
+    name_field = f"field_{field.pk}"
+    price_field = f"field_{price.pk}"
+    first = {**data, "form_snapshot": current, name_field: "Ответ первой вкладки"}
+    first.pop(price_field)
+    assert client.post(url, first).status_code == 302
+
+    second = {**data, "form_snapshot": stale, name_field: "Ответ второй вкладки"}
+    if state == "draft":
+        second["action"] = "submit"
+    response = client.post(url, second)
+    assert response.status_code == 409
+    assert "Анкета изменилась" in response.context["form"].non_field_errors()[0]
+    assert response.context["form"][name_field].value() == second[name_field]
+    assert response.context["form"][price_field].value() == second[price_field]
+    assert response.context["form_snapshot"] == stale
+    assert client.post(url, second).status_code == 409
+    second.pop("form_snapshot")
+    assert client.post(url, second).status_code == 409
+    app.refresh_from_db()
+    assert app.status == state
+    assert app.answers.get().value == first[name_field]
     assert not app.service_selections.exists()
 
 
@@ -166,13 +208,10 @@ def test_resubmit_after_archive_and_reopening_uses_same_application(
     ]
     unpublish_festival(festival.pk, actor=admin, confirmation=token)
     publish_festival(festival.pk, actor=admin)
-    assert (
-        client.post(
-            reverse("applications:edit", args=[app.pk]),
-            payload(festival, field, price, option, "submit"),
-        ).status_code
-        == 302
-    )
+    url = reverse("applications:edit", args=[app.pk])
+    data = payload(festival, field, price, option, "submit")
+    data["form_snapshot"] = client.get(url).context["form_snapshot"]
+    assert client.post(url, data).status_code == 302
     app.refresh_from_db()
     assert app.status == "active" and app.created_at == created
     assert Application.objects.count() == 1 and app.service_selections.count() == 1

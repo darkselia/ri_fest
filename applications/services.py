@@ -188,7 +188,14 @@ def save_application_answers(application_id, *, actor, data, require_complete=Fa
 
 
 def save_application(
-    *, actor, data, festival_id=None, application_id=None, submit=False, revision=None
+    *,
+    actor,
+    data,
+    festival_id=None,
+    application_id=None,
+    submit=False,
+    revision=None,
+    expected_updated_at=None,
 ):
     return _save_application(
         actor=actor,
@@ -198,6 +205,7 @@ def save_application(
         require_complete=submit,
         submit=submit,
         revision=revision,
+        expected_updated_at=expected_updated_at,
         edit_active=True,
     )
 

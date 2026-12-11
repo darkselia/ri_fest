@@ -56,6 +56,7 @@ def selections(client, billing_case):
 def test_form_subtotals_match_saved_calculator_and_keep_payment(client, selections):
     app, groups, options, fee, question, data = selections
     url = reverse("applications:edit", args=[app.pk])
+    data["form_snapshot"] = client.get(url).context["form_snapshot"]
     # A normal POST exercises the same path with JavaScript disabled.
     data[f"field_{groups[0].pk}"].append(str(options[0].pk))
     assert client.post(url, data).status_code == 302
@@ -64,7 +65,9 @@ def test_form_subtotals_match_saved_calculator_and_keep_payment(client, selectio
     totals = calc_application_total(app)
     assert totals["fields"] == {str(groups[0].pk): 4140, str(groups[1].pk): 700}
     assert totals["total"] == 6140 and totals["paid"] == 500
-    assert client.get(url).context["service_total"] == totals["total"]
+    current = client.get(url)
+    assert current.context["service_total"] == totals["total"]
+    data["form_snapshot"] = current.context["form_snapshot"]
     lock = FeeLock.objects.create(
         application=app, field=fee, amount=1200, locked_at=timezone.now()
     )
@@ -99,7 +102,9 @@ def test_untrusted_service_data_cannot_change_saved_cost(client, selections, att
         )
         foreign = ServiceOption.objects.create(field=field, label="Чужая", price=1)
         data[f"field_{groups[0].pk}"] = [str(foreign.pk)]
-    response = client.post(reverse("applications:edit", args=[app.pk]), data)
+    url = reverse("applications:edit", args=[app.pk])
+    data["form_snapshot"] = client.get(url).context["form_snapshot"]
+    response = client.post(url, data)
     assert response.status_code in (200, 409) and response.context["form"].errors
     app.refresh_from_db()
     assert calc_application_total(app) == before

@@ -180,6 +180,7 @@ def test_old_application_form_rejects_changed_price_without_losing_choices(
             "action": "update",
             "festival": festival.pk,
             "schema_revision": original.context["schema_revision"],
+            "form_snapshot": original.context["form_snapshot"],
             f"field_{question.pk}": "Введённый ответ",
             f"field_{field.pk}": [str(o.pk) for o in options],
         },

@@ -142,10 +142,9 @@ def test_owner_edits_active_and_withdraws_without_copy(client, cabinet):
         f"field_{field.pk}": "Новое имя",
         f"field_{price.pk}": [str(option.pk)],
     }
-    assert (
-        client.post(reverse("applications:edit", args=[app.pk]), data).status_code
-        == 302
-    )
+    edit_url = reverse("applications:edit", args=[app.pk])
+    data["form_snapshot"] = client.get(edit_url).context["form_snapshot"]
+    assert client.post(edit_url, data).status_code == 302
     app.refresh_from_db()
     assert app.status == "active" and app.answers.get().value == "Новое имя"
     url = reverse("applications:withdraw", args=[app.pk])
