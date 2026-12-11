@@ -2,11 +2,14 @@
 
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import environ
-from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.core.validators import URLValidator
 from django.templatetags.static import static
 from django.urls import reverse_lazy
+from django.utils.encoding import punycode
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -244,34 +247,39 @@ LOGOUT_REDIRECT_URL = "accounts:login"
 
 # Set True to require confirmation. False signs new users in without confirmation.
 EMAIL_VERIFICATION_REQUIRED = env.bool("EMAIL_VERIFICATION_REQUIRED", default="True")
-SITE_URL = env.str("SITE_URL", default="").strip().rstrip("/")
-if SITE_URL:
-    from urllib.parse import urlsplit
-
-    notification_url = urlsplit(SITE_URL)
-    if (
-        notification_url.scheme not in ("http", "https")
-        or not notification_url.hostname
-        or notification_url.path
-        or notification_url.query
-        or notification_url.fragment
-        or notification_url.username
-    ):
+SITE_URL = env.str("SITE_URL", default="").strip()
+if SITE_URL or not DEBUG:
+    try:
+        URLValidator(schemes=["http", "https"] if DEBUG else ["https"])(SITE_URL)
+        origin = urlsplit(SITE_URL)
+        port = origin.port
+        if (
+            origin.path not in ("", "/")
+            or "?" in SITE_URL
+            or "#" in SITE_URL
+            or origin.username is not None
+            or port == 0
+            or (not DEBUG and port is not None)
+        ):
+            raise ValidationError("Expected a site origin")
+    except (ValidationError, ValueError):
         raise ImproperlyConfigured(
-            "SITE_URL должен содержать адрес сайта, например https://example.com."
-        )
+            "SITE_URL должен быть адресом сайта без пути, параметров и учётных данных. "
+            "Для production укажите HTTPS без порта, например https://example.com."
+        ) from None
+    hostname = origin.hostname
+    site_host = f"[{hostname}]" if ":" in hostname else punycode(hostname)
+    SITE_URL = f"{origin.scheme}://{site_host}"
+    if port is not None:
+        SITE_URL += f":{port}"
     if not ALLOWED_HOSTS:
-        if not DEBUG and SITE_URL != f"https://{notification_url.hostname}":
-            raise ImproperlyConfigured(
-                "Укажите SITE_URL в формате https://example.com без порта и пути."
-            )
-        ALLOWED_HOSTS = [notification_url.hostname]
+        ALLOWED_HOSTS = [site_host]
 EMAIL_VERIFICATION_TIMEOUT = 24 * 60 * 60
 PASSWORD_RESET_TIMEOUT = 24 * 60 * 60
 
 CACHES = {
     "auth": {
-        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "BACKEND": "ri_fest.cache.RateLimitRedisCache",
         "LOCATION": "redis://redis:6379/2",
         "KEY_PREFIX": "ri-fest-auth",
         "OPTIONS": {"socket_connect_timeout": 2, "socket_timeout": 2},

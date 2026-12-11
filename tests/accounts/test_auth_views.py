@@ -565,6 +565,23 @@ def test_rate_limit_expiry(client, settings):
         assert client.post(url, {}).status_code == 200
 
 
+@pytest.mark.parametrize(
+    ("add_results", "status"), [([False, True], 200), ([False, False], 503)]
+)
+def test_rate_limit_expiry_between_add_and_incr(client, settings, add_results, status):
+    settings.AUTH_RATE_LIMITS = {"register": {"ip": (1, 60)}}
+    cache = caches["auth"]
+    with (
+        patch.object(cache, "add", side_effect=add_results) as add,
+        patch.object(cache, "incr", side_effect=ValueError("Key expired")) as incr,
+    ):
+        response = client.post(reverse("accounts:register"))
+
+    assert response.status_code == status
+    assert add.call_count == 2
+    assert incr.call_count == (1 if status == 200 else 2)
+
+
 def test_redis_failure_blocks_new_attempt_but_keeps_existing_session(client, member):
     client.force_login(member)
     with patch.object(

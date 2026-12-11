@@ -3,6 +3,7 @@
 import os
 
 os.environ["DJANGO_SECRET_KEY"] = "synthetic-test-key-not-for-deployment"
+os.environ["DJANGO_DEBUG"] = "True"
 os.environ.update(
     DB_NAME="synthetic_db",
     DB_USER="synthetic_user",

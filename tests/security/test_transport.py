@@ -55,14 +55,50 @@ def test_production_redirect_host_and_cookies(
 
 
 @pytest.mark.parametrize(
-    "site_url", ["http://site.example", "https://site.example:8443"]
+    "site_url", ["", "http://site.example", "https://site.example:8443"]
 )
 def test_production_site_url_requires_https_origin(monkeypatch, settings, site_url):
     monkeypatch.setenv("DJANGO_DEBUG", "False")
-    monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "")
+    monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "site.example")
     monkeypatch.setenv("SITE_URL", site_url)
     with pytest.raises(ImproperlyConfigured, match="SITE_URL"):
         runpy.run_path(str(settings.BASE_DIR / "ri_fest" / "settings.py"))
+
+
+@pytest.mark.parametrize(
+    "site_url",
+    [
+        "http://localhost:0",
+        "http://localhost:65536",
+        "http://localhost:no-port",
+        "http://localhost/account/",
+        "http://localhost/?next=1",
+    ],
+)
+def test_invalid_dev_site_url_fails_at_startup(monkeypatch, settings, site_url):
+    monkeypatch.setenv("DJANGO_DEBUG", "True")
+    monkeypatch.setenv("SITE_URL", site_url)
+    with pytest.raises(ImproperlyConfigured, match="SITE_URL"):
+        runpy.run_path(str(settings.BASE_DIR / "ri_fest" / "settings.py"))
+
+
+@pytest.mark.parametrize(
+    ("site_url", "canonical", "host"),
+    [
+        ("", "", None),
+        (" http://LOCALHOST:8081/ ", "http://localhost:8081", "localhost"),
+        ("http://[::1]:8081/", "http://[::1]:8081", "[::1]"),
+    ],
+)
+def test_dev_site_url_is_optional_and_normalized(
+    monkeypatch, settings, site_url, canonical, host
+):
+    monkeypatch.setenv("DJANGO_DEBUG", "True")
+    monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "")
+    monkeypatch.setenv("SITE_URL", site_url)
+    config = runpy.run_path(str(settings.BASE_DIR / "ri_fest" / "settings.py"))
+    assert config["SITE_URL"] == canonical
+    assert config["ALLOWED_HOSTS"] == ([host] if host else [])
 
 
 @pytest.mark.django_db

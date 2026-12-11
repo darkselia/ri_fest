@@ -14,6 +14,7 @@ from django.db import close_old_connections, connection
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
+from redis import Redis
 
 from accounts.forms import RegistrationForm
 from accounts.models import User
@@ -129,7 +130,7 @@ def test_real_redis_counter_is_shared_between_clients(settings):
     settings.CACHES = {
         **settings.CACHES,
         "auth": {
-            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "BACKEND": "ri_fest.cache.RateLimitRedisCache",
             "LOCATION": "redis://redis:6379/2",
             "KEY_PREFIX": f"synthetic-auth-{uuid4().hex}",
         },
@@ -143,6 +144,13 @@ def test_real_redis_counter_is_shared_between_clients(settings):
         assert first.post(url, {}).status_code == 200
         assert second.post(url, {}).status_code == 429
         assert cache.get(key) == 2
+        with Redis.from_url("redis://redis:6379/2") as redis:
+            assert 0 < redis.ttl(cache.make_key(key)) <= 60
+        assert cache.touch(key, timeout=0)
+        with pytest.raises(ValueError):
+            cache.incr(key)
+        assert cache.get(key) is None
+        assert first.post(url, {}).status_code == 200
     finally:
         # Delete only this test's key, never flush the site's Redis database.
         cache.delete(key)

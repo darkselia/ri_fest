@@ -17,8 +17,11 @@ from content.models import ContentFile, SiteSettings
 
 
 @pytest.mark.django_db
+@pytest.mark.postgres
 def test_account_email_design_uses_site_settings(settings, django_user_model, client):
     settings.SITE_URL = "http://localhost:8081"
+    alias = "account-alias.example.invalid"
+    settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, alias]
     settings.MAILERS = {
         "default": {
             "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
@@ -33,11 +36,13 @@ def test_account_email_design_uses_site_settings(settings, django_user_model, cl
     )
     address = f"email-design-{uuid4().hex}@example.invalid"
     user = django_user_model.objects.create_user(address, "password")
-    request = RequestFactory().get("/", HTTP_HOST="localhost:8081")
+    request = RequestFactory().get("/", HTTP_HOST=alias)
     assert send_verification_email(user, request)
     user.email_verified_at = timezone.now()
     user.save(update_fields=["email_verified_at"])
-    response = client.post(reverse("accounts:password_reset"), {"email": address})
+    response = client.post(
+        reverse("accounts:password_reset"), {"email": address}, HTTP_HOST=alias
+    )
     assert response.url == reverse("accounts:password_reset_done")
     settings.EMAIL_VERIFICATION_REQUIRED = True
     new_address = address.replace("email-design-", "email-design-change-")
@@ -71,4 +76,5 @@ def test_account_email_design_uses_site_settings(settings, django_user_model, cl
         assert "Тестовый фестиваль" in message["HTML"]
         assert "Личный кабинет" in message["HTML"]
         assert "http://localhost:8081/site-image/logo/" in message["HTML"]
-        assert path in message["Text"]
+        assert settings.SITE_URL + path in message["Text"]
+        assert settings.SITE_URL + path in message["HTML"]

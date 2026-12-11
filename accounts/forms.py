@@ -1,4 +1,5 @@
 from django import forms
+from django.conf import settings
 from django.contrib.auth.forms import (
     AuthenticationForm,
     BaseUserCreationForm,
@@ -68,6 +69,8 @@ class AccountPasswordResetForm(PasswordResetForm):
 
         from content.email import site_email_context
 
+        if settings.SITE_URL:
+            context["protocol"], context["domain"] = settings.SITE_URL.split("://", 1)
         url = f"{context['protocol']}://{context['domain']}" + reverse(
             "accounts:password_reset_confirm",
             kwargs={"uidb64": context["uid"], "token": context["token"]},

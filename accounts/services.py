@@ -166,9 +166,15 @@ def send_account_email(
         return False
 
 
+def _account_email_url(request, path):
+    if settings.SITE_URL:
+        return settings.SITE_URL + path
+    return request.build_absolute_uri(path)
+
+
 def send_verification_email(user, request):
-    url = request.build_absolute_uri(
-        reverse("accounts:activate", args=[verification_token(user)])
+    url = _account_email_url(
+        request, reverse("accounts:activate", args=[verification_token(user)])
     )
     name = site_email_context(url)["site_name"]
     body = render_to_string(
@@ -258,8 +264,8 @@ def send_email_change_confirmation(user, request):
         },
         salt=EMAIL_CHANGE_SALT,
     )
-    url = request.build_absolute_uri(
-        reverse("accounts:email_change_confirm", args=[token])
+    url = _account_email_url(
+        request, reverse("accounts:email_change_confirm", args=[token])
     )
     name = site_email_context(url)["site_name"]
     body = render_to_string(

@@ -8,6 +8,18 @@ from redis.exceptions import RedisError
 from .models import User
 
 
+def increment_counter(cache, key, seconds):
+    for _ in range(2):
+        if cache.add(key, 1, timeout=seconds):
+            return 1
+        try:
+            return cache.incr(key)
+        except ValueError:
+            # The key can expire after add(). Never overwrite a live counter.
+            continue
+    raise ValueError("Rate limit counter expired twice")
+
+
 def rate_limit_response(request, action, *, email=None):
     email = User.objects.normalize_email(
         email
@@ -23,17 +35,7 @@ def rate_limit_response(request, action, *, email=None):
         for scope, (maximum, seconds) in settings.AUTH_RATE_LIMITS[action].items():
             digest = hashlib.sha256(identities[scope].encode()).hexdigest()
             key = f"{action}:{scope}:{digest}"
-            if cache.add(key, 1, timeout=seconds):
-                count = 1
-            else:
-                try:
-                    count = cache.incr(key)
-                except ValueError:
-                    # A key may expire between add() and incr(). Never reset a live key.
-                    if cache.add(key, 1, timeout=seconds):
-                        count = 1
-                    else:
-                        count = cache.incr(key)
+            count = increment_counter(cache, key, seconds)
             if count > maximum:
                 response = TemplateResponse(
                     request,
@@ -46,7 +48,7 @@ def rate_limit_response(request, action, *, email=None):
                 )
                 response["Retry-After"] = str(seconds)
                 return response
-    except (RedisError, OSError):
+    except (RedisError, OSError, ValueError):
         return TemplateResponse(
             request,
             "accounts/auth/status.html",
