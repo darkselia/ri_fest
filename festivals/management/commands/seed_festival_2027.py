@@ -454,6 +454,11 @@ class Command(BaseCommand):
         saved_files = []
         try:
             with transaction.atomic():
+                team = OrganizerTeam.objects.select_for_update().get(pk=team.pk)
+                if Festival.objects.filter(team=team).exists():
+                    raise CommandError(
+                        "У команды РИ-феста уже есть фестиваль. Начальное наполнение выполняется только один раз."
+                    )
                 festival = Festival.objects.create(
                     team=team,
                     name=NAME,
@@ -470,8 +475,9 @@ class Command(BaseCommand):
                             raise CommandError(f"Не найден файл в assets: {name}")
                         asset = ContentFile(name=name, original_name=name)
                         with path.open("rb") as stream:
-                            asset.file.save(name, File(stream), save=True)
+                            asset.file.save(name, File(stream), save=False)
                         saved_files.append((asset.file.storage, asset.file.name))
+                        asset.save()
                         assets[name] = asset
                     return assets[name]
 

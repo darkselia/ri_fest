@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -8,6 +8,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import User
+from applications.date_fees import get_current_fee
 from applications.models import (
     Application,
     ApplicationAnswer,
@@ -42,24 +43,6 @@ PEOPLE = [
     ("Лена", "Беляева"),
     ("Роман", "Комаров"),
     ("Дарья", "Орлова"),
-    ("Тимур", "Андреев"),
-    ("Алиса", "Макарова"),
-    ("Павел", "Никитин"),
-    ("Миша", "Захаров"),
-    ("Ксения", "Соловьёва"),
-    ("Глеб", "Борисов"),
-    ("Юля", "Яковлева"),
-    ("Степан", "Григорьев"),
-    ("Надя", "Романова"),
-    ("Лев", "Воробьёв"),
-    ("Ирина", "Сергеева"),
-    ("Фёдор", "Медведев"),
-    ("Маша", "Ершова"),
-    ("Влад", "Киселёв"),
-    ("Саша", "Тихонов"),
-    ("Лиза", "Фёдорова"),
-    ("Марк", "Михайлов"),
-    ("Нина", "Баранова"),
 ]
 
 ABOUT = [
@@ -139,6 +122,12 @@ class Command(BaseCommand):
                 "archived",
                 today - timedelta(days=23),
                 today - timedelta(days=20),
+            ),
+            (
+                "Игры у озера",
+                "open",
+                today + timedelta(days=35),
+                today + timedelta(days=37),
             ),
         ]
         if not options["apply"] or options["dry_run"]:
@@ -227,6 +216,9 @@ class Command(BaseCommand):
             return
 
         with transaction.atomic():
+            team = OrganizerTeam.objects.select_for_update().get(
+                pk=team.pk, is_test=True
+            )
             festival_ids = []
             if mode in ("reset", "refresh"):
                 festival_ids = list(
@@ -276,6 +268,15 @@ class Command(BaseCommand):
                         user.save(update_fields=["is_staff"])
                 participants.append(user)
 
+            # Each account has one main application. The first six have two
+            # more and the next six have one more across the demo festivals.
+            owners_by_festival = (
+                participants[6:10],
+                participants + participants[:3],
+                [],
+                participants[3:6] + participants[10:12],
+                participants[:6],
+            )
             for fi, (name, status, start, end) in enumerate(specs):
                 festival = Festival.objects.create(
                     team=team,
@@ -390,9 +391,8 @@ class Command(BaseCommand):
                     )
                     fee = field("fee", "datefee", "Организационный взнос")
                     for ends_on, amount in [
-                        (date(2026, 11, 30), "1300.00"),
-                        (date(2027, 1, 10), "1400.00"),
-                        (date(2027, 1, 27), "1600.00"),
+                        (today + timedelta(days=1), "1300.00"),
+                        (today + timedelta(days=2), "1400.00"),
                         (None, "1800.00"),
                     ]:
                         FeePeriod.objects.create(
@@ -475,7 +475,7 @@ class Command(BaseCommand):
                         FeePeriod.objects.create(
                             field=fee, ends_on=ends_on, amount=Decimal(amount)
                         )
-                elif fi == 2:
+                elif fi in (2, 4):
                     field(
                         "name",
                         "text",
@@ -521,11 +521,7 @@ class Command(BaseCommand):
                     FeePeriod.objects.create(
                         field=fee, ends_on=None, amount=Decimal("700.00")
                     )
-                if status == "draft":
-                    continue
-
-                owners = participants[:12] if fi != 1 else participants
-                for pi, owner in enumerate(owners):
+                for pi, owner in enumerate(owners_by_festival[fi]):
                     app_status = (
                         "archived"
                         if status == "archived"
@@ -533,22 +529,27 @@ class Command(BaseCommand):
                             "draft"
                             if fi == 1 and pi == 0
                             else "withdrawn"
-                            if fi == 1 and pi in (2, 9, 17, 28)
+                            if fi == 1 and pi in (2, 9, 15, 17)
                             else "active"
                         )
                     )
                     app = Application.objects.create(
                         owner=owner, festival=festival, status=app_status
                     )
-                    if status == "draft" or app_status == "draft":
-                        continue
                     display_name = f"{owner.first_name} {owner.last_name}"
-                    if fi == 1 and pi == 0:
-                        display_name = "Лисёнок"  # Второе имя для того же пользователя.
+                    if fi == 1 and pi >= len(participants):
+                        display_name = ("Лисёнок", "Вереск", "Сокол")[
+                            pi - len(participants)
+                        ]
+                    if app_status == "draft":
+                        ApplicationAnswer.objects.create(
+                            application=app, field=fields["name"], value=display_name
+                        )
+                        continue
                     answers = {
                         "name": display_name,
-                        "about": ABOUT[pi % len(ABOUT)],
-                        "rules": pi % 8 != 6,
+                        "about": ABOUT[(pi + 3 * fi) % len(ABOUT)],
+                        "rules": True,
                     }
                     if "age" in fields:
                         answers["age"] = 19 + (pi * 7) % 43
@@ -625,11 +626,16 @@ class Command(BaseCommand):
                         ]
                     )
                     if pi % 3 == 0 and "fee" in fields:
+                        at = (
+                            calendar_cutoff(festival)
+                            if status == "archived"
+                            else timezone.now()
+                        )
                         FeeLock.objects.create(
                             application=app,
                             field=fields["fee"],
-                            amount=Decimal("1300.00"),
-                            locked_at=timezone.now(),
+                            amount=get_current_fee(fields["fee"], at=at),
+                            locked_at=at,
                         )
                     total = calc_application_total(app)["total"]
                     app.paid_amount = (
@@ -657,4 +663,4 @@ class Command(BaseCommand):
                     )
                 self.stdout.write(f"Создан фестиваль и анкеты: {name}")
 
-        self.stdout.write(self.style.SUCCESS("Демо-данные заменены."))
+        self.stdout.write(self.style.SUCCESS("Демо-данные подготовлены."))
