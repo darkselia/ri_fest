@@ -1,5 +1,69 @@
 window.schemaControls = {
     desktop: window.matchMedia("(width >= 800px)"),
+    guardArray(field, root, resume, editable = true) {
+        const isArray = value => {
+            try {
+                return Array.isArray(JSON.parse(value || "[]"));
+            } catch {
+                return false;
+            }
+        };
+        if (isArray(field.value)) return true;
+
+        const content = root.querySelector(":scope > div");
+        const notice = document.createElement("div");
+        notice.className = "p-4";
+        const message = document.createElement("p");
+        message.className = "schema-notice schema-notice--error";
+        message.setAttribute("role", "alert");
+        message.textContent = "Не удалось открыть данные редактора: они повреждены или имеют неверный формат. Сохранение заблокировано. Скопируйте исходные данные и обратитесь к администратору. После исправления данные должны быть массивом JSON; пустой массив [] заменит все элементы после сохранения.";
+        const label = document.createElement("label");
+        label.className = "schema-control";
+        label.textContent = "Исходные данные";
+        const source = document.createElement("textarea");
+        source.className = "border border-base-200 bg-white dark:bg-base-900 dark:border-base-700 rounded-default px-3 py-2 w-full text-important";
+        source.rows = 8;
+        source.value = field.value;
+        source.readOnly = !editable;
+        label.append(source);
+        notice.append(message, label);
+        const blockSubmit = event => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            message.focus();
+        };
+        message.tabIndex = -1;
+        field.form.addEventListener("submit", blockSubmit, true);
+        if (editable) {
+            const restore = document.createElement("button");
+            restore.type = "button";
+            restore.className = "mt-4 border border-base-200 dark:border-base-700 rounded-default px-3 py-2";
+            restore.textContent = "Применить исправленные данные";
+            restore.addEventListener("click", () => {
+                if (!source.value || !isArray(source.value)) {
+                    message.textContent = "Данные по-прежнему имеют неверный формат. Укажите корректный массив JSON; пустой массив [] заменит все элементы после сохранения.";
+                    return;
+                }
+                field.value = source.value;
+                field.form.removeEventListener("submit", blockSubmit, true);
+                content.hidden = false;
+                notice.remove();
+                resume();
+                field.dispatchEvent(new Event("input", {
+                    bubbles: true
+                }));
+            });
+            notice.append(restore);
+        }
+        content.hidden = true;
+        root.open = true;
+        const blockCount = root.querySelector("[data-block-count]");
+        const schemaCount = root.querySelector("[data-schema-count]");
+        if (blockCount) blockCount.textContent = "ошибка";
+        if (schemaCount) schemaCount.textContent = "(ошибка)";
+        root.querySelector("summary").after(notice);
+        return false;
+    },
     caption(text, required = false) {
         const caption = document.createElement("span");
         caption.textContent = text;
@@ -35,24 +99,50 @@ window.schemaControls = {
     },
 };
 
-window.uploadContentFile = async (url, file, kind, csrf) => {
+window.uploadContentFile = async (url, file, kind, csrf, signal) => {
     const payload = new FormData();
     payload.set("file", file);
     payload.set("kind", kind);
-    const response = await fetch(url, {
-        method: "POST",
-        body: payload,
-        credentials: "same-origin",
-        headers: {
-            "X-CSRFToken": csrf
-        }
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal?.addEventListener("abort", abort, {
+        once: true
     });
-    let data;
+    if (signal?.aborted) abort();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+    }, 120000);
     try {
-        data = await response.json();
-    } catch (_) {
-        throw new Error("Не удалось загрузить файл. Проверьте права и соединение.");
+        const response = await fetch(url, {
+            method: "POST",
+            body: payload,
+            credentials: "same-origin",
+            signal: controller.signal,
+            headers: {
+                "X-CSRFToken": csrf
+            }
+        });
+        let data;
+        try {
+            data = await response.json();
+        } catch (error) {
+            if (controller.signal.aborted) throw error;
+            throw new Error("Не удалось получить результат загрузки. Проверьте раздел «Файлы»: файл мог сохраниться.");
+        }
+        if (!response.ok) throw new Error(data.error || "Не удалось загрузить файл.");
+        return data;
+    } catch (error) {
+        if (controller.signal.aborted) {
+            throw new Error(`${timedOut ? "Загрузка заняла слишком много времени" : "Загрузка отменена"}. Файл мог сохраниться в разделе «Файлы».`);
+        }
+        if (error instanceof TypeError) {
+            throw new Error("Не удалось загрузить файл. Проверьте соединение: файл мог сохраниться в разделе «Файлы».");
+        }
+        throw error;
+    } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
     }
-    if (!response.ok) throw new Error(data.error || "Не удалось загрузить файл.");
-    return data;
 };

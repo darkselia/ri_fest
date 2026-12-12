@@ -20,6 +20,28 @@ BLOCK_FIELDS = (
     "festival_id",
 )
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+MAX_BLOCK_ID = 2**63 - 1
+
+
+def _block_id(value, *, optional=False):
+    if value is None or value == "":
+        if optional:
+            return None
+        raise ValueError
+    if type(value) is int:
+        number = value
+    elif (
+        isinstance(value, str)
+        and value.isascii()
+        and value.isdigit()
+        and len(value) <= 19
+    ):
+        number = int(value)
+    else:
+        raise ValueError
+    if not 1 <= number <= MAX_BLOCK_ID:
+        raise ValueError
+    return number
 
 
 def serialize_blocks(version):
@@ -51,13 +73,15 @@ def validate_blocks(value):
             if not isinstance(visible, bool):
                 raise ValueError
             file_id = (
-                block.get("file_id")
+                _block_id(block.get("file_id"), optional=kind == "festival")
                 if kind in ("image", "file", "table", "festival")
                 else None
             )
-            if kind == "festival" and not file_id:
-                file_id = None
-            festival_id = block.get("festival_id") if kind == "festival" else None
+            festival_id = (
+                _block_id(block.get("festival_id"), optional=True)
+                if kind == "festival"
+                else None
+            )
             image_height = block.get("image_height") if kind == "image" else None
             if image_height in (None, ""):
                 image_height = None
@@ -67,8 +91,8 @@ def validate_blocks(value):
                 image_height = int(image_height)
                 if not 1 <= image_height <= 10000:
                     raise ValueError
-            if kind in ("image", "file", "table") or (kind == "festival" and file_id):
-                asset = ContentFile.objects.get(pk=int(file_id))
+            if file_id is not None:
+                asset = ContentFile.objects.get(pk=file_id)
                 if (
                     kind in ("image", "festival")
                     and Path(asset.file.name).suffix.lower() not in IMAGE_EXTENSIONS
@@ -85,8 +109,8 @@ def validate_blocks(value):
                             ]
                         ) from error
                 file_id = asset.pk
-            if festival_id:
-                festival_id = Festival.objects.get(pk=int(festival_id)).pk
+            if festival_id is not None:
+                festival_id = Festival.objects.get(pk=festival_id).pk
             result.append(
                 dict(
                     kind=kind,

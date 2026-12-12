@@ -21,6 +21,87 @@ from festivals.models import Festival, OrganizerTeam
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(
+    "kind,key",
+    [("image", "file_id"), ("festival", "file_id"), ("festival", "festival_id")],
+)
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        True,
+        False,
+        1.9,
+        1.0,
+        0,
+        -1,
+        "0",
+        "-1",
+        "1.0",
+        " 1",
+        "١",
+        2**63,
+        str(2**63),
+        "9" * 5000,
+        [],
+        {},
+    ],
+)
+def test_block_identifiers_reject_invalid_types_and_ranges(kind, key, invalid):
+    with pytest.raises(ValidationError, match="Блок 2"):
+        validate_blocks([{"kind": "text"}, {"kind": kind, key: invalid}])
+
+
+@pytest.mark.django_db
+def test_block_identifiers_accept_editor_strings_and_optional_blanks():
+    asset = ContentFile.objects.create(
+        name="poster", original_name="poster.png", file="poster.png"
+    )
+    festival = Festival.objects.create(name="Фестиваль")
+    for file_id, festival_id in (
+        (asset.pk, festival.pk),
+        (str(asset.pk), str(festival.pk)),
+    ):
+        block = validate_blocks(
+            [{"kind": "festival", "file_id": file_id, "festival_id": festival_id}]
+        )[0]
+        assert (block["file_id"], block["festival_id"]) == (asset.pk, festival.pk)
+    for blank in (None, ""):
+        block = validate_blocks(
+            [{"kind": "festival", "file_id": blank, "festival_id": blank}]
+        )[0]
+        assert block["file_id"] is None and block["festival_id"] is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "key,invalid",
+    [
+        ("file_id", True),
+        ("festival_id", 1.9),
+        ("file_id", "9" * 5000),
+        ("festival_id", 2**63),
+    ],
+)
+def test_invalid_identifiers_are_reported_by_preview_and_save(
+    client, admin_user, key, invalid
+):
+    client.force_login(admin_user)
+    blocks = json.dumps(
+        [{"kind": "text", "text": "Хорошо"}, {"kind": "festival", key: invalid}]
+    )
+    preview = client.post(
+        reverse("admin:content_page_preview"), {"title": "Тест", "blocks": blocks}
+    )
+    assert preview.status_code == 400 and "Блок 2." in preview.text
+    response = client.post(
+        reverse("admin:content_page_add"),
+        {"slug": "invalid-id", "title": "Тест", "blocks": blocks, "_save": "1"},
+    )
+    assert response.status_code == 200 and "Блок 2." in response.text
+    assert not Page.objects.filter(slug="invalid-id").exists()
+
+
+@pytest.mark.django_db
 def test_image_height_is_validated_and_kept_in_published_version(
     client, settings, tmp_path
 ):

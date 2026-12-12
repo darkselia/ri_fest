@@ -1,6 +1,8 @@
 (() => {
     "use strict";
     const init = () => {
+        const root = document.getElementById("schema-editor");
+        if (root && !window.schemaControls.guardArray(root.querySelector('[name="schema"]'), root, init, root.dataset.editable === "true")) return;
         const publish = document.querySelector("[data-publish]");
         const publication = document.querySelector("[data-publication-url]");
         const festivalForm = document.getElementById("festival_form");
@@ -56,7 +58,6 @@
         festivalForm?.addEventListener("change", event => {
             if (!event.target.closest("[data-schema-preview]")) scheduleCheck();
         });
-        const root = document.getElementById("schema-editor");
         if (!root) return;
         const input = root.querySelector('[name="schema"]');
         const types = JSON.parse(document.getElementById("schema-types").textContent);
@@ -82,7 +83,6 @@
         } catch {
             /* Server rechecks confirmation. */
         }
-        const message = root.querySelector('[data-notice="schema"]');
         const copyMessage = root.querySelector('[data-notice="copy"]');
         const previewMessage = root.querySelector('[data-notice="preview"]');
         const showMessage = (target, text, error = true) => {
@@ -90,13 +90,16 @@
             target.classList.toggle("schema-notice--error", error);
             target.hidden = !text;
         };
-        let rows;
-        try {
-            rows = JSON.parse(input.value || "[]") || [];
-        } catch {
-            rows = [];
-            showMessage(message, "Некорректные данные шаблона. Исправьте ошибку перед сохранением.");
-        }
+        const normalize = row => {
+            row.options ||= [];
+            row.services ||= [];
+            if (row.field_type === "datefee") row.fee_periods ||= [];
+            row.services.sort((a, b) => Number(Boolean(a.is_opt_out)) - Number(Boolean(b.is_opt_out)));
+            return row;
+        };
+        const rows = JSON.parse(input.value || "[]");
+        const originalRows = JSON.stringify(rows);
+        rows.forEach(normalize);
         let version = 0;
         let previewVersion = 0;
         const clone = selector => root.querySelector(selector).content.firstElementChild.cloneNode(true);
@@ -106,6 +109,7 @@
             version += 1;
             scheduleCheck();
         };
+        if (JSON.stringify(rows) !== originalRows) sync();
         const button = (label, action, disabled = false) => {
             const el = root.querySelector("[data-editor-button]").content.firstElementChild.cloneNode(true);
             el.querySelector("[data-button-label]").textContent = label;
@@ -175,7 +179,7 @@
             sync();
             render();
         });
-        const control = (parent, object, name, title, type = "text", values = null, required = false) => {
+        const control = (parent, object, name, title, type = "text", values = null, required = false, automatic = true) => {
             const label = clone(type === "checkbox" ? "[data-schema-check]" : "[data-schema-control]");
             if (type !== "checkbox") {
                 label.append(window.schemaControls.caption(title, required));
@@ -204,7 +208,7 @@
             el.disabled = !editable;
             if (type === "checkbox") el.checked = Boolean(object[name]);
             else el.value = object[name] ?? "";
-            el.addEventListener(type === "checkbox" || values ? "change" : "input", () => {
+            if (automatic) el.addEventListener(type === "checkbox" || values ? "change" : "input", () => {
                 object[name] = type === "checkbox" ? el.checked : el.value;
                 sync();
             });
@@ -275,8 +279,6 @@
             if (!rows.includes(selected)) selected = rows[0];
             let questionNumber = 0;
             rows.forEach((row, i) => {
-                row.options ||= [];
-                row.services ||= [];
                 const rowId = identity(row);
                 const card = root.querySelector("[data-schema-card]").content.firstElementChild.cloneNode(true);
                 window.schemaControls.visibility(card, row.is_active, null, "вопрос");
@@ -330,34 +332,35 @@
                     outlineSummary.textContent = row.label || "Без названия";
                 });
                 const originalKind = row.field_type;
-                const kind = control(head, row, "field_type", "Тип", "text", types, true);
+                const kind = control(head, row, "field_type", "Тип", "text", types, true, false);
                 const kindMessage = root.querySelector("[data-kind-message]").content.firstElementChild.cloneNode(true);
                 head.append(kindMessage);
                 kind.addEventListener("change", () => {
-                    if ((hiding.counts[String(row.id)] || 0) > 0 && row.field_type !== originalKind) {
-                        row.field_type = originalKind;
+                    const nextKind = kind.value;
+                    if (nextKind === originalKind) return;
+                    if ((hiding.counts[String(row.id)] || 0) > 0) {
                         kind.value = originalKind;
-                        sync();
                         showMessage(kindMessage, `Вопрос заполнен в ${countIn(hiding.counts[String(row.id)])}. Чтобы использовать другой тип, добавьте новый вопрос.`);
                         return;
                     }
-                    if (["info", "datefee"].includes(row.field_type)) row.is_required = false;
-                    if (row.field_type !== "text") row.in_application_name = false;
-                    if (originalKind === "datefee" && row.field_type !== originalKind && row.id) {
-                        const nextKind = row.field_type;
-                        row.field_type = originalKind;
+                    const applyKind = () => {
+                        row.field_type = nextKind;
+                        if (["info", "datefee"].includes(nextKind)) row.is_required = false;
+                        if (nextKind !== "text") row.in_application_name = false;
+                        if (nextKind !== "datefee") row.fee_periods = [];
+                        normalize(row);
+                        sync();
+                        render();
+                    };
+                    if (originalKind === "datefee" && row.id) {
+                        kind.value = originalKind;
                         confirmAction(kind, feeCancelText(), "Сменить тип и отменить плату", () => {
                             acknowledge(String(row.id));
-                            row.field_type = nextKind;
-                            row.fee_periods = [];
-                            sync();
-                            render();
+                            applyKind();
                         });
                         return;
                     }
-                    if (row.field_type !== "datefee") row.fee_periods = [];
-                    sync();
-                    render();
+                    applyKind();
                 });
                 card.append(head);
                 if (row.field_type === "info") {
@@ -387,7 +390,6 @@
                 if (!row.is_active) settings.append(clone("[data-schema-hidden-field]"));
                 const priced = ["service", "service1"].includes(row.field_type);
                 if (row.field_type === "datefee") {
-                    row.fee_periods ||= [];
                     const periods = root.querySelector("[data-schema-periods]").content.firstElementChild.cloneNode(true);
                     row.fee_periods.forEach((period, index) => {
                         const line = root.querySelector("[data-schema-period]").content.firstElementChild.cloneNode(true);
@@ -426,7 +428,6 @@
                 }
                 if (priced || ["single", "multi"].includes(row.field_type)) {
                     const list = priced ? row.services : row.options;
-                    if (priced) list.sort((a, b) => Number(Boolean(a.is_opt_out)) - Number(Boolean(b.is_opt_out)));
                     const variants = root.querySelector("[data-schema-variants]").content.firstElementChild.cloneNode(true);
                     variants.querySelector("[data-variants-title]").textContent = priced ? "Варианты услуг" : "Варианты ответа";
                     const sortable = variants.querySelector("[data-variants-list]");
@@ -490,7 +491,7 @@
                         sortable.append(line);
                     });
                     if (editable) variants.append(button("Добавить вариант", () => {
-                        list.push(priced ? {
+                        const option = priced ? {
                             id: null,
                             label: "",
                             service_date: null,
@@ -500,7 +501,9 @@
                             id: null,
                             label: "",
                             is_active: true
-                        });
+                        };
+                        const refusal = priced ? list.findIndex(item => item.is_opt_out) : -1;
+                        list.splice(refusal < 0 ? list.length : refusal, 0, option);
                         sync();
                         render();
                     }));
@@ -607,7 +610,7 @@
                 });
                 if (!response.ok) throw new Error("Шаблон недоступен. Текущие изменения сохранены в редакторе.");
                 const data = await response.json();
-                rows.push(...data.schema.map(independent));
+                rows.push(...data.schema.map(row => normalize(independent(row))));
                 sync();
                 render();
                 showMessage(copyMessage, data.schema.length ? `Добавлено элементов: ${data.schema.length}. Проверьте даты, цены и подписи перед сохранением фестиваля.` : "В выбранном фестивале шаблон пуст.", false);
@@ -647,20 +650,26 @@
                 });
                 if (response.redirected) throw new Error("Сессия завершилась. Сохраните введённые данные и войдите заново.");
                 const data = await response.json();
+                if (previewVersion !== requestPreviewVersion || !dialog.open) return;
                 if (!response.ok) throw new Error(data.error || "Предпросмотр недоступен.");
-                if (version !== requestVersion || previewVersion !== requestPreviewVersion) {
+                if (version !== requestVersion) {
                     showMessage(previewMessage, "Данные изменены. Повторите предпросмотр или проверку.");
                     return;
                 }
                 previewFrame.srcdoc = data.html;
             } catch (error) {
+                if (previewVersion !== requestPreviewVersion || !dialog.open) return;
+                if (version !== requestVersion) {
+                    showMessage(previewMessage, "Данные изменены. Повторите предпросмотр или проверку.");
+                    return;
+                }
                 showMessage(previewMessage, error.message);
             }
         };
         const previewButton = root.querySelector("[data-show-preview]");
         previewButton.setAttribute("aria-controls", "schema-preview-dialog");
         previewButton.addEventListener("click", () => {
-            dialog.showModal();
+            if (!dialog.open) dialog.showModal();
             document.body.classList.add("schema-preview-open");
             showPreview();
         });
@@ -672,12 +681,17 @@
             }
         });
         dialog.addEventListener("close", () => {
+            if (dialog.open) return;
             previewVersion += 1;
             document.body.classList.remove("schema-preview-open");
             previewButton.focus();
         });
         previewFrame.addEventListener("load", () => {
             const doc = previewFrame.contentDocument;
+            window.initApplicationForm(doc);
+            doc.addEventListener("click", event => {
+                if (event.target.closest("a")) event.preventDefault();
+            });
             doc.querySelector("[data-validate-preview]")?.addEventListener("click", () => showPreview(true));
             doc.addEventListener("keydown", event => {
                 if (event.key === "Escape") dialog.close();
