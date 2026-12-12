@@ -28,9 +28,9 @@
                 {% if card.financial_totals %}
                     <div class="application-row__finance"
                          aria-label="{% if card.application.status == 'withdrawn' %}Оплата{% else %}Стоимость и оплата{% endif %}">
-                        {% if card.application.status != "withdrawn" %}<span>Стоимость <strong>{{ card.financial_totals.total|floatformat:"2g" }} ₽</strong></span>{% endif %}
+                        {% if card.application.status != "withdrawn" %}<span>Стоимость <strong>{% if card.financial_totals.unavailable %}Недоступно{% else %}{{ card.financial_totals.total|floatformat:"2g" }} ₽{% endif %}</strong></span>{% endif %}
                         <span>Внесено <strong>{{ card.financial_totals.paid|floatformat:"2g" }} ₽</strong></span>
-                        {% if card.application.status != "withdrawn" %}<strong class="application-row__balance{% if card.financial_totals.due %} application-row__balance--due{% elif card.financial_totals.overpaid %} application-row__balance--overpaid{% endif %}">{% if card.financial_totals.due %}К доплате {{ card.financial_totals.due|floatformat:"2g" }} ₽{% elif card.financial_totals.overpaid %}Переплата {{ card.financial_totals.overpaid|floatformat:"2g" }} ₽{% else %}Полностью оплачено{% endif %}</strong>{% endif %}
+                        {% if card.application.status != "withdrawn" %}<strong class="application-row__balance{% if card.financial_totals.balance.state == 'due' %} application-row__balance--due{% elif card.financial_totals.balance.state == 'overpaid' %} application-row__balance--overpaid{% endif %}">{% if card.financial_totals.unavailable %}Баланс недоступен{% else %}{{ card.financial_totals.balance.label }}{% if card.financial_totals.balance.amount_display %} {{ card.financial_totals.balance.amount_display }}{% endif %}{% endif %}</strong>{% endif %}
                     </div>
                 {% elif card.draft_total != None %}
                     <div class="application-row__finance">

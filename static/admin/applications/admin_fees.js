@@ -5,7 +5,6 @@
     const endpoint = new URL(location.href);
     endpoint.search = "";
     const answerVersion = document.querySelector("[data-application-form] input[name='version']");
-    let uncertain = false;
     const prepareRows = () => {
         container.querySelectorAll("[data-fee-row]").forEach(row => {
             const checkbox = row.querySelector("[data-fee-toggle]");
@@ -17,30 +16,14 @@
         });
     };
     prepareRows();
-    const show = messages => {
-        const notice = container.querySelector("[data-fee-status]");
-        if (!notice) return;
-        notice.replaceChildren(...messages.filter(Boolean).map(message => {
-            const p = document.createElement("p");
-            p.textContent = message;
-            return p;
-        }));
-    };
+    const show = messages => window.adminFinance.show(container.querySelector("[data-fee-status]"), messages);
     const send = async (url, options, fieldId, focusSelector = "[data-fee-toggle]") => {
         if (!window.adminFinance.begin("fees")) return;
-        container.setAttribute("aria-busy", "true");
+        let uncertain = false;
         try {
-            const response = await fetch(url, {
-                ...options,
-                headers: {
-                    Accept: "application/json"
-                },
-                credentials: "same-origin",
-                cache: "no-store",
-                signal: AbortSignal.timeout(15000)
-            });
-            if (response.redirected || !response.headers.get("Content-Type")?.includes("application/json")) throw new Error();
-            const data = await response.json();
+            const {
+                data
+            } = await window.adminFinance.request(url, options);
             if (typeof data.html !== "string" || !Array.isArray(data.errors) || !Array.isArray(data.blocks)) throw new Error();
             container.innerHTML = data.html;
             prepareRows();
@@ -52,7 +35,6 @@
             if (balance && data.paid_kopecks !== undefined) balance.dataset.paidKopecks = data.paid_kopecks;
             document.querySelector("[data-application-form]")?.dispatchEvent(new Event("fees-updated"));
             if (answerVersion && data.answer_version) answerVersion.value = data.answer_version;
-            uncertain = false;
             show([
                 ...data.errors, data.message, data.warning,
                 options.method === "GET" && "Актуальные отметки загружены. Перед сохранением ответов проверьте, не изменились ли данные в другом окне."
@@ -70,9 +52,6 @@
             }
             show(["Не удалось подтвердить результат. Обновите отметки перед следующей операцией: изменение могло уже сохраниться."]);
         } finally {
-            container.setAttribute("aria-busy", "false");
-            const refresh = container.querySelector("[data-fee-refresh]");
-            if (refresh) refresh.hidden = !uncertain;
             window.adminFinance.end(uncertain, "fees");
         }
     };
@@ -82,7 +61,7 @@
         if (!row || !control.matches("[data-fee-toggle], select")) return;
         const checkbox = row.querySelector("[data-fee-toggle]");
         const select = row.querySelector("select");
-        if (!checkbox || !select || uncertain || window.adminFinance.blocked) return;
+        if (!checkbox || !select || window.adminFinance.blocked) return;
         if (control === select && !checkbox.checked) {
             row.dataset.selected = select.value;
             return;
@@ -101,7 +80,7 @@
         const form = event.target.closest("[data-fee-form]");
         if (!form) return;
         event.preventDefault();
-        if (uncertain || window.adminFinance.blocked) return;
+        if (window.adminFinance.blocked) return;
         const data = new FormData(form);
         data.set("fee_action", event.submitter?.value || "lock");
         if (answerVersion) data.set("answers_version", answerVersion.value);

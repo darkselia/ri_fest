@@ -13,6 +13,10 @@ from django.template.response import TemplateResponse
 from django.utils.formats import number_format
 from unfold.widgets import UnfoldAdminSelectWidget
 
+from applications.admin_versions import (
+    advance_financial_answer_version,
+    read_financial_answer_version,
+)
 from applications.models import Application
 from applications.services import application_form
 from festivals.models import Festival
@@ -24,7 +28,7 @@ from .fee_locks import (
     fee_lock_allowed,
     fee_state,
 )
-from .forms import FeeLockForm
+from .forms import FeeLockForm, financial_form_errors
 
 
 class FeeLockAdminMixin:
@@ -160,23 +164,9 @@ class FeeLockAdminMixin:
                     }.items()
                 ):
                     raise signing.BadSignature
-                answers = None
-                if json_request and request.POST.get("answers_version"):
-                    answers = signing.loads(
-                        request.POST["answers_version"],
-                        salt="applications.admin",
-                        max_age=3600,
-                    )
-                    if any(
-                        answers[k] != v
-                        for k, v in {
-                            "actor": request.user.pk,
-                            "application": obj.pk,
-                            "festival": obj.festival_id,
-                            "owner": obj.owner_id,
-                        }.items()
-                    ):
-                        raise signing.BadSignature
+                answers = read_financial_answer_version(
+                    request, obj, json_request=json_request
+                )
                 field = obj.festival.form_fields.filter(
                     pk=data["field_id"], field_type="datefee", is_active=True
                 ).first()
@@ -207,16 +197,11 @@ class FeeLockAdminMixin:
                         if change.changed
                         else "Стоимость не изменилась."
                     )
-                if answers:
-                    if answers["updated_at"] == change.previous_updated_at.isoformat():
-                        answers["updated_at"] = (
-                            change.application.updated_at.isoformat()
-                        )
-                        answer_version = signing.dumps(
-                            answers, salt="applications.admin"
-                        )
-                    else:
-                        warning = "Анкета изменилась в другом окне. Введённые ответы сохранены на странице; проверьте актуальные данные перед сохранением."
+                answer_version, stale = advance_financial_answer_version(
+                    answers, change
+                )
+                if stale:
+                    warning = "Анкета изменилась в другом окне. Введённые ответы сохранены на странице; проверьте актуальные данные перед сохранением."
                 if not json_request:
                     messages.success(request, message)
                     return redirect("admin:applications_application_change", obj.pk)
@@ -238,7 +223,7 @@ class FeeLockAdminMixin:
         current = self.payment_object(request, obj.pk)
         context = self.fee_context(request, current)
         context["original"] = current
-        errors = [str(e) for errors in form.errors.values() for e in errors]
+        errors = financial_form_errors(form)
         if json_request:
             preview = application_form(current.festival, current, require_complete=True)
             blocks = [

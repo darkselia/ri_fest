@@ -43,9 +43,15 @@
     </dl>
     <p class="application-total">
         <span>{% if show_balance %}Стоимость участия{% else %}Предварительная стоимость{% endif %}</span>
-        <strong>{{ financial_totals.total|floatformat:"2g" }} ₽</strong>
+        <strong>{% if financial_totals.unavailable %}Недоступно{% else %}{{ financial_totals.total|floatformat:"2g" }} ₽{% endif %}</strong>
     </p>
     {% if show_balance %}
-        {% include "components/financial_balance.html" with paid=financial_totals.paid due=financial_totals.due overpaid=financial_totals.overpaid snapshot=True only %}
+        {% if financial_totals.unavailable %}
+            <p>Внесено: <strong>{{ financial_totals.paid|floatformat:"2g" }} ₽</strong></p>
+            <p>Баланс: <strong>Недоступно</strong></p>
+            <p>Для расчёта необходимо заполнить тарифы фестиваля.</p>
+        {% else %}
+            {% include "components/financial_balance.html" with paid=financial_totals.paid balance=financial_totals.balance snapshot=True only %}
+        {% endif %}
     {% endif %}
 </section>

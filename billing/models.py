@@ -59,3 +59,18 @@ class AuditEvent(models.Model):
 
     class Meta:
         ordering = ("pk",)
+
+
+class PaymentOperation(models.Model):
+    id = models.UUIDField(primary_key=True, editable=False)
+    application = models.ForeignKey(
+        "applications.Application",
+        on_delete=models.CASCADE,
+        related_name="payment_operations",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True
+    )
+    action = models.CharField(max_length=8, choices=AuditEvent.Action.choices)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    expected_audit_id = models.PositiveBigIntegerField(null=True)

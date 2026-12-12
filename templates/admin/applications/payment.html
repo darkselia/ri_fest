@@ -9,6 +9,14 @@
     <div class="admin-disclosure__content">
         {% if financial_totals %}
             {% include "components/financial_summary.html" with hide_finance_heading=True %}
+        {% elif financial_unavailable %}
+            {% if fee_rows %}
+                <div data-fees-container>{% include "admin/applications/fees.html" %}</div>
+            {% endif %}
+            <p>Стоимость участия: <strong>Недоступно</strong></p>
+            <p>Внесено: <strong>{{ balance_paid|floatformat:"2g" }} ₽</strong></p>
+            <p>Баланс: <strong>Недоступно</strong></p>
+            <p>Для расчёта заполните тарифы фестиваля.</p>
         {% else %}
             {% if fee_rows %}
                 <div data-fees-container>{% include "admin/applications/fees.html" %}</div>

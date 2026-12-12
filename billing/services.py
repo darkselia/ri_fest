@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
+from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -10,7 +11,7 @@ from applications.models import Application
 from festivals.models import Festival
 from festivals.services import get_effective_status, synchronize_locked_festival
 
-from .models import AuditEvent
+from .models import AuditEvent, PaymentOperation
 
 MISSING_VERSION = object()
 MAX_AMOUNT = Decimal("9999999999.99")
@@ -33,6 +34,7 @@ class PaymentChange:
     application: Application
     previous_updated_at: datetime
     changed: bool
+    replayed: bool = False
 
 
 def change_paid_amount(
@@ -42,11 +44,16 @@ def change_paid_amount(
     actor,
     action,
     amount,
+    operation_id,
     expected_audit_id=MISSING_VERSION,
 ):
     """Serialize money changes with application edits and festival transitions."""
     if action not in AuditEvent.Action.values:
         raise ValidationError("Выберите действие с оплатой.")
+    try:
+        operation_id = UUID(str(operation_id))
+    except (ValueError, TypeError, AttributeError):
+        raise ValidationError("Не удалось подтвердить операцию оплаты.") from None
     try:
         if isinstance(amount, (float, bool)):
             raise InvalidOperation
@@ -82,6 +89,9 @@ def change_paid_amount(
         application = Application.objects.select_for_update().get(
             pk=application_id, festival_id=festival.pk
         )
+        application.festival = festival
+        if owner is not None and application.owner_id == owner.pk:
+            application.owner = owner
         if (
             employee is None
             or not employee.is_active
@@ -94,9 +104,41 @@ def change_paid_amount(
             or not payment_allowed(application)
         ):
             raise PermissionDenied("Изменение оплаты этой анкеты недоступно.")
-        from festivals.access import require_management
+        from festivals.access import require_management_locked
 
-        require_management(employee, festival)
+        require_management_locked(employee, festival)
+        if action == "set" and not (
+            expected_audit_id is None
+            or (type(expected_audit_id) is int and expected_audit_id > 0)
+        ):
+            raise ValidationError(
+                "Оплата изменилась после открытия страницы. Проверьте актуальную сумму и повторите действие."
+            )
+        operation, created = PaymentOperation.objects.get_or_create(
+            pk=operation_id,
+            defaults={
+                "application": application,
+                "actor": employee,
+                "action": action,
+                "amount": amount,
+                "expected_audit_id": expected_audit_id if action == "set" else None,
+            },
+        )
+        if not created:
+            if (
+                operation.application_id != application.pk
+                or operation.actor_id != employee.pk
+                or operation.action != action
+                or operation.amount != amount
+                or operation.expected_audit_id
+                != (expected_audit_id if action == "set" else None)
+            ):
+                raise ValidationError(
+                    "Эта операция уже выполнена с другими данными. Проверьте оплату и повторите действие."
+                )
+            return PaymentChange(
+                application, application.updated_at, False, replayed=True
+            )
         latest = (
             application.payment_audit.order_by("-pk")
             .values_list("pk", flat=True)

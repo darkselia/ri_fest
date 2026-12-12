@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
-from threading import Barrier
+from threading import Barrier, Event
+from uuid import uuid4
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -14,8 +15,9 @@ from applications.models import (
     ServiceOption,
 )
 from applications.schema import export_schema, hiding_state, schema_revision
-from billing.models import AuditEvent, FeeLock
+from billing.models import AuditEvent, FeeLock, PaymentOperation
 from billing.services import change_paid_amount
+from festivals.models import Festival
 from festivals.services import archive_festival, festival_action_preview, save_festival
 
 pytestmark = [
@@ -47,6 +49,7 @@ def race(operations):
 
 def command(case, action, amount, **kwargs):
     actor, _, festival, app, _ = case
+    kwargs.setdefault("operation_id", uuid4())
     return change_paid_amount(
         festival_id=festival.pk,
         application_id=app.pk,
@@ -72,6 +75,62 @@ def test_concurrent_additions_and_audit_chain(billing_case):
     assert events[0].before == 0
     assert events[0].after == events[1].before
     assert events[1].after == app.paid_amount
+
+
+def test_concurrent_replay_applies_operation_once(billing_case):
+    operation_id = uuid4()
+    assert race(
+        [
+            lambda: command(billing_case, "add", "500.10", operation_id=operation_id),
+            lambda: command(billing_case, "add", "500.10", operation_id=operation_id),
+        ]
+    ) == ["ok", "ok"]
+    app = billing_case[3]
+    app.refresh_from_db()
+    assert app.paid_amount == Decimal("500.10")
+    assert app.payment_audit.count() == PaymentOperation.objects.count() == 1
+
+
+def test_same_id_across_independent_festivals_has_one_winner(
+    billing_case, django_user_model
+):
+    _, _, festival, application, _ = billing_case
+    other_owner = django_user_model.objects.create_user(
+        "other-owner-operation@example.invalid"
+    )
+    other_actor = django_user_model.objects.create_superuser(
+        "other-admin-operation@example.invalid"
+    )
+    other_festival = Festival.objects.create(
+        team=festival.team,
+        name="Другой фестиваль",
+        status="open",
+        start_date=festival.start_date,
+        end_date=festival.end_date,
+        published_at=festival.published_at,
+    )
+    other_application = Application.objects.create(
+        owner=other_owner, festival=other_festival, status="active"
+    )
+    operation_id = uuid4()
+    results = race(
+        [
+            lambda: command(billing_case, "add", "100", operation_id=operation_id),
+            lambda: change_paid_amount(
+                festival_id=other_festival.pk,
+                application_id=other_application.pk,
+                actor=other_actor,
+                action="add",
+                amount="100",
+                operation_id=operation_id,
+            ),
+        ]
+    )
+    application.refresh_from_db()
+    other_application.refresh_from_db()
+    assert sorted(results) == ["ok", "rejected"]
+    assert application.paid_amount + other_application.paid_amount == 100
+    assert AuditEvent.objects.count() == PaymentOperation.objects.count() == 1
 
 
 def test_concurrent_subtractions_cannot_overdraw(billing_case):
@@ -127,6 +186,48 @@ def test_payment_racing_archive_is_serialized(billing_case):
     app.refresh_from_db()
     assert app.paid_amount == before + 1
     assert app.financial_snapshot == snapshot
+
+
+def test_archived_payment_does_not_lock_unrelated_application(billing_case):
+    actor, owner, festival, application, _ = billing_case
+    token = festival_action_preview(festival.pk, actor=actor, action="archive")[
+        "confirmation"
+    ]
+    archive_festival(festival.pk, actor=actor, confirmation=token)
+    application.refresh_from_db()
+    other = Application.objects.create(
+        owner=owner,
+        festival=festival,
+        status="archived",
+        was_submitted=True,
+        financial_snapshot=application.financial_snapshot,
+        financial_snapshot_current=True,
+    )
+    locked, release = Event(), Event()
+
+    def hold_other():
+        close_old_connections()
+        try:
+            with transaction.atomic():
+                Application.objects.select_for_update().get(pk=other.pk)
+                locked.set()
+                assert release.wait(timeout=10)
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(hold_other)
+        try:
+            assert locked.wait(timeout=10)
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute("SET LOCAL lock_timeout = '2s'")
+                command(billing_case, "add", "10")
+        finally:
+            release.set()
+        future.result(timeout=10)
+    application.refresh_from_db()
+    assert application.paid_amount == 10
 
 
 def test_postgres_enforces_nonnegative_amount(billing_case):

@@ -2,6 +2,10 @@ from django import forms
 from unfold.widgets import UnfoldAdminTextInputWidget
 
 
+def financial_form_errors(form):
+    return [str(error) for errors in form.errors.values() for error in errors]
+
+
 class PaymentForm(forms.Form):
     amount = forms.DecimalField(
         label="Сумма",

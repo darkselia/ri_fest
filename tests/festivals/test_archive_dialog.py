@@ -33,6 +33,40 @@ def test_modal_and_fallback_show_same_festival_warning(
 
 
 @pytest.mark.django_db
+def test_unpublish_confirmation_counts_anonymized_and_rechecks_them(
+    client, organizer, draft, now
+):
+    publish_festival(draft.pk, actor=organizer)
+    client.force_login(organizer)
+    modal_url = reverse("admin:festivals_festival_unpublish_dialog", args=[draft.pk])
+    fallback_url = reverse("admin:festivals_festival_unpublish", args=[draft.pk])
+    preview = client.get(modal_url)
+    assert (
+        "Обезличенные анкеты будут удалены без возможности восстановления: 0"
+        in preview.text
+    )
+    token = preview.context["form"].initial["confirmation"]
+    anonymous = Application.objects.create(
+        festival=draft, status="withdrawn", anonymized_at=now
+    )
+    assert (
+        "Обезличенные анкеты будут удалены без возможности восстановления: 1"
+        in client.get(fallback_url).text
+    )
+    stale = client.post(modal_url, {"_form_submitted": "on", "confirmation": token})
+    assert "подтвердите заново" in stale.text
+    assert (
+        "Обезличенные анкеты будут удалены без возможности восстановления: 1"
+        in stale.text
+    )
+    assert Application.objects.filter(pk=anonymous.pk).exists()
+    token = stale.context["form"].initial["confirmation"]
+    response = client.post(modal_url, {"_form_submitted": "on", "confirmation": token})
+    assert response["HX-Redirect"]
+    assert not Application.objects.filter(pk=anonymous.pk).exists()
+
+
+@pytest.mark.django_db
 def test_archive_dialog_rechecks_snapshot_and_requires_confirmation(
     client, organizer, draft, now, django_user_model
 ):

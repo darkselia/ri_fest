@@ -196,7 +196,7 @@ def test_organizer_creation_edit_conflict_and_withdrawal(cabinet, django_user_mo
 def test_admin_hides_drafts_and_archives_are_readonly(
     client, cabinet, django_user_model
 ):
-    owner, _, festival, _, _, _ = cabinet
+    owner, _, festival, _, price, _ = cabinet
     staff = django_user_model.objects.create_superuser(
         "admin@example.invalid", "synthetic-password"
     )
@@ -212,12 +212,12 @@ def test_admin_hides_drafts_and_archives_are_readonly(
             ).status_code
             == 404
         )
-    assert (
-        client.get(
-            reverse("admin:applications_application_change", args=[archived.pk])
-        ).status_code
-        == 200
+    response = client.get(
+        reverse("admin:applications_application_change", args=[archived.pk])
     )
+    assert response.status_code == 200
+    service_field = response.context["preview_form"][f"field_{price.pk}"]
+    assert service_field.field.disabled and "disabled" in str(service_field)
     assert client.post(
         reverse("admin:applications_application_change", args=[archived.pk]), {}
     ).status_code in (403, 409)

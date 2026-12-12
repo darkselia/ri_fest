@@ -99,8 +99,10 @@
         <script src="{% static 'admin/admin_confirmation_dialog.js' %}" defer></script>
     {% endif %}
     {% include "admin/includes/noscript.html" %}
-    {% if original and can_change_payment %}
+    {% if original and can_change_payment or original and can_change_fee %}
         <script src="{% static 'admin/applications/admin_finance.js' %}" defer></script>
+    {% endif %}
+    {% if original and can_change_payment %}
         <script src="{% static 'admin/applications/admin_payment.js' %}" defer></script>
     {% endif %}
     {% if original and can_change_fee %}

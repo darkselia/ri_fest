@@ -100,6 +100,8 @@ def change_fee_lock(
             pk=application_id, festival_id=festival.pk
         )
         application.festival = festival
+        if owner is not None and application.owner_id == owner.pk:
+            application.owner = owner
         if (
             employee is None
             or not employee.is_active
@@ -111,9 +113,9 @@ def change_fee_lock(
             or not fee_lock_allowed(application)
         ):
             raise PermissionDenied("Изменение отметок оплаты этой анкеты недоступно.")
-        from festivals.access import require_management
+        from festivals.access import require_management_locked
 
-        require_management(employee, festival)
+        require_management_locked(employee, festival)
         field = FormField.objects.filter(
             pk=field_id, festival=festival, is_active=True, field_type="datefee"
         ).first()

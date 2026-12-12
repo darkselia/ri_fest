@@ -1,5 +1,6 @@
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from django.contrib.admin.models import LogEntry
@@ -79,6 +80,7 @@ def test_any_existing_tariff_is_frozen_and_money_is_independent(
         actor=actor,
         action="add",
         amount="500",
+        operation_id=uuid4(),
     )
     change_paid_amount(
         festival_id=festival.pk,
@@ -86,6 +88,7 @@ def test_any_existing_tariff_is_frozen_and_money_is_independent(
         actor=actor,
         action="subtract",
         amount="500",
+        operation_id=uuid4(),
     )
     assert app.fee_locks.get().pk == lock.pk
     periods[index].amount = 999

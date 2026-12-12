@@ -248,6 +248,7 @@ class FestivalAdmin(ModelAdmin):
             "unfold/forms/js/trix/trix.js",
             "unfold/forms/js/trix.config.js",
             "admin/editors/schema_controls.js",
+            "shared/application_form.js",
             "admin/editors/schema_editor.js",
             "admin/admin_confirmation_dialog.js",
         )

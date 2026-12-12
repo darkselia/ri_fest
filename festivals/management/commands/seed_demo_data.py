@@ -24,6 +24,25 @@ from billing.models import AuditEvent, FeeLock
 from content.models import PageBlock
 from festivals.models import Festival, OrganizerTeam
 
+
+def validate_demo_links(festival):
+    checks = (
+        ApplicationAnswer.objects.filter(application__festival=festival).exclude(
+            field__festival=festival
+        ),
+        ApplicationServiceSelection.objects.filter(
+            application__festival=festival
+        ).exclude(option__field__festival=festival),
+        FeeLock.objects.filter(application__festival=festival).exclude(
+            field__festival=festival
+        ),
+    )
+    if any(query.exists() for query in checks):
+        raise CommandError(
+            "Демо-данные содержат связи с другим фестивалем; изменения отменены."
+        )
+
+
 PEOPLE = [
     ("Алексей", "Смирнов"),
     ("Мария", "Иванова"),
@@ -661,6 +680,7 @@ class Command(BaseCommand):
                             "financial_snapshot_current",
                         )
                     )
+                validate_demo_links(festival)
                 self.stdout.write(f"Создан фестиваль и анкеты: {name}")
 
         self.stdout.write(self.style.SUCCESS("Демо-данные подготовлены."))

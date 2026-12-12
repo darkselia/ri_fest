@@ -3,6 +3,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from festivals.models import Festival
 from festivals.services import (
@@ -128,3 +130,23 @@ def test_incomplete_and_past_drafts_stay_mutable(draft, organizer, now, dates):
 def test_guard_rejects_naive_time(draft):
     with pytest.raises(ValueError, match="timezone-aware"):
         assert_festival_mutable(draft, at=datetime(2030, 1, 1))
+
+
+def test_synchronization_processes_festivals_in_bounded_batches(draft, monkeypatch):
+    monkeypatch.setattr("festivals.services.SYNC_BATCH_SIZE", 2)
+    ids = []
+    for index in range(5):
+        festival = Festival.objects.create(
+            team=draft.team,
+            name=f"Фестиваль {index}",
+            status="open",
+            start_date=draft.start_date,
+            end_date=draft.end_date,
+            published_at=datetime(2030, 1, 1, tzinfo=UTC),
+        )
+        ids.append(festival.pk)
+    with CaptureQueriesContext(connection) as queries:
+        assert sync_festival_states(at=ARCHIVE_AT) == 5
+    assert Festival.objects.filter(pk__in=ids, status="archived").count() == 5
+    batch_queries = [q for q in queries if "LIMIT 2" in q["sql"].upper()]
+    assert len(batch_queries) >= 3

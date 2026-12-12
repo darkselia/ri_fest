@@ -18,9 +18,7 @@
             </ul>
         </div>
     {% endif %}
-    <form class="application-form"
-          data-application-form
-          onsubmit="return false">
+    <form class="application-form" data-application-form>
         {{ preview_form.non_field_errors }}
         {% include "components/forms/application_fields.html" %}
         <p class="application-total">
@@ -34,6 +32,5 @@
                 data-validate-preview>Проверить заполнение на сервере</button>
     </form>
 </main>
-<script src="{% static 'shared/application_form.js' %}"></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -33,6 +34,7 @@ pytestmark = pytest.mark.django_db
 
 def pay(case, action="add", amount="1000.00", **kwargs):
     actor, _, festival, app, _ = case
+    kwargs.setdefault("operation_id", uuid4())
     return change_paid_amount(
         festival_id=festival.pk,
         application_id=app.pk,
@@ -163,6 +165,7 @@ def test_actor_and_owner_permissions(billing_case, django_user_model, role):
             actor=actor,
             action="add",
             amount=1,
+            operation_id=uuid4(),
         )
 
 
@@ -176,6 +179,7 @@ def test_festival_must_match(billing_case):
             actor=actor,
             action="add",
             amount=1,
+            operation_id=uuid4(),
         )
 
 

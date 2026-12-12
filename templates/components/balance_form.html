@@ -1,5 +1,8 @@
 <div class="financial-summary"
      data-balance
+     data-balance-due-label="{{ balance.labels.due }}"
+     data-balance-overpaid-label="{{ balance.labels.overpaid }}"
+     data-balance-settled-label="{{ balance.labels.settled }}"
      data-paid-kopecks="{{ balance_paid_kopecks|default:0 }}">
     {% if not hide_finance_heading %}<h3>Стоимость и оплата</h3>{% endif %}
     <dl class="financial-summary__groups">
@@ -47,6 +50,6 @@
     <p class="application-total"><span>{% if show_balance %}Стоимость участия{% else %}Предварительная стоимость{% endif %}</span><output data-application-total
                                                                                                                                           data-fixed-kopecks="{{ hidden_kopecks|default:0 }}">{{ service_total|floatformat:"2g" }} ₽</output></p>
     {% if show_balance %}
-        {% include "components/financial_balance.html" with paid=balance_paid due=balance_due overpaid=balance_overpaid only %}
+        {% include "components/financial_balance.html" with paid=balance_paid balance=balance only %}
     {% endif %}
 </div>

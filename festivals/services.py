@@ -9,15 +9,18 @@ from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
+from django.db.models import Max, Prefetch, Q, prefetch_related_objects
 from django.utils import timezone
 
-from applications.models import Application, FormField
+from applications.models import Application, ApplicationServiceSelection, FormField
 
-from .access import require_management, selectable_teams
+from .access import require_management, require_management_locked, selectable_teams
 from .models import Festival
 
 EDITABLE_FIELDS = ("name", "start_date", "end_date", "timezone")
 CONFIRMATION_SALT = "festivals.confirm-action"
+SYNC_BATCH_SIZE = 500
+ARCHIVE_PREFETCH_BATCH_SIZE = 500
 
 
 class FestivalActionConflict(ValidationError):
@@ -155,19 +158,44 @@ def _return_to_drafts(applications, at):
         in (Application.Status.ACTIVE, Application.Status.ARCHIVED)
     ]
     if ids:
+        from notifications.services import cancel_draft_emails
+
         Application.objects.filter(pk__in=ids).update(
             status=Application.Status.DRAFT, was_submitted=True, updated_at=at
         )
+        cancel_draft_emails(ids)
     return len(ids)
 
 
 def _archive_applications(festival, applications, at, *, evaluated_at):
     from billing.calculator import make_snapshot
+    from billing.models import FeeLock
 
-    for application in applications:
-        if (
-            application.was_submitted or application.status != Application.Status.DRAFT
-        ) and not application.financial_snapshot_current:
+    pending = [
+        application
+        for application in applications
+        if (application.was_submitted or application.status != Application.Status.DRAFT)
+        and (
+            not application.financial_snapshot_current
+            or application.financial_snapshot is None
+        )
+    ]
+    if pending:
+        prefetch_related_objects([festival], "form_fields__fee_periods")
+    for start in range(0, len(pending), ARCHIVE_PREFETCH_BATCH_SIZE):
+        batch = pending[start : start + ARCHIVE_PREFETCH_BATCH_SIZE]
+        prefetch_related_objects(
+            batch,
+            Prefetch(
+                "service_selections",
+                queryset=ApplicationServiceSelection.objects.select_related(
+                    "option__field"
+                ),
+            ),
+            Prefetch("fee_locks", queryset=FeeLock.objects.select_related("field")),
+        )
+
+        for application in batch:
             application.festival = festival
             application.financial_snapshot = make_snapshot(
                 application, at=evaluated_at, saved_at=at
@@ -199,9 +227,24 @@ def synchronize_locked_festival(festival, *, at):
     if status == Festival.Status.ARCHIVED:
         from billing.calculator import calendar_cutoff
 
+        if festival.status == Festival.Status.ARCHIVED:
+            incomplete = (
+                (Q(was_submitted=True) | ~Q(status=Application.Status.DRAFT))
+                & (
+                    Q(financial_snapshot_current=False)
+                    | Q(financial_snapshot__isnull=True)
+                )
+            ) | Q(status=Application.Status.ACTIVE, owner__isnull=False)
+            applications = list(
+                Application.objects.select_for_update()
+                .filter(incomplete, festival=festival)
+                .order_by("pk")
+            )
+        else:
+            applications = _applications(festival)
         _archive_applications(
             festival,
-            _applications(festival),
+            applications,
             at,
             evaluated_at=calendar_cutoff(festival),
         )
@@ -288,6 +331,11 @@ def festival_action_preview(festival_id, *, actor, action, changes=None, at=None
                 for item in applications
             ),
             "total_application_count": len(applications),
+            "anonymized_application_count": sum(
+                item.owner_id is None for item in applications
+            )
+            if action == "unpublish" and festival.status != Festival.Status.DRAFT
+            else 0,
             "confirmation": signing.dumps(data, salt=CONFIRMATION_SALT),
         }
 
@@ -339,9 +387,12 @@ def save_festival(festival_id, *, actor, changes, at=None, confirmation=None):
         )
         now = moment(at)
         actor = get_user_model().objects.select_for_update().get(pk=actor.pk)
-        require_permission(actor, "change" if festival_id else "add")
+        if not actor.is_active or not actor.has_perm(
+            f"festivals.{'change' if festival_id else 'add'}_festival"
+        ):
+            raise PermissionDenied
         if festival_id:
-            require_management(actor, festival)
+            require_management_locked(actor, festival)
         team_id = changes.get("team_id", festival.team_id)
         if festival_id and team_id != festival.team_id and not actor.is_superuser:
             raise PermissionDenied
@@ -429,6 +480,12 @@ def _confirmed_action(festival_id, *, actor, action, confirmation, at):
                 )
             else:
                 _return_to_drafts(applications, now)
+                if festival.status != Festival.Status.DRAFT:
+                    Application.objects.filter(
+                        pk__in=[
+                            item.pk for item in applications if item.owner_id is None
+                        ]
+                    ).delete()
             target = (
                 Festival.Status.DRAFT
                 if action == "unpublish"
@@ -472,18 +529,27 @@ def delete_festival(festival_id, *, actor, confirmation=None, at=None):
 
 def sync_festival_states(*, at=None):
     changed = 0
-    ids = list(
-        Festival.objects.filter(status__in=["open", "running"])
-        .order_by("pk")
-        .values_list("pk", flat=True)
-    )
-    for festival_id in ids:
-        with transaction.atomic():
-            festival = (
-                Festival.objects.select_for_update().filter(pk=festival_id).first()
-            )
-            if festival is None:
-                continue
-            # The state may have changed while this worker waited for the lock.
-            changed += synchronize_locked_festival(festival, at=moment(at))
+    candidates = Festival.objects.filter(status__in=["open", "running"])
+    last_id = candidates.aggregate(max_id=Max("pk"))["max_id"]
+    if last_id is None:
+        return changed
+    after_id = 0
+    while True:
+        ids = list(
+            candidates.filter(pk__gt=after_id, pk__lte=last_id)
+            .order_by("pk")
+            .values_list("pk", flat=True)[:SYNC_BATCH_SIZE]
+        )
+        if not ids:
+            break
+        after_id = ids[-1]
+        for festival_id in ids:
+            with transaction.atomic():
+                festival = (
+                    Festival.objects.select_for_update().filter(pk=festival_id).first()
+                )
+                if festival is None:
+                    continue
+                # The state may have changed while this worker waited for the lock.
+                changed += synchronize_locked_festival(festival, at=moment(at))
     return changed

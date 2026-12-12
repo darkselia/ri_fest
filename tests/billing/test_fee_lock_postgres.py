@@ -1,8 +1,12 @@
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from functools import partial
+from threading import Event
+from uuid import uuid4
 
 import pytest
-from django.db import connection
+from django.core.exceptions import PermissionDenied
+from django.db import close_old_connections, connection, transaction
 
 from accounts.services import delete_account
 from applications.models import FeePeriod
@@ -49,6 +53,52 @@ def test_concurrent_fee_decisions_reject_stale_state(billing_case, fees):
     assert billing_case[3].fee_locks.count() == 1
 
 
+def test_membership_revocation_blocks_fee_decision(billing_case, fees):
+    actor, _, _, app, _ = billing_case
+    fee, periods = fees
+    command = lock_command(billing_case, fee, periods[0])
+    group = actor.groups.get()
+    started = Event()
+
+    def decide():
+        close_old_connections()
+        try:
+            started.set()
+            with pytest.raises(PermissionDenied):
+                command()
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with transaction.atomic():
+            actor.groups.remove(group)
+            result = pool.submit(decide)
+            assert started.wait(timeout=10)
+        result.result(timeout=15)
+    assert not app.fee_locks.exists()
+
+
+def test_noop_schema_save_racing_fee_lock_keeps_period_ids(billing_case, fees):
+    actor, _, festival, application, _ = billing_case
+    fee, periods = fees
+    old_ids = [period["id"] for period in fee_state(application, fee)["periods"]]
+    rows = export_schema(festival)
+    row = next(item for item in rows if item["id"] == fee.pk)
+    for period in row["fee_periods"]:
+        period["amount"] = str(int(Decimal(period["amount"])))
+    changes = {"_schema": rows, "_schema_revision": schema_revision(festival)}
+    assert race(
+        [
+            lock_command(billing_case, fee, periods[0]),
+            partial(save_festival, festival.pk, actor=actor, changes=changes),
+        ]
+    ) == ["ok", "ok"]
+    assert [
+        period["id"] for period in fee_state(application, fee)["periods"]
+    ] == old_ids
+    assert application.fee_locks.get().amount == 100
+
+
 @pytest.mark.parametrize("change", ["cancel", "price", "archive", "payment", "owner"])
 def test_fee_decision_serializes_with_other_commands(billing_case, fees, change):
     actor, owner, festival, app, _ = billing_case
@@ -81,6 +131,7 @@ def test_fee_decision_serializes_with_other_commands(billing_case, fees, change)
             actor=actor,
             action="add",
             amount="500",
+            operation_id=uuid4(),
         )
     else:
         operation = partial(

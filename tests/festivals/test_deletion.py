@@ -100,8 +100,11 @@ def test_confirmed_transition_returns_owned_applications_only(
         )
         assert record.created_at == original["created_at"]
         assert record.owner_id == owner.pk
-    anonymous.refresh_from_db()
-    assert anonymous.status == "active" and anonymous.owner_id is None
+    if action == "unpublish" and state != "draft":
+        assert not Application.objects.filter(pk=anonymous.pk).exists()
+    else:
+        anonymous.refresh_from_db()
+        assert anonymous.status == "active" and anonymous.owner_id is None
     draft.refresh_from_db()
     assert draft.status == ("draft" if action == "unpublish" else "archived")
     after = list(Application.objects.order_by("pk").values())
@@ -110,6 +113,92 @@ def test_confirmed_transition_returns_owned_applications_only(
             operation(draft.pk, actor=organizer, confirmation=preview["confirmation"])
     operation(draft.pk, actor=organizer, confirmation=token(draft, organizer, action))
     assert list(Application.objects.order_by("pk").values()) == after
+
+
+def test_unpublish_deletes_anonymized_history_and_preserves_owned_withdrawals(
+    draft, organizer, now, django_user_model
+):
+    from billing.models import AuditEvent, FeeLock
+    from notifications.models import NotificationDelivery, NotificationEvent
+
+    publish_festival(draft.pk, actor=organizer)
+    owner = django_user_model.objects.create_user("ri-unpublish-owner@example.invalid")
+    withdrawn = Application.objects.create(
+        owner=owner, festival=draft, status="withdrawn"
+    )
+    other_festival = Festival.objects.create(name="Другой фестиваль")
+    other = Application.objects.create(
+        festival=other_festival, status="withdrawn", anonymized_at=now
+    )
+    field = FormField.objects.create(
+        festival=draft, field_type="datefee", label="Взнос"
+    )
+    service = FormField.objects.create(
+        festival=draft, field_type="service", label="Услуга"
+    )
+    option = ServiceOption.objects.create(field=service, label="Место", price=100)
+    records = [
+        Application.objects.create(
+            festival=draft, status=status, anonymized_at=now, paid_amount=100
+        )
+        for status in ("active", "withdrawn", "archived")
+    ]
+    application = records[0]
+    selection = ApplicationServiceSelection.objects.create(
+        application=application, option=option
+    )
+    lock = FeeLock.objects.create(
+        application=application, field=field, amount=100, locked_at=now
+    )
+    audit = AuditEvent.objects.create(
+        application=application, actor=organizer, action="add", before=0, after=100
+    )
+    event = NotificationEvent.objects.create(
+        application=application, event_type="updated"
+    )
+    delivery = NotificationDelivery.objects.create(
+        event=event, recipient=organizer, channel="email"
+    )
+    preview = festival_action_preview(draft.pk, actor=organizer, action="unpublish")
+    assert preview["anonymized_application_count"] == 3
+    assert Application.objects.filter(pk__in=[item.pk for item in records]).count() == 3
+
+    unpublish_festival(draft.pk, actor=organizer, confirmation=preview["confirmation"])
+
+    assert not Application.objects.filter(pk__in=[item.pk for item in records]).exists()
+    assert not ApplicationServiceSelection.objects.filter(pk=selection.pk).exists()
+    assert not FeeLock.objects.filter(pk=lock.pk).exists()
+    assert not AuditEvent.objects.filter(pk=audit.pk).exists()
+    assert not NotificationEvent.objects.filter(pk=event.pk).exists()
+    assert not NotificationDelivery.objects.filter(pk=delivery.pk).exists()
+    assert Application.objects.filter(pk=other.pk).exists()
+    withdrawn.refresh_from_db()
+    assert withdrawn.status == "withdrawn" and withdrawn.owner_id == owner.pk
+
+
+def test_unpublish_rolls_back_when_anonymized_deletion_fails(
+    draft, organizer, now, django_user_model, monkeypatch
+):
+    from applications.models import ApplicationQuerySet
+
+    publish_festival(draft.pk, actor=organizer)
+    owner = django_user_model.objects.create_user("ri-rollback@example.invalid")
+    active = Application.objects.create(owner=owner, festival=draft, status="active")
+    anonymous = Application.objects.create(
+        festival=draft, status="withdrawn", anonymized_at=now
+    )
+    confirmation = token(draft, organizer, "unpublish")
+
+    def fail(_queryset):
+        raise RuntimeError("synthetic deletion failure")
+
+    monkeypatch.setattr(ApplicationQuerySet, "delete", fail)
+    with pytest.raises(RuntimeError, match="synthetic"):
+        unpublish_festival(draft.pk, actor=organizer, confirmation=confirmation)
+    active.refresh_from_db()
+    draft.refresh_from_db()
+    assert active.status == "active" and draft.status == "open"
+    assert Application.objects.filter(pk=anonymous.pk).exists()
 
 
 def test_permanent_delete_preserves_users_and_other_festivals(
