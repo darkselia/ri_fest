@@ -16,7 +16,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
         title.id = "admin-confirmation-dialog-title";
         dialog.setAttribute("aria-labelledby", title.id);
     }
-    requestAnimationFrame(() => cancel?.focus());
+    requestAnimationFrame(() => requestAnimationFrame(() => cancel?.focus()));
 });
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -45,11 +45,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 credentials: "same-origin",
             });
             if (response.status === 200) {
+                const html = await response.text();
                 if (JSON.stringify(Array.from(new FormData(form).entries())) !== original) {
                     queueMicrotask(() => form.requestSubmit(submitter));
                     return;
                 }
-                target.innerHTML = await response.text();
+                target.innerHTML = html;
                 window.htmx.process(target);
                 window.Alpine.initTree(target);
                 window.Alpine.$data(target).openModal = true;

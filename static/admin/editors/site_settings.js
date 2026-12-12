@@ -1,7 +1,7 @@
 window.addEventListener("load", () => {
-    let pendingUploads = 0;
+    const uploads = new Set();
     document.getElementById("sitesettings_form").addEventListener("submit", event => {
-        if (!pendingUploads) return;
+        if (!uploads.size) return;
         event.preventDefault();
         window.alert("Дождитесь завершения загрузки файла.");
     });
@@ -12,9 +12,23 @@ window.addEventListener("load", () => {
         const upload = container.querySelector("[data-site-image-upload]");
         const clear = container.querySelector("[data-site-image-clear]");
         const file = container.querySelector("[data-site-image-file]");
+        const cancel = container.parentElement.querySelector("[data-site-image-cancel]");
         const status = container.nextElementSibling;
         const addLink = document.getElementById(`add_${select.id}`);
+        let job = null;
+        const cancelUpload = () => {
+            if (!job) return;
+            const current = job;
+            job = null;
+            uploads.delete(current);
+            current.controller.abort();
+            upload.disabled = false;
+            cancel.hidden = true;
+            file.value = "";
+            status.textContent = "Загрузка отменена. Файл мог сохраниться в разделе «Файлы».";
+        };
         const refresh = () => {
+            if (job && select.value !== job.value) cancelUpload();
             const id = select.value;
             preview.hidden = !id;
             empty.hidden = Boolean(id);
@@ -25,19 +39,30 @@ window.addEventListener("load", () => {
             preview.hidden = true;
             empty.hidden = false;
         });
-        select.addEventListener("change", refresh);
-        window.django?.jQuery(select).on("change", refresh);
+        if (typeof window.django?.jQuery === "function") window.django.jQuery(select).on("change", refresh);
+        else select.addEventListener("change", refresh);
+        cancel.addEventListener("click", cancelUpload);
         if (addLink && !select.disabled) {
             upload.hidden = false;
             upload.addEventListener("click", () => file.click());
-            file.addEventListener("change", async () => {
+            file.addEventListener("change", async event => {
+                event.stopImmediatePropagation();
                 if (!file.files.length) return;
+                const current = {
+                    controller: new AbortController(),
+                    value: select.value
+                };
+                job = current;
+                uploads.add(current);
                 upload.disabled = true;
+                cancel.hidden = false;
                 status.textContent = "Загружаем файл…";
-                pendingUploads++;
                 try {
                     const data = await window.uploadContentFile(container.dataset.uploadUrl, file.files[0], "image",
-                        document.querySelector('#sitesettings_form [name="csrfmiddlewaretoken"]').value);
+                        document.querySelector('#sitesettings_form [name="csrfmiddlewaretoken"]').value, current.controller.signal);
+                    if (job !== current) return;
+                    job = null;
+                    uploads.delete(current);
                     document.querySelectorAll("[data-site-image-select] select:not(:disabled)").forEach(other => {
                         other.add(new Option(data.name, data.id));
                     });
@@ -47,13 +72,18 @@ window.addEventListener("load", () => {
                     }));
                     status.textContent = "Файл добавлен в раздел «Файлы».";
                 } catch (error) {
+                    if (job !== current) return;
                     status.textContent = error.message || "Не удалось загрузить файл.";
                 } finally {
-                    pendingUploads--;
-                    upload.disabled = false;
-                    file.value = "";
+                    if (!job || job === current) {
+                        if (job === current) job = null;
+                        uploads.delete(current);
+                        upload.disabled = false;
+                        cancel.hidden = true;
+                        file.value = "";
+                    }
                 }
-            });
+            }, true);
         }
         clear.addEventListener("click", () => {
             select.value = "";

@@ -11,5 +11,7 @@
     {% if show_notice %}
         {% include "components/notice.html" with name="preview" error=True only %}
     {% endif %}
-    <iframe title="{{ frame_title }}" data-preview-frame></iframe>
+    <iframe title="{{ frame_title }}"
+            data-preview-frame
+            sandbox="allow-same-origin"></iframe>
 </dialog>

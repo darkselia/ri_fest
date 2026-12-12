@@ -1,17 +1,12 @@
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", function init() {
     const field = document.querySelector('[name="blocks"]');
     const outline = document.querySelector("[data-block-outline]");
     const editor = document.querySelector("[data-block-editor]");
     if (!field || !outline || !editor) return;
+    if (!window.schemaControls.guardArray(field, document.getElementById("content-editor"), init)) return;
     const fileOptions = document.getElementById("block-file-options").content.querySelector("select");
     const festivalOptions = document.getElementById("block-festival-options").content.querySelector("select");
-    let blocks;
-    try {
-        blocks = JSON.parse(field.value || "[]");
-    } catch (_) {
-        blocks = [];
-    }
-    if (!Array.isArray(blocks)) blocks = [];
+    const blocks = JSON.parse(field.value || "[]");
     const error = document.querySelector("[data-block-validation-error]")?.textContent.trim() || "";
     const errorBlock = blocks[Number(error.match(/Блок (\d+)/)?.[1]) - 1];
     let selected = errorBlock ?? blocks[0];
@@ -25,9 +20,17 @@ document.addEventListener("DOMContentLoaded", () => {
         table: "Таблица",
         festival: "Фестиваль"
     };
-    let pendingUploads = 0;
+    const uploads = new Map();
+    const uploadNotice = document.querySelector("[data-page-upload-notice]");
+    const cancelUpload = block => {
+        const current = uploads.get(block);
+        if (!current) return;
+        uploads.delete(block);
+        current.controller.abort();
+        uploadNotice.textContent = "Загрузка отменена. Файл мог сохраниться в разделе «Файлы».";
+    };
     document.getElementById("page_form").addEventListener("submit", event => {
-        if (!pendingUploads) return;
+        if (!uploads.size) return;
         event.preventDefault();
         window.alert("Дождитесь завершения загрузки файла.");
     });
@@ -155,6 +158,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const kind = card.querySelector('[data-field="kind"]');
         kind.value = block.kind;
         kind.addEventListener("change", () => {
+            cancelUpload(block);
             block.kind = kind.value;
             save();
             render();
@@ -210,27 +214,46 @@ document.addEventListener("DOMContentLoaded", () => {
                 const uploadButton = button("Загрузить с устройства", "upload_file", () => upload.click());
                 card.querySelector("[data-upload-button]").replaceWith(uploadButton);
                 const status = card.querySelector("[data-upload-status]");
-                upload.addEventListener("change", async () => {
-                    if (!upload.files.length) return;
+                if (uploads.has(block)) {
                     uploadButton.disabled = true;
                     status.textContent = "Загружаем файл…";
-                    pendingUploads++;
+                    status.after(button("Отменить загрузку", null, () => {
+                        cancelUpload(block);
+                        render();
+                    }));
+                }
+                upload.addEventListener("change", async event => {
+                    event.stopImmediatePropagation();
+                    if (!upload.files.length) return;
+                    const file = upload.files[0];
+                    const job = {
+                        controller: new AbortController(),
+                        kind: block.kind
+                    };
+                    uploads.set(block, job);
+                    uploadNotice.textContent = "";
+                    render();
                     try {
-                        const data = await window.uploadContentFile(uploadUrl, upload.files[0], block.kind === "festival" ? "image" : block.kind,
-                            document.querySelector('#page_form [name="csrfmiddlewaretoken"]').value);
+                        const data = await window.uploadContentFile(uploadUrl, file, job.kind === "festival" ? "image" : job.kind,
+                            document.querySelector('#page_form [name="csrfmiddlewaretoken"]').value, job.controller.signal);
+                        if (uploads.get(block) !== job || !blocks.includes(block) || block.kind !== job.kind) return;
+                        uploads.delete(block);
                         const option = new Option(data.name, data.id);
-                        option.dataset.filename = upload.files[0].name;
+                        option.dataset.filename = file.name;
                         fileOptions.add(option);
                         block.file_id = String(data.id);
                         save();
+                        uploadNotice.textContent = "Файл добавлен в раздел «Файлы» и выбран для блока.";
                         render();
                     } catch (error) {
-                        status.textContent = error.message || "Не удалось загрузить файл.";
-                        uploadButton.disabled = false;
+                        if (uploads.get(block) !== job) return;
+                        uploads.delete(block);
+                        uploadNotice.textContent = error.message || "Не удалось загрузить файл.";
+                        render();
                     } finally {
-                        pendingUploads--;
+                        if (uploads.get(block) === job) uploads.delete(block);
                     }
-                });
+                }, true);
             }
             const description = card.querySelector("[data-image-description]");
             description.hidden = !["image", "festival"].includes(block.kind);
@@ -268,20 +291,32 @@ document.addEventListener("DOMContentLoaded", () => {
                 render();
             }),
             button("Удалить блок", "delete", () => {
+                cancelUpload(block);
                 blocks.splice(index, 1);
                 if (selected === block) selected = blocks[Math.max(0, index - 1)];
                 save();
                 render();
             })
         );
-        if (fileSelect && window.django?.jQuery?.fn.djangoCustomSelect2) {
-            window.django.jQuery(fileSelect).djangoCustomSelect2().on("change", () => {
+        if (fileSelect) {
+            const selectFile = () => {
+                if (String(block.file_id ?? "") === fileSelect.value) return;
+                const wasUploading = uploads.has(block);
+                cancelUpload(block);
                 block.file_id = fileSelect.value;
                 save();
-            });
-            const selection = fileSelect.nextElementSibling?.querySelector(".select2-selection");
-            selection?.setAttribute("aria-label", "Файл");
-            if (block.kind !== "festival") selection?.setAttribute("aria-required", "true");
+                if (wasUploading) render();
+            };
+            if (typeof window.django?.jQuery === "function") {
+                const widget = window.django.jQuery(fileSelect);
+                if (window.django.jQuery.fn?.djangoCustomSelect2) {
+                    widget.djangoCustomSelect2();
+                    const selection = fileSelect.nextElementSibling?.querySelector(".select2-selection");
+                    selection?.setAttribute("aria-label", "Файл");
+                    if (block.kind !== "festival") selection?.setAttribute("aria-required", "true");
+                }
+                widget.on("change", selectFile);
+            } else fileSelect.addEventListener("change", selectFile);
         }
     }
     document.querySelector("[data-block-add]").addEventListener("click", () => {
@@ -298,9 +333,13 @@ document.addEventListener("DOMContentLoaded", () => {
         save();
         render();
     });
-    document.querySelector("[data-page-copy]")?.addEventListener("click", async () => {
-        const url = document.querySelector("[data-page-copy-source]").value;
-        if (!url) return;
+    document.querySelector("[data-page-copy]")?.addEventListener("click", async event => {
+        const trigger = event.currentTarget;
+        const source = document.querySelector("[data-page-copy-source]");
+        const url = source.value;
+        if (!url || trigger.disabled) return;
+        trigger.disabled = true;
+        source.disabled = true;
         try {
             const response = await fetch(url, {
                 credentials: "same-origin"
@@ -315,16 +354,32 @@ document.addEventListener("DOMContentLoaded", () => {
             render();
         } catch (_) {
             window.alert("Не удалось скопировать блоки. Проверьте доступ и количество блоков.");
+        } finally {
+            trigger.disabled = false;
+            source.disabled = false;
         }
     });
     const preview = document.querySelector("[data-page-preview]");
     const dialog = document.getElementById("page-preview");
+    dialog.querySelector("iframe").addEventListener("load", event => {
+        const doc = event.currentTarget.contentDocument;
+        window.initContentTables(doc);
+        doc.addEventListener("click", click => {
+            if (click.target.closest("a")) click.preventDefault();
+        });
+    });
+    let previewVersion = 0;
+    dialog.addEventListener("cancel", () => {
+        previewVersion += 1;
+    });
     preview.addEventListener("click", async () => {
-        if (pendingUploads) {
+        if (uploads.size) {
             window.alert("Дождитесь завершения загрузки файла.");
             return;
         }
         save();
+        const requestVersion = ++previewVersion;
+        const wasOpen = dialog.open;
         const payload = new FormData(document.getElementById("page_form"));
         payload.set("blocks", JSON.stringify(blocks));
         try {
@@ -333,17 +388,23 @@ document.addEventListener("DOMContentLoaded", () => {
                 body: payload,
                 credentials: "same-origin"
             });
+            const html = await response.text();
+            if (requestVersion !== previewVersion || (wasOpen && !dialog.open)) return;
             if (!response.ok) {
-                window.alert(await response.text());
+                window.alert(html);
                 return;
             }
-            dialog.querySelector("iframe").srcdoc = await response.text();
-            dialog.showModal();
+            dialog.querySelector("iframe").srcdoc = html;
+            if (!dialog.open) dialog.showModal();
         } catch (_) {
+            if (requestVersion !== previewVersion || (wasOpen && !dialog.open)) return;
             window.alert("Не удалось открыть предпросмотр. Проверьте соединение.");
         }
     });
-    dialog.querySelector("[data-preview-close]").onclick = () => dialog.close();
+    dialog.querySelector("[data-preview-close]").onclick = () => {
+        previewVersion += 1;
+        dialog.close();
+    };
     desktop.addEventListener("change", render);
     render();
 });

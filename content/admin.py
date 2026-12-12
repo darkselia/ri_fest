@@ -727,6 +727,7 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
                 js=(
                     "admin/admin_confirmation_dialog.js",
                     "admin/editors/schema_controls.js",
+                    "site/content_tables.js",
                     "admin/editors/content_page.js",
                     "admin/editors/content_blocks.js",
                 ),

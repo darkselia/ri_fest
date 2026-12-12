@@ -1,3 +1,8 @@
+.site-image-select-wrap {
+    width: 100%;
+    min-width: 0;
+}
+
 .site-image-select {
     display: flex;
     align-items: center;
@@ -56,11 +61,11 @@
     font-size: 18px;
 }
 
-.related-widget-wrapper:has(.site-image-select) > div:not(.site-image-select) {
+.related-widget-wrapper:has(.site-image-select) > div:not(.site-image-select-wrap) {
     display: none;
 }
 
-.site-image-select [hidden] {
+.site-image-select-wrap [hidden] {
     display: none !important;
 }
 

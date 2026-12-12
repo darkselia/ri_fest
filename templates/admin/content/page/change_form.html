@@ -13,6 +13,7 @@
         </summary>
         <div class="p-4">
             <p>Изменения блоков появятся на сайте после публикации страницы.</p>
+            <p data-page-upload-notice class="text-subtle" role="status"></p>
             {% if adminform.form.blocks.errors %}
                 <div data-block-validation-error>
                     {% include "components/notice.html" with text=adminform.form.blocks.errors error=True only %}
