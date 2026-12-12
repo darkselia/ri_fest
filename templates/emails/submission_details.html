@@ -4,5 +4,5 @@
 {% if organizer_name %}
     {% include "emails/detail.html" with label="Организатор" value=organizer_name icon=row_icons.person %}
 {% endif %}
-{% include "emails/detail.html" with label="Статус" value=status icon=row_icons.tag badge=active %}
+{% include "emails/detail.html" with label="Статус при событии" value=status icon=row_icons.tag badge=active %}
 {% include "emails/detail.html" with label="Дата отправки" value=event_date icon=row_icons.clock normal=True last=True %}

@@ -142,12 +142,6 @@ class EmailChangeForm(forms.Form):
     def clean_new_email(self):
         return User.objects.normalize_email(self.cleaned_data["new_email"])
 
-    def clean_current_password(self):
-        password = self.cleaned_data["current_password"]
-        if not self.user.check_password(password):
-            raise forms.ValidationError("Текущий пароль неверен.")
-        return password
-
 
 class AccountDeletionForm(forms.Form):
     current_password = forms.CharField(
@@ -159,12 +153,6 @@ class AccountDeletionForm(forms.Form):
     def __init__(self, *args, user, **kwargs):
         self.user = user
         super().__init__(*args, **kwargs)
-
-    def clean_current_password(self):
-        password = self.cleaned_data["current_password"]
-        if not self.user.check_password(password):
-            raise forms.ValidationError("Текущий пароль неверен.")
-        return password
 
 
 class AccountCreationForm(UserCreationForm):

@@ -1,17 +1,25 @@
+from io import StringIO
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.core.management import call_command
 from django.utils import timezone
 
 from applications.services import save_application
-from notifications.email import send_email_delivery
 from notifications.models import (
     NotificationDelivery,
     NotificationEvent,
     NotificationSubscription,
 )
+from notifications.outbox import process_notification_outbox
 
 pytestmark = [pytest.mark.django_db, pytest.mark.postgres]
+
+
+@pytest.fixture(autouse=True)
+def no_wait_for_mail_rendering_tests(settings):
+    settings.NOTIFICATION_UPDATE_DELAY_SECONDS = 0
 
 
 def test_superuser_without_membership_receives_subscribed_team(cabinet, settings):
@@ -32,7 +40,9 @@ def test_superuser_without_membership_receives_subscribed_team(cabinet, settings
         actor=owner, festival_id=festival.pk, data=data, submit=True
     )
     delivery = NotificationDelivery.objects.get(event__application=app, recipient=admin)
-    assert send_email_delivery(delivery.pk) == "sent"
+    process_notification_outbox()
+    delivery.refresh_from_db()
+    assert delivery.status == "sent"
     assert mail.outbox[0].to == [admin.email]
 
 
@@ -63,9 +73,9 @@ def test_email_changes_and_revoked_subscription(cabinet, settings, client):
     data[f"field_{field.pk}"] = "Новый ответ"
     save_application(actor=owner, application_id=app.pk, data=data)
     delivery = NotificationDelivery.objects.get(event__event_type="updated")
-    data[f"field_{field.pk}"] = "Позднее изменение"
-    save_application(actor=owner, application_id=app.pk, data=data)
-    assert send_email_delivery(delivery.pk) == "sent"
+    process_notification_outbox()
+    delivery.refresh_from_db()
+    assert delivery.status == "sent"
     assert len(mail.outbox) == 1
     assert f"Изменено: {field.label}" in mail.outbox[0].body
     assert "Старый ответ" not in mail.outbox[0].body
@@ -79,11 +89,16 @@ def test_email_changes_and_revoked_subscription(cabinet, settings, client):
         client.get(f"/admin/applications/application/{app.pk}/change/").status_code
         == 200
     )
-    assert send_email_delivery(delivery.pk) == "sent"
+    process_notification_outbox()
     assert len(mail.outbox) == 1
+    data[f"field_{field.pk}"] = "Позднее изменение"
+    save_application(actor=owner, application_id=app.pk, data=data)
     subscription.delete()
     other = NotificationDelivery.objects.exclude(pk=delivery.pk).get()
-    assert send_email_delivery(other.pk) == "skipped"
+    process_notification_outbox()
+    other.refresh_from_db()
+    assert other.status == "skipped"
+    assert len(mail.outbox) == 1
 
 
 def test_mailpit_receives_notification(cabinet, settings):
@@ -91,8 +106,6 @@ def test_mailpit_receives_notification(cabinet, settings):
     from urllib.parse import urlencode
     from urllib.request import urlopen
     from uuid import uuid4
-
-    from notifications.outbox import process_notification_outbox
 
     settings.SITE_URL = settings.SITE_URL or "http://localhost:8081"
     settings.MAILERS = {
@@ -175,9 +188,10 @@ def test_smtp_failure_is_saved_without_sensitive_details(
         raise OSError("secret SMTP password")
 
     monkeypatch.setattr(EmailMessage, "send", fail)
-    assert send_email_delivery(delivery.pk) == "failed"
+    process_notification_outbox()
     delivery.refresh_from_db()
-    assert delivery.attempts == 1 and "secret" not in delivery.last_error
+    assert delivery.status == "pending" and delivery.attempts == 1
+    assert "secret" not in delivery.last_error
     app.refresh_from_db()
     assert app.status == "active"
     client.force_login(recipient)
@@ -193,7 +207,7 @@ def test_smtp_failure_is_saved_without_sensitive_details(
 
 
 @pytest.mark.django_db(transaction=True)
-def test_parallel_send_does_not_duplicate(cabinet, settings):
+def test_manual_command_and_worker_do_not_duplicate(cabinet, settings):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
@@ -226,14 +240,24 @@ def test_parallel_send_does_not_duplicate(cabinet, settings):
     delivery = NotificationDelivery.objects.get(event__application=app)
     barrier = Barrier(2)
 
-    def send():
+    def send(process):
         close_old_connections()
-        barrier.wait(timeout=10)
-        result = send_email_delivery(delivery.pk)
-        close_old_connections()
-        return result
+        try:
+            barrier.wait(timeout=10)
+            process()
+        finally:
+            close_old_connections()
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = [pool.submit(send) for _ in range(2)]
-        assert [future.result(timeout=20) for future in futures] == ["sent", "sent"]
+        futures = [
+            pool.submit(send, process_notification_outbox),
+            pool.submit(
+                send,
+                lambda: call_command("process_notification_outbox", stdout=StringIO()),
+            ),
+        ]
+        for future in futures:
+            future.result(timeout=20)
+    delivery.refresh_from_db()
+    assert delivery.status == "sent" and delivery.attempts == 1
     assert len(mail.outbox) == 1

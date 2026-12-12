@@ -1,15 +1,13 @@
+from zoneinfo import ZoneInfo
+
 from django.conf import settings
-from django.contrib.auth import get_user_model
-from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
 from applications.models import Application
 from content.email import email_message
-from festivals.models import Festival
 
-from .channels import available_channels
-from .models import NotificationDelivery, NotificationEvent, NotificationSubscription
+from .models import NotificationEvent
 
 
 def build_email(deliveries, *, dispatch_id=None):
@@ -67,8 +65,15 @@ def build_email(deliveries, *, dispatch_id=None):
             if item.event.actor_id and item.event.actor_id != app.owner_id
         )
     )
-    event_date = timezone.localtime(deliveries[-1].event.created_at).strftime(
-        "%d.%m.%Y, %H:%M"
+    festival_zone = app.festival.timezone
+    event_time = timezone.localtime(
+        deliveries[-1].event.created_at, ZoneInfo(festival_zone)
+    )
+    event_date = f"{event_time:%d.%m.%Y, %H:%M} ({festival_zone})"
+    status = (
+        Application.Status.WITHDRAWN
+        if event_type == types.WITHDRAWN
+        else Application.Status.ACTIVE
     )
     link = settings.SITE_URL + reverse(
         "admin:applications_application_change", args=[app.pk]
@@ -93,7 +98,7 @@ def build_email(deliveries, *, dispatch_id=None):
     if event_type == types.UPDATED:
         lines.append(f"Изменено: {changed_fields}")
     else:
-        lines.append(f"Статус: {app.get_status_display()}")
+        lines.append(f"Статус при событии: {status.label}")
     lines.extend([f"Дата события: {event_date}", "", f"Открыть анкету: {link}"])
     return email_message(
         f"{festival}: {action}",
@@ -110,8 +115,8 @@ def build_email(deliveries, *, dispatch_id=None):
             "participant_email": app.owner.email,
             "organizer_name": actors,
             "actor_unknown": event.actor_id is None,
-            "status": app.get_status_display(),
-            "active": app.status == Application.Status.ACTIVE,
+            "status": status.label,
+            "active": status == Application.Status.ACTIVE,
             "event_date": event_date,
             "changed_fields": changed_fields,
         },
@@ -120,63 +125,3 @@ def build_email(deliveries, *, dispatch_id=None):
         if dispatch_id is not None
         else None,
     )
-
-
-def send_email_delivery(delivery_id):
-    delivery = NotificationDelivery.objects.select_related("event__application").get(
-        pk=delivery_id
-    )
-    application_id = delivery.event.application_id
-    festival_id = delivery.event.application.festival_id
-    with transaction.atomic():
-        festival = Festival.objects.select_for_update().get(pk=festival_id)
-        user = (
-            get_user_model().objects.select_for_update().get(pk=delivery.recipient_id)
-        )
-        application = Application.objects.select_for_update().get(pk=application_id)
-        delivery = NotificationDelivery.objects.select_for_update().get(pk=delivery_id)
-        if (
-            delivery.channel != "email"
-            or delivery.status != "pending"
-            or delivery.dispatch_id
-        ):
-            return delivery.status
-        allowed = (
-            festival.team_id is not None
-            and user.is_active
-            and user.is_staff
-            and user.email_verified_at
-            and user.pk != delivery.event.actor_id
-            and application.owner_id is not None
-            and application.status != Application.Status.DRAFT
-            and (
-                user.is_superuser
-                or user.groups.filter(pk=festival.team.group_id).exists()
-            )
-            and "email" in available_channels(user)
-            and NotificationSubscription.objects.filter(
-                user=user,
-                team_id=festival.team_id,
-                event_type=delivery.event.event_type,
-                channel="email",
-            ).exists()
-            and user.has_perm("applications.view_application")
-        )
-        if not allowed:
-            delivery.status = "skipped"
-            delivery.last_error = "Получатель или подписка недоступны."
-            delivery.save(update_fields=["status", "last_error"])
-            return delivery.status
-        delivery.attempts += 1
-        try:
-            sent = build_email([delivery]).send()
-            if not sent:
-                raise RuntimeError("No messages sent")
-        except Exception as error:
-            delivery.status = "failed"
-            delivery.last_error = f"Ошибка отправки ({type(error).__name__})."
-        else:
-            delivery.status = "sent"
-            delivery.last_error = ""
-        delivery.save(update_fields=["status", "attempts", "last_error"])
-        return delivery.status

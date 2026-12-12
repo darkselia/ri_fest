@@ -73,5 +73,7 @@ class NotificationDeliveryAdmin(NotificationReadOnlyAdmin):
             super()
             .get_queryset(request)
             .exclude(event__application__status="draft")
-            .select_related("event", "recipient")
+            .select_related(
+                "event", "recipient", "dispatch", "event__application__festival"
+            )
         )

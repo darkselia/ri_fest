@@ -1,18 +1,15 @@
 import pytest
 from django.contrib.auth.models import Group
-from django.core import signing
 from django.urls import reverse
+from django.utils import timezone
 
 from festivals.models import OrganizerTeam
-from notifications.channels import team_enabled
 from notifications.models import NotificationSubscription
 
 pytestmark = pytest.mark.django_db
 
 
 def test_email_detected_from_configuration_and_verification(settings, organizer):
-    from django.utils import timezone
-
     from notifications.channels import available_channels, configured_channels
 
     settings.SITE_URL = ""
@@ -55,8 +52,6 @@ def test_single_team_and_permissions(client, organizer, django_user_model):
 def test_superuser_without_teams_can_manage_notifications(
     client, django_user_model, settings
 ):
-    from django.utils import timezone
-
     settings.SITE_URL = "http://localhost:8081"
     user = django_user_model.objects.create_superuser(
         "admin@example.invalid", "password", email_verified_at=timezone.now()
@@ -112,11 +107,9 @@ def test_team_selection_and_stale_membership(client, organizer, monkeypatch, set
             "pk", flat=True
         )
     )
-    snapshot = signing.dumps(
-        {"teams": sorted(current), "channels": ["email"]}, salt="notifications.matrix"
-    )
     client.force_login(organizer)
     url = reverse("notifications:preferences")
+    snapshot = client.get(url).context["snapshot"]
     assert (
         client.post(
             url,
@@ -132,9 +125,21 @@ def test_team_selection_and_stale_membership(client, organizer, monkeypatch, set
         user=organizer, team_id=other
     ).exists()
     assert NotificationSubscription.objects.filter(user=organizer, team=team).exists()
+    snapshot = client.get(url).context["snapshot"]
     organizer.groups.remove(group)
-    assert team_enabled(organizer, other)
-    assert not team_enabled(organizer, team.pk)
+    response = client.get(url)
+    assert [table["team"].pk for table in response.context["tables"]] == [other]
+    current_token = response.context["snapshot"]
+    assert (
+        client.post(
+            url,
+            {
+                "subscriptions": [f"{team.pk}:first_submission:email"],
+                "snapshot": current_token,
+            },
+        ).status_code
+        == 409
+    )
     organizer.groups.add(group)
     another_group = Group.objects.create(name="Новая команда")
     OrganizerTeam.objects.create(group=another_group)
@@ -217,7 +222,7 @@ def test_multiple_channels_and_unavailable_choice(
 
 @pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
-def test_concurrent_saves_create_one_preference(organizer, monkeypatch, settings):
+def test_concurrent_saves_reject_one_stale_preference(client, organizer, settings):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
@@ -225,45 +230,101 @@ def test_concurrent_saves_create_one_preference(organizer, monkeypatch, settings
     from django.db import close_old_connections
     from django.test import Client
 
-    from notifications import channels
-
-    class Channel:
-        label = "Email"
-
-        def configured(self):
-            return True
-
-        def available(self, user):
-            return True
-
-    monkeypatch.setattr(channels, "CHANNELS", {"email": Channel()})
-
-    group = Group.objects.create(name="Другая команда")
-    OrganizerTeam.objects.create(group=group)
-    organizer.groups.add(group)
-    team_ids = list(
-        OrganizerTeam.objects.filter(group__in=organizer.groups.all()).values_list(
-            "pk", flat=True
-        )
-    )
-    snapshot = signing.dumps(
-        {"teams": sorted(team_ids), "channels": ["email"]}, salt="notifications.matrix"
-    )
+    settings.SITE_URL = "http://localhost:8081"
+    organizer.email_verified_at = timezone.now()
+    organizer.save(update_fields=["email_verified_at"])
+    team = OrganizerTeam.objects.get(group__in=organizer.groups.all())
+    client.force_login(organizer)
+    url = reverse("notifications:preferences")
+    snapshot = client.get(url).context["snapshot"]
     barrier = Barrier(2)
 
-    def save():
+    def save(event_type):
         close_old_connections()
-        client = Client()
-        client.force_login(get_user_model().objects.get(pk=organizer.pk))
-        barrier.wait(timeout=10)
-        response = client.post(
-            reverse("notifications:preferences"),
-            {"subscriptions": [f"{team_ids[0]}:updated:email"], "snapshot": snapshot},
-        )
-        close_old_connections()
-        return response.status_code
+        try:
+            tab = Client()
+            tab.force_login(get_user_model().objects.get(pk=organizer.pk))
+            barrier.wait(timeout=10)
+            return tab.post(
+                url,
+                {
+                    "subscriptions": [f"{team.pk}:{event_type}:email"],
+                    "snapshot": snapshot,
+                },
+            ).status_code
+        finally:
+            close_old_connections()
 
+    events = ["updated", "withdrawn"]
     with ThreadPoolExecutor(max_workers=2) as executor:
-        results = list(executor.map(lambda _: save(), range(2)))
-    assert results == [302, 302]
-    assert NotificationSubscription.objects.filter(user=organizer).count() == 1
+        results = list(executor.map(save, events))
+    assert sorted(results) == [302, 409]
+    assert (
+        NotificationSubscription.objects.get(user=organizer).event_type
+        == events[results.index(302)]
+    )
+
+
+def test_stale_tab_shows_current_selection_and_preserves_unchanged_rows(
+    client, organizer, settings
+):
+    settings.SITE_URL = "http://localhost:8081"
+    organizer.email_verified_at = timezone.now()
+    organizer.save(update_fields=["email_verified_at"])
+    team = OrganizerTeam.objects.get(group__in=organizer.groups.all())
+    existing = NotificationSubscription.objects.create(
+        user=organizer, team=team, event_type="updated", channel="email"
+    )
+    client.force_login(organizer)
+    url = reverse("notifications:preferences")
+    first = client.get(url).context["snapshot"]
+    second = client.get(url).context["snapshot"]
+    selection = [f"{team.pk}:updated:email", f"{team.pk}:withdrawn:email"]
+    assert (
+        client.post(url, {"snapshot": first, "subscriptions": selection}).status_code
+        == 302
+    )
+    conflict = client.post(url, {"snapshot": second, "subscriptions": []})
+    assert conflict.status_code == 409
+    assert "Настройки уже изменились" in conflict.text
+    assert {
+        cell["value"]
+        for row in conflict.context["tables"][0]["rows"]
+        for cell in row["cells"]
+        if cell["checked"]
+    } == set(selection)
+    assert (
+        client.post(
+            url,
+            {"snapshot": conflict.context["snapshot"], "subscriptions": selection[:1]},
+        ).status_code
+        == 302
+    )
+    assert NotificationSubscription.objects.get(user=organizer).pk == existing.pk
+
+
+@pytest.mark.postgres
+@pytest.mark.django_db(transaction=True)
+def test_get_preferences_does_not_wait_for_user_lock(
+    client, organizer, django_user_model
+):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import close_old_connections, connection, transaction
+
+    client.force_login(organizer)
+    url = reverse("notifications:preferences")
+
+    def read():
+        close_old_connections()
+        try:
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute("SET LOCAL lock_timeout = '1s'")
+                return client.get(url).status_code
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=1) as executor, transaction.atomic():
+        django_user_model.objects.select_for_update().get(pk=organizer.pk)
+        assert executor.submit(read).result(timeout=10) == 200

@@ -326,14 +326,19 @@ def test_admin_block_cancels_pending_activation(
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "mail_result", [0, OSError("private@example.invalid token-secret")]
+)
 def test_mail_failure_keeps_account_usable_without_logging_secret(
-    signup, client, caplog, settings
+    signup, client, caplog, settings, mail_result
 ):
     settings.EMAIL_VERIFICATION_REQUIRED = False
-    with patch(
-        "django.core.mail.EmailMessage.send",
-        side_effect=OSError("private@example.invalid token-secret"),
-    ):
+    send_options = (
+        {"side_effect": mail_result}
+        if isinstance(mail_result, Exception)
+        else {"return_value": mail_result}
+    )
+    with patch("django.core.mail.EmailMessage.send", **send_options):
         response = signup()
     assert response.status_code == 302
     user = User.objects.get()

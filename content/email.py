@@ -62,12 +62,18 @@ def email_colors():
         "success-bg",
         "success-text",
     )
-    return {
-        name.replace("-", "_"): re.search(
-            rf"--color-{name}:\s*(#[0-9a-fA-F]{{3,8}})\s*;", light_theme
-        ).group(1)
-        for name in names
-    }
+    colors = {}
+    for name in names:
+        match = re.search(
+            rf"--color-{name}:\s*(#(?:[0-9a-fA-F]{{8}}|[0-9a-fA-F]{{6}}|[0-9a-fA-F]{{4}}|[0-9a-fA-F]{{3}}))\s*;",
+            light_theme,
+        )
+        if match is None:
+            raise ValueError(
+                f"Для писем требуется HEX-цвет --color-{name} в светлой теме static/shared/theme.css."
+            )
+        colors[name.replace("-", "_")] = match.group(1)
+    return colors
 
 
 def email_message(

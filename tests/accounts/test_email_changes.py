@@ -209,11 +209,17 @@ def test_legacy_confirmation_status_greeting_and_resend_keep_access(
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("required", [False, True])
+@pytest.mark.parametrize("mail_result", [0, OSError("synthetic")])
 def test_mail_failure_preserves_mode_and_allows_retry(
-    change, client, member, settings, required
+    change, client, member, settings, required, mail_result
 ):
     settings.EMAIL_VERIFICATION_REQUIRED = required
-    with patch("django.core.mail.EmailMessage.send", side_effect=OSError("synthetic")):
+    send_options = (
+        {"side_effect": mail_result}
+        if isinstance(mail_result, Exception)
+        else {"return_value": mail_result}
+    )
+    with patch("django.core.mail.EmailMessage.send", **send_options):
         response = change()
     assert "Не удалось отправить письмо" in client.get(response.url).text
     member.refresh_from_db()

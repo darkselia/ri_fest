@@ -16,6 +16,34 @@ from accounts.services import (
 from content.models import ContentFile, SiteSettings
 
 
+@pytest.mark.parametrize(
+    "replacement", ["--color-accent-renamed:", "--color-accent: var(--other);"]
+)
+def test_email_colors_report_invalid_required_token(settings, tmp_path, replacement):
+    import re
+
+    from content.email import email_colors
+
+    source = (settings.BASE_DIR / "static/shared/theme.css").read_text(encoding="utf-8")
+    changed, count = re.subn(
+        r"--color-accent:\s*#[0-9a-fA-F]+\s*;", replacement, source, count=1
+    )
+    assert count == 1
+    path = tmp_path / "static/shared/theme.css"
+    path.parent.mkdir(parents=True)
+    path.write_text(changed, encoding="utf-8")
+    settings.BASE_DIR = tmp_path
+    with pytest.raises(ValueError, match="--color-accent"):
+        email_colors()
+
+
+def test_email_colors_read_current_theme(settings):
+    from content.email import email_colors
+
+    css = (settings.BASE_DIR / "static/shared/theme.css").read_text(encoding="utf-8")
+    assert f"--color-accent: {email_colors()['accent']};" in css
+
+
 @pytest.mark.django_db
 @pytest.mark.postgres
 def test_account_email_design_uses_site_settings(settings, django_user_model, client):

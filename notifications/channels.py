@@ -12,11 +12,6 @@ class EmailChannel:
     def available(self, user):
         return bool(user.email_verified_at)
 
-    def send(self, delivery):
-        from .email import send_email_delivery
-
-        return send_email_delivery(delivery.pk)
-
     def send_dispatch(self, dispatch, deliveries):
         from .email import build_email
 
@@ -36,23 +31,3 @@ def available_channels(user):
         for code, channel in configured_channels().items()
         if channel.available(user)
     }
-
-
-def selected_channels(user, preference=None):
-    channels = available_channels(user)
-    if preference is None or not preference.channels_configured:
-        return {"email"} & channels.keys()
-    return set(preference.channels.values_list("channel", flat=True)) & channels.keys()
-
-
-def team_enabled(user, team_id, preference=None):
-    from .access import notification_teams
-
-    team_ids = set(notification_teams(user).values_list("pk", flat=True))
-    if team_id not in team_ids:
-        return False
-    return (
-        len(team_ids) == 1
-        or preference is None
-        or not preference.muted_teams.filter(pk=team_id).exists()
-    )
