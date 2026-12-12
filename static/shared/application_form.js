@@ -1,10 +1,12 @@
-(() => {
+window.initApplicationForm = (document) => {
     "use strict";
     const form = document.querySelector("[data-application-form]");
-    let dirty = false;
-    form?.addEventListener("input", () => {
-        dirty = true;
-    });
+    const answers = () => JSON.stringify([...form.querySelectorAll('input[name^="field_"], select[name^="field_"], textarea[name^="field_"]')].map(field => {
+        if (["checkbox", "radio"].includes(field.type)) return field.checked;
+        if (field.multiple) return [...field.selectedOptions].map(option => option.value);
+        return field.value;
+    }));
+    let initialAnswers;
     document.querySelectorAll("[data-auto-select] select").forEach(select => {
         const panel = select.form.querySelector("[data-festival-switch]");
         let previous = select.value;
@@ -26,7 +28,7 @@
             }
         });
         select.addEventListener("change", () => {
-            if (dirty && panel) {
+            if (form && answers() !== initialAnswers && panel) {
                 selected = select.value;
                 select.value = previous;
                 panel.hidden = false;
@@ -39,14 +41,18 @@
     });
     if (!form) return;
     const output = document.querySelector("[data-application-total]");
-    if (!output) return;
-    const balance = output.closest("[data-balance]");
+    const balance = output?.closest("[data-balance]");
+    const initiallyDisabled = new WeakSet(
+        [...form.querySelectorAll('[data-service-group] input[type="checkbox"][data-kopecks]')]
+        .filter(box => box.disabled)
+    );
     const costGroups = new Map([...(balance?.querySelectorAll("[data-cost-group]") ?? [])]
         .map(group => [group.dataset.costGroup, group]));
     const costFees = new Map([...(balance?.querySelectorAll("[data-cost-fee]") ?? [])]
         .map(fee => [fee.dataset.costFee, fee]));
     const money = value => `${(value / 100n).toLocaleString("ru-RU")},${(value % 100n).toString().padStart(2, "0")} ₽`;
     const update = () => {
+        if (!output) return;
         let total = BigInt(output.dataset.fixedKopecks || "0");
         form.querySelectorAll("[data-date-fee-kopecks]").forEach(block => {
             const amount = BigInt(block.dataset.dateFeeKopecks);
@@ -77,9 +83,9 @@
         const result = balance?.querySelector("[data-balance-result]");
         if (result) {
             const paid = BigInt(balance.dataset.paidKopecks || "0");
-            result.dataset.balanceState = total > paid ? "due" : paid > total ? "overpaid" : "paid";
+            result.dataset.balanceState = total > paid ? "due" : paid > total ? "overpaid" : "settled";
             balance.querySelector("[data-balance-paid]").textContent = money(paid);
-            result.querySelector("span").textContent = total > paid ? "К доплате" : paid > total ? "Переплата" : "Полностью оплачено";
+            result.querySelector("span").textContent = total > paid ? balance.dataset.balanceDueLabel : paid > total ? balance.dataset.balanceOverpaidLabel : balance.dataset.balanceSettledLabel;
             result.querySelector("strong").textContent = total > paid ? money(total - paid) : paid > total ? money(paid - total) : "";
         }
     };
@@ -89,11 +95,12 @@
         boxes.forEach(box => {
             if (!box.dataset.optOut) {
                 if (optedOut) box.checked = false;
-                box.disabled = optedOut;
+                box.disabled = initiallyDisabled.has(box) || optedOut;
             }
         });
     };
     form.querySelectorAll("[data-service-group]").forEach(refusal);
+    initialAnswers = answers();
     form.addEventListener("change", event => {
         const group = event.target.closest("[data-service-group]");
         if (group) refusal(group);
@@ -101,4 +108,5 @@
     });
     form.addEventListener("fees-updated", update);
     update();
-})();
+};
+window.initApplicationForm(document);

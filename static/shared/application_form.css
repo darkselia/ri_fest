@@ -282,7 +282,8 @@
     color: var(--color-info-text);
 }
 
-.financial-summary__balance[data-balance-state=paid] {
+.financial-summary__balance[data-balance-state=paid],
+.financial-summary__balance[data-balance-state=settled] {
     color: var(--color-success-text);
 }
 
