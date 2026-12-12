@@ -36,6 +36,17 @@ def require_management(user, festival):
     user = users.first()
     if user is None:
         raise PermissionDenied
+    _check_management(user, festival)
+
+
+def require_management_locked(user, festival):
+    """The caller must hold a row lock on this freshly loaded user."""
+    if not connection.in_atomic_block:
+        raise RuntimeError("A locked user requires an active transaction.")
+    _check_management(user, festival)
+
+
+def _check_management(user, festival):
     if not managed_festivals(user).filter(pk=festival.pk).exists():
         raise PermissionDenied
 

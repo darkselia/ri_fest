@@ -101,6 +101,10 @@ def delete_account(user_id, *, actor, password):
         LogEntry.objects.filter(
             content_type=ContentType.objects.get_for_model(User), object_id=str(user_id)
         ).update(object_repr="Удалённый аккаунт", change_message="Аккаунт удалён.")
+        LogEntry.objects.filter(
+            content_type=ContentType.objects.get_for_model(Application),
+            object_id__in=[str(application.pk) for application in applications],
+        ).update(object_repr="Анкета удалённого аккаунта")
         if current_actor.pk != target.pk:
             LogEntry.objects.create(
                 user=current_actor,
@@ -148,7 +152,7 @@ def send_account_email(
     data=None,
 ):
     try:
-        email_message(
+        sent = email_message(
             subject,
             body,
             recipient,
@@ -159,6 +163,9 @@ def send_account_email(
             template=template,
             data=data,
         ).send()
+        if sent <= 0:
+            logger.error("Account email delivery failed (no messages sent).")
+            return False
         return True
     except Exception as error:
         # SMTP exceptions can contain addresses and credentials; don't log their text.

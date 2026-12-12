@@ -1,5 +1,7 @@
 import re
 from datetime import date
+from decimal import Decimal
+from io import BytesIO
 
 import pytest
 from django.contrib.admin.models import CHANGE, LogEntry
@@ -13,6 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
+from openpyxl import load_workbook
 
 from accounts.models import User
 from accounts.services import (
@@ -22,8 +25,20 @@ from accounts.services import (
     send_email_change_confirmation,
     verification_token,
 )
-from applications.models import Application, ApplicationQuerySet
+from applications.models import (
+    Application,
+    ApplicationAnswer,
+    ApplicationQuerySet,
+    ApplicationServiceSelection,
+    FeePeriod,
+    FormField,
+    ServiceOption,
+)
+from billing.calculator import make_snapshot
+from billing.models import AuditEvent, FeeLock
 from festivals.models import Festival
+from notifications.models import NotificationDelivery, NotificationEvent
+from notifications.outbox import allowed
 
 pytestmark = pytest.mark.django_db
 PASSWORD = "synthetic-account-password-42"
@@ -94,6 +109,130 @@ def test_self_deletion_anonymizes_history_revokes_current_and_invalidates_access
     replacement = User.objects.create_user(email, PASSWORD)
     assert replacement.pk != original_id
     assert not Application.objects.for_owner(replacement).exists()
+
+
+def test_deletion_preserves_financial_history_and_cleans_personal_data(
+    client, member, history, superuser
+):
+    marker = "Вымышленный участник marker@example.invalid"
+    draft, active, archived = history
+    field = FormField.objects.create(
+        festival=active.festival, field_type="text", label="Имя участника"
+    )
+    service = FormField.objects.create(
+        festival=active.festival, field_type="service", label="Проживание"
+    )
+    option = ServiceOption.objects.create(field=service, label="Место", price=250)
+    fee = FormField.objects.create(
+        festival=active.festival, field_type="datefee", label="Взнос"
+    )
+    FeePeriod.objects.create(field=fee, amount=Decimal("120.00"))
+    ApplicationAnswer.objects.create(application=active, field=field, value=marker)
+    ApplicationServiceSelection.objects.create(application=active, option=option)
+    FeeLock.objects.create(
+        application=active,
+        field=fee,
+        amount=Decimal("120.00"),
+        locked_at=timezone.now(),
+    )
+    active.paid_amount = Decimal("100.00")
+    active.was_submitted = True
+    active.save(update_fields=["paid_amount", "was_submitted"])
+    archived.financial_snapshot = make_snapshot(archived, at=timezone.now())
+    archived.financial_snapshot_current = True
+    archived.save(update_fields=["financial_snapshot", "financial_snapshot_current"])
+    saved_snapshot = archived.financial_snapshot
+    payment = AuditEvent.objects.create(
+        application=active, actor=member, action="add", before=0, after=100
+    )
+    event = NotificationEvent.objects.create(
+        application=active,
+        actor=member,
+        event_type="updated",
+        changes=[{"field": marker}],
+    )
+    delivery = NotificationDelivery.objects.create(
+        event=event, recipient=superuser, channel="email"
+    )
+    other = Application.objects.create(
+        owner=superuser, festival=active.festival, status="active"
+    )
+    ApplicationAnswer.objects.create(
+        application=other, field=field, value="Другой участник"
+    )
+    other_event = NotificationEvent.objects.create(
+        application=other,
+        actor=member,
+        event_type="updated",
+        changes=[{"field": "Вопрос"}],
+    )
+    own_delivery = NotificationDelivery.objects.create(
+        event=other_event, recipient=member, channel="email"
+    )
+    application_type = ContentType.objects.get_for_model(Application)
+    application_logs = [
+        LogEntry.objects.create(
+            user=superuser,
+            content_type=application_type,
+            object_id=str(item.pk),
+            object_repr=marker,
+            action_flag=CHANGE,
+            change_message="Внесено: 100.00",
+        )
+        for item in (draft, active, archived)
+    ]
+    other_log = LogEntry.objects.create(
+        user=superuser,
+        content_type=application_type,
+        object_id=str(other.pk),
+        object_repr="Другая анкета",
+        action_flag=CHANGE,
+    )
+
+    delete_account(member.pk, actor=member, password=PASSWORD)
+
+    assert not Application.objects.filter(pk=draft.pk).exists()
+    active.refresh_from_db()
+    archived.refresh_from_db()
+    assert active.owner_id is None and active.status == "withdrawn"
+    assert archived.owner_id is None and archived.status == "archived"
+    assert not active.answers.exists()
+    assert active.paid_amount == Decimal("100.00")
+    assert active.service_selections.get().option == option
+    assert active.fee_locks.get().amount == Decimal("120.00")
+    assert archived.financial_snapshot == saved_snapshot
+    payment.refresh_from_db()
+    assert payment.actor_id is None and payment.after == Decimal("100.00")
+    event.refresh_from_db()
+    assert event.actor_id is None and event.changes == []
+    delivery.refresh_from_db()
+    assert not allowed(delivery)
+    other_event.refresh_from_db()
+    assert other_event.actor_id is None and other_event.changes == [{"field": "Вопрос"}]
+    assert not NotificationDelivery.objects.filter(pk=own_delivery.pk).exists()
+    for entry in application_logs:
+        entry.refresh_from_db()
+        assert entry.object_repr == "Анкета удалённого аккаунта"
+        assert entry.change_message == "Внесено: 100.00"
+    other_log.refresh_from_db()
+    assert other_log.object_repr == "Другая анкета"
+    assert other.answers.get().value == "Другой участник"
+
+    client.force_login(superuser)
+    for url, params in (
+        (reverse("admin:applications_application_changelist"), {"export": "all"}),
+        (
+            reverse("admin:applications_application_answers"),
+            {"festival": active.festival_id, "export": "all"},
+        ),
+    ):
+        response = client.get(url, params)
+        assert response.status_code == 200
+        sheet = load_workbook(BytesIO(response.content)).active
+        values = [str(cell) for row in sheet.values for cell in row if cell is not None]
+        assert all(
+            marker not in value and member.email not in value for value in values
+        )
 
 
 @pytest.mark.parametrize("role", ["member", "organizer", "superuser"])

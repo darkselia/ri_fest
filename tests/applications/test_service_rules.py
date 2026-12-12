@@ -84,6 +84,28 @@ def test_single_service_rejects_multiple_values_and_has_no_default(cabinet):
     assert not form.is_valid()
 
 
+def test_hidden_service_can_only_be_kept_when_previously_selected(cabinet):
+    _, _, festival, _, price, option = cabinet
+    option.is_active = False
+    option.save(update_fields=["is_active"])
+    rows = export_schema(festival)
+    name = f"field_{price.pk}"
+    data = {name: [str(option.pk)]}
+
+    new_selection = TemplatePreviewForm(
+        rows, data=data, preview=False, require_complete=False
+    )
+    assert not new_selection.is_valid()
+    retained_selection = TemplatePreviewForm(
+        rows,
+        data=data,
+        answers={price.pk: [str(option.pk)]},
+        preview=False,
+        require_complete=False,
+    )
+    assert retained_selection.is_valid()
+
+
 def test_hiding_requires_current_confirmation_and_preserves_answers(
     cabinet, django_user_model
 ):

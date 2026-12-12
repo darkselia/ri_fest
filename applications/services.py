@@ -91,14 +91,16 @@ def application_form(festival, application=None, *, data=None, require_complete=
 
 def application_form_context(form, application=None):
     """Prepare displayed subtotals and saved hidden services for both interfaces."""
+    from billing.calculator import calc_application_total, payment_balance
+    from billing.presentation import balance_presentation, present_financial_totals
+
+    at = form.evaluated_at if form is not None else None
     if (
         application is not None
         and application.pk
         and (application.was_submitted or application.status != "draft")
-        and get_effective_status(application.festival) == "archived"
+        and get_effective_status(application.festival, at=at) == "archived"
     ):
-        from billing.calculator import calc_application_total
-
         if form is not None:
             form.entries = [
                 entry
@@ -106,7 +108,9 @@ def application_form_context(form, application=None):
                 if entry["kind"] not in ("service", "service1", "datefee")
             ]
         return {
-            "financial_totals": calc_application_total(application),
+            "financial_totals": present_financial_totals(
+                calc_application_total(application, at=at)
+            ),
             "show_balance": True,
         }
     hidden = (
@@ -155,6 +159,7 @@ def application_form_context(form, application=None):
         )
         total += entry["subtotal"]
     paid = application.paid_amount if application and application.pk else Decimal("0")
+    due, overpaid = payment_balance(total, paid)
     return {
         "hidden_selections": hidden,
         "hidden_kopecks": int(hidden_total * 100),
@@ -164,8 +169,16 @@ def application_form_context(form, application=None):
         "services_subtotal": total - fee_total,
         "balance_paid": paid,
         "balance_paid_kopecks": int(paid * 100),
-        "balance_due": max(total - paid, Decimal("0")),
-        "balance_overpaid": max(paid - total, Decimal("0")),
+        "balance_due": due,
+        "balance_overpaid": overpaid,
+        "balance": balance_presentation(due, overpaid),
+        "financial_unavailable": bool(
+            application
+            and application.festival.status == "draft"
+            and any(entry.get("fee_error") for entry in form.entries)
+        )
+        if form is not None
+        else False,
         "show_balance": bool(
             application
             and application.pk
@@ -269,9 +282,9 @@ def _save_application(
                 or not employee.has_perm(f"applications.{permission}_application")
             ):
                 raise PermissionDenied
-            from festivals.access import require_management, require_visibility
+            from festivals.access import require_management_locked, require_visibility
 
-            require_management(employee, festival)
+            require_management_locked(employee, festival)
             current = locked_users.get(owner_id)
             if current is None or not current.is_active:
                 raise PermissionDenied("Аккаунт владельца недоступен.")
@@ -519,10 +532,10 @@ def withdraw_application(
             current = None
         if current is None:
             raise PermissionDenied
-        from festivals.access import require_management, require_visibility
+        from festivals.access import require_management_locked, require_visibility
 
         if organizer:
-            require_management(current, festival)
+            require_management_locked(current, festival)
         else:
             require_visibility(current, festival)
         if organizer and (

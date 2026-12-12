@@ -1,6 +1,7 @@
 from datetime import date
 
 from django import forms
+from django.utils import timezone
 from django.utils.safestring import mark_safe
 from unfold.widgets import (
     UnfoldAdminCheckboxSelectMultipleWidget,
@@ -111,6 +112,7 @@ class TemplatePreviewForm(forms.Form):
         )
         self.entries = []
         self.stale = {}
+        self.evaluated_at = at if at is not None else timezone.now()
         answers = answers or {}
         use_admin = preview and not public
         for i, row in enumerate(rows):
@@ -130,7 +132,9 @@ class TemplatePreviewForm(forms.Form):
 
                 try:
                     entry["fee"] = fee_schedule(
-                        row.get("fee_periods", []), timezone_name=timezone_name, at=at
+                        row.get("fee_periods", []),
+                        timezone_name=timezone_name,
+                        at=self.evaluated_at,
                     )
                     entry["fee"]["kopecks"] = int(entry["fee"]["amount"] * 100)
                 except forms.ValidationError as error:

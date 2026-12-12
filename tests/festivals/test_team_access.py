@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 from django.contrib.auth.models import Group, Permission
@@ -115,6 +116,7 @@ def test_cross_team_payment_and_admin_are_rejected(client, teams):
             actor=organizer,
             action="add",
             amount=Decimal("100"),
+            operation_id=uuid4(),
         )
     application.refresh_from_db()
     assert application.paid_amount == 0

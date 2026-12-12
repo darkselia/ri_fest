@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
 from threading import Event
+from uuid import uuid4
 
 import pytest
 from django.contrib.auth.models import Group, Permission
@@ -56,6 +57,7 @@ def test_membership_revocation_is_serialized_with_payment(django_user_model):
                     actor=organizer,
                     action="add",
                     amount=Decimal("100"),
+                    operation_id=uuid4(),
                 )
         finally:
             close_old_connections()

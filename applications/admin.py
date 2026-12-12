@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.helpers import AdminForm
@@ -42,8 +44,9 @@ from unfold.widgets import (
 
 from billing.admin_fees import FeeLockAdminMixin
 from billing.calculator import calc_application_total
-from billing.forms import PaymentForm
-from billing.models import AuditEvent, FeeLock
+from billing.forms import PaymentForm, financial_form_errors
+from billing.models import AuditEvent, FeeLock, PaymentOperation
+from billing.presentation import balance_presentation
 from billing.registry import (
     SnapshotFeeLocked,
     SnapshotServiceSelected,
@@ -54,6 +57,10 @@ from festivals.access import managed_festivals
 from festivals.models import Festival
 from festivals.services import get_effective_status
 
+from .admin_versions import (
+    advance_financial_answer_version,
+    read_financial_answer_version,
+)
 from .answer_table import prepare_answer_table
 from .export import FIXED_COLUMNS, export_filename, export_xlsx
 from .models import (
@@ -804,6 +811,9 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             queryset = queryset.filter(
                 festival__in=managed_festivals(request.user, apply_preference=True)
             )
+            selected = request.GET.get("festival__id__exact", "")
+            if selected.isdecimal():
+                queryset = queryset.filter(festival_id=int(selected))
             queryset = annotate_registry(queryset)
             queryset = queryset.prefetch_related(
                 Prefetch(
@@ -874,10 +884,14 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
 
     @admin.display(description="Сумма", ordering="registry_total")
     def total_display(self, obj):
+        if obj.registry_total is None:
+            return "Недоступно"
         return self.money(obj.registry_total)
 
     @admin.display(description="Итого", ordering="registry_balance")
     def balance_display(self, obj):
+        if obj.registry_total is None:
+            return "Недоступно"
         if obj.registry_due:
             return format_html(
                 '<span class="application-balance application-balance--due">Долг<br>{}</span>',
@@ -957,39 +971,43 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             pk=pk,
         )
 
-    def payment_version(self, request, obj):
+    def payment_version(self, request, obj, *, operation_id=None):
         return signing.dumps(
             {
                 "actor": request.user.pk,
                 "application": obj.pk,
                 "festival": obj.festival_id,
                 "audit_id": obj.payment_audit_id,
+                "operation_id": operation_id or str(uuid4()),
             },
             salt="billing.admin",
         )
 
-    def payment_response(self, request, obj, form, *, status=200, **result):
+    def payment_response(
+        self, request, obj, form, *, status=200, operation_id=None, **result
+    ):
         current = self.payment_object(request, obj.pk)
         totals = calc_application_total(current)
-        balance = (
-            f"К доплате: {number_format(totals['due'], decimal_pos=2, force_grouping=True)} ₽"
-            if totals["due"]
-            else f"Переплата: {number_format(totals['overpaid'], decimal_pos=2, force_grouping=True)} ₽"
-            if totals["overpaid"]
-            else "Полностью оплачено"
-        )
+        balance = balance_presentation(totals["due"], totals["overpaid"])
         return JsonResponse(
             {
                 "amount_display": number_format(
                     current.paid_amount, decimal_pos=2, force_grouping=True
                 ),
                 "paid_kopecks": str(int(current.paid_amount * 100)),
-                "balance_display": balance,
-                "payment_version": self.payment_version(request, current),
+                "balance_state": balance["state"],
+                "balance_label": balance["label"],
+                "balance_amount_display": balance["amount_display"],
+                "balance_display": ": ".join(
+                    part
+                    for part in (balance["label"], balance["amount_display"])
+                    if part
+                ),
+                "payment_version": self.payment_version(
+                    request, current, operation_id=operation_id
+                ),
                 "can_change_payment": self.can_change_payment(request, current),
-                "errors": [
-                    str(error) for errors in form.errors.values() for error in errors
-                ],
+                "errors": financial_form_errors(form),
                 **result,
             },
             status=status,
@@ -999,8 +1017,29 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
         json_request = "application/json" in request.headers.get("Accept", "")
         form = PaymentForm(request.POST if request.method == "POST" else None)
         if request.method == "GET":
-            # A read-only refresh also resolves an uncertain network result.
-            return self.payment_response(request, obj, form)
+            operation_id = None
+            try:
+                snapshot = signing.loads(
+                    request.headers.get("X-Payment-Version", ""), salt="billing.admin"
+                )
+                if (
+                    snapshot["actor"] == request.user.pk
+                    and snapshot["application"] == obj.pk
+                    and snapshot["festival"] == obj.festival_id
+                    and not PaymentOperation.objects.filter(
+                        pk=snapshot["operation_id"], actor=request.user, application=obj
+                    ).exists()
+                ):
+                    operation_id = snapshot["operation_id"]
+            except (
+                signing.BadSignature,
+                TypeError,
+                KeyError,
+                ValueError,
+                ValidationError,
+            ):
+                pass
+            return self.payment_response(request, obj, form, operation_id=operation_id)
         if not self.can_change_payment(request, obj):
             if json_request:
                 return JsonResponse(
@@ -1022,20 +1061,9 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 or snapshot["festival"] != obj.festival_id
             ):
                 raise signing.BadSignature
-            answers = None
-            if json_request and request.POST.get("answers_version"):
-                answers = signing.loads(
-                    request.POST["answers_version"],
-                    salt="applications.admin",
-                    max_age=3600,
-                )
-                if (
-                    answers["actor"] != request.user.pk
-                    or answers["application"] != obj.pk
-                    or answers["festival"] != obj.festival_id
-                    or answers["owner"] != obj.owner_id
-                ):
-                    raise signing.BadSignature
+            answers = read_financial_answer_version(
+                request, obj, json_request=json_request
+            )
             if form.is_valid():
                 change = change_paid_amount(
                     festival_id=obj.festival_id,
@@ -1044,30 +1072,25 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                     action=request.POST.get("payment_action"),
                     amount=form.cleaned_data["amount"],
                     expected_audit_id=snapshot["audit_id"],
+                    operation_id=snapshot["operation_id"],
                 )
                 message = (
-                    "Изменения оплаты сохранены."
+                    "Эта операция уже выполнена. Показана актуальная оплата."
+                    if change.replayed
+                    else "Изменения оплаты сохранены."
                     if change.changed
                     else "Сумма не изменилась."
                 )
                 if json_request:
-                    answer_version, warning = None, ""
-                    if answers:
-                        if (
-                            answers["updated_at"]
-                            == change.previous_updated_at.isoformat()
-                        ):
-                            answers["updated_at"] = (
-                                change.application.updated_at.isoformat()
-                            )
-                            answer_version = signing.dumps(
-                                answers, salt="applications.admin"
-                            )
-                        else:
-                            warning = (
-                                "Анкета изменилась в другом окне. Введённые ответы сохранены на странице; "
-                                "перед их сохранением нужно проверить актуальные данные."
-                            )
+                    answer_version, stale = advance_financial_answer_version(
+                        answers, change, replayed=change.replayed
+                    )
+                    warning = ""
+                    if stale:
+                        warning = (
+                            "Анкета изменилась в другом окне. Введённые ответы сохранены на странице; "
+                            "перед их сохранением нужно проверить актуальные данные."
+                        )
                     return self.payment_response(
                         request,
                         obj,

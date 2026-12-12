@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core import signing
@@ -9,7 +11,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
-from billing.calculator import calc_application_total
+from billing.calculator import calc_application_total, selected_services
+from billing.presentation import present_financial_totals
 from festivals.access import visible_festivals
 from festivals.models import Festival
 from festivals.services import get_effective_status
@@ -41,6 +44,24 @@ def available_festivals(user):
         if get_effective_status(festival) == Festival.Status.OPEN
         and not schema_errors(festival)
     ]
+
+
+def displayed_financial_totals(application):
+    if application.festival.status == Festival.Status.DRAFT:
+        form = application_form(application.festival, application)
+        if any(entry.get("fee_error") for entry in form.entries):
+            services, _ = selected_services(application)
+            for service in services:
+                if service["service_date"]:
+                    service["service_date"] = date.fromisoformat(
+                        service["service_date"]
+                    )
+            return {
+                "unavailable": True,
+                "paid": application.paid_amount,
+                "services": services,
+            }
+    return present_financial_totals(calc_application_total(application))
 
 
 def application_context(application):
@@ -128,9 +149,7 @@ def dashboard_context(user, params):
         card = application_context(application)
         card["draft_total"] = None
         if application.was_submitted or application.status != "draft":
-            from billing.calculator import calc_application_total
-
-            card["financial_totals"] = calc_application_total(application)
+            card["financial_totals"] = displayed_financial_totals(application)
         else:
             draft_form = application_form(application.festival, application)
             if not any(entry.get("fee_error") for entry in draft_form.entries):
@@ -394,7 +413,7 @@ def detail(request, pk):
             if entry["kind"] == "datefee"
         ]
     )
-    totals = calc_application_total(application)
+    totals = displayed_financial_totals(application)
     context.update(
         entries=entries,
         fee_entries=fee_entries,
