@@ -279,4 +279,9 @@ def prepare_answer_table(festival, params, *, include_hidden=False):
             rows.sort(
                 key=lambda row: sort_value(row, key), reverse=item.startswith("-")
             )
+            if key in ("total", "balance"):
+                attribute = "registry_total" if key == "total" else "registry_balance"
+                rows.sort(
+                    key=lambda row: getattr(row["application"], attribute) is None
+                )
     return columns, rows, selections

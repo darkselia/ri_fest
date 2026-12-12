@@ -13,6 +13,10 @@ from festivals.services import get_effective_status, moment
 ZERO = Decimal("0.00")
 
 
+def payment_balance(total, paid):
+    return max(total - paid, ZERO), max(paid - total, ZERO)
+
+
 def calendar_cutoff(festival):
     return datetime.combine(festival.end_date, time.max, ZoneInfo(festival.timezone))
 
@@ -116,6 +120,7 @@ def calc_application_total(application, *, at=None):
         cost, source = current_cost(application, at=evaluation), "current"
     total = Decimal(cost["total"])
     paid = application.paid_amount
+    due, overpaid = payment_balance(total, paid)
     return {
         **cost,
         "services": [
@@ -131,7 +136,7 @@ def calc_application_total(application, *, at=None):
         "service_total": Decimal(cost["service_total"]),
         "fields": {key: Decimal(value) for key, value in cost["fields"].items()},
         "paid": paid,
-        "due": max(total - paid, ZERO),
-        "overpaid": max(paid - total, ZERO),
+        "due": due,
+        "overpaid": overpaid,
         "source": source,
     }

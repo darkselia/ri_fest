@@ -60,7 +60,11 @@ def prepare_periods(field, rows):
             {
                 "id": pk,
                 "ends_on": period.ends_on.isoformat() if period.ends_on else None,
-                "amount": str(period.amount),
+                "amount": str(
+                    period.amount.quantize(Decimal("0.01"))
+                    if period.amount
+                    else Decimal("0.00")
+                ),
             }
         )
     return sorted(periods, key=lambda p: (p["ends_on"] is None, p["ends_on"] or ""))

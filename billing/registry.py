@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.db.models import (
     BooleanField,
     Case,
@@ -82,8 +83,11 @@ class SnapshotServiceSelected(Func):
 def annotate_registry(queryset):
     """Annotate every row before sorting/filtering; no per-application calculation."""
     now = timezone.now()
-    festivals = Festival.objects.prefetch_related("form_fields__fee_periods")
+    festivals = Festival.objects.filter(
+        pk__in=queryset.order_by().values("festival_id")
+    ).prefetch_related("form_fields__fee_periods")
     archived_ids = []
+    incomplete_drafts = []
     defaults = []
     lock_defaults = []
     for festival in festivals:
@@ -95,7 +99,13 @@ def annotate_registry(queryset):
         for field in festival.form_fields.all():
             if field.field_type == "datefee" and field.is_active:
                 field.festival = festival
-                amount = get_current_fee(field, at=at)
+                try:
+                    amount = get_current_fee(field, at=at)
+                except ValidationError:
+                    if festival.status != Festival.Status.DRAFT:
+                        raise
+                    incomplete_drafts.append(festival.pk)
+                    break
                 amounts.append(amount)
                 lock_defaults.append(
                     When(field_id=field.pk, then=Value(amount, output_field=MONEY))
@@ -154,6 +164,9 @@ def annotate_registry(queryset):
         ),
         registry_total=Case(
             When(
+                festival_id__in=incomplete_drafts, then=Value(None, output_field=MONEY)
+            ),
+            When(
                 **snapshot,
                 then=Cast(KeyTextTransform("total", "financial_snapshot"), MONEY),
             ),
@@ -164,11 +177,15 @@ def annotate_registry(queryset):
         ),
     )
     return queryset.annotate(
-        registry_due=Greatest(
-            F("registry_total") - F("paid_amount"), ZERO, output_field=MONEY
+        registry_due=Case(
+            When(registry_total__isnull=True, then=Value(None, output_field=MONEY)),
+            default=Greatest(F("registry_total") - F("paid_amount"), ZERO),
+            output_field=MONEY,
         ),
-        registry_overpaid=Greatest(
-            F("paid_amount") - F("registry_total"), ZERO, output_field=MONEY
+        registry_overpaid=Case(
+            When(registry_total__isnull=True, then=Value(None, output_field=MONEY)),
+            default=Greatest(F("paid_amount") - F("registry_total"), ZERO),
+            output_field=MONEY,
         ),
         registry_fee_total=ExpressionWrapper(
             F("registry_total") - F("registry_services"), output_field=MONEY

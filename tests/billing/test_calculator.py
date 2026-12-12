@@ -1,6 +1,7 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from django.core.exceptions import ValidationError
@@ -124,6 +125,169 @@ def test_registry_totals_match_calculator_for_current_and_snapshot(priced):
         expected["due"],
         expected["overpaid"],
     )
+
+
+def test_registry_ignores_unrelated_incomplete_festival(
+    priced, client, django_user_model
+):
+    from django.contrib.auth.models import Group
+
+    from billing import registry
+    from billing.registry import annotate_registry
+    from festivals.models import Festival, OrganizerTeam
+
+    case, fee = priced
+    organizer, _, festival, application, _ = case
+    group = Group.objects.create(name="Другая команда RI-009")
+    team = OrganizerTeam.objects.create(group=group)
+    incomplete = Festival.objects.create(name="Чужой черновик", team=team)
+    bad_fee = FormField.objects.create(
+        festival=incomplete, field_type="datefee", label="Неполный тариф"
+    )
+    outsider = django_user_model.objects.create_user("other-ri009@example.invalid")
+    Application.objects.create(owner=outsider, festival=incomplete, status="withdrawn")
+    same_team_draft = Festival.objects.create(
+        name="Черновик без анкет", team=festival.team
+    )
+    FormField.objects.create(
+        festival=same_team_draft, field_type="datefee", label="Черновик"
+    )
+    FeeLock.objects.create(
+        application=application,
+        field=fee,
+        amount="1200",
+        locked_at=datetime(2029, 12, 1, tzinfo=timezone.utc),
+    )
+    client.force_login(organizer)
+
+    with patch(
+        "billing.registry.get_current_fee", wraps=registry.get_current_fee
+    ) as calculator:
+        response = client.get(
+            reverse("admin:applications_application_changelist"),
+            {
+                "festival__id__exact": festival.pk,
+                "fee_status": f"{fee.pk}:yes",
+                "balance": "due",
+            },
+        )
+        assert response.status_code == 200
+        assert list(response.context["cl"].queryset) == [application]
+        response = client.get(
+            reverse("admin:applications_application_changelist"),
+            {"festival__id__exact": festival.pk, "export": "all"},
+        )
+        assert response.status_code == 200
+        response = client.get(
+            reverse("admin:applications_application_answers"),
+            {
+                "festival": festival.pk,
+                "status": "all",
+                "balance": "due",
+                "sort": "-total",
+            },
+        )
+        assert response.status_code == 200
+        assert [row["application"] for row in response.context["page_obj"]] == [
+            application
+        ]
+        response = client.get(
+            reverse("admin:applications_application_answers"),
+            {"festival": festival.pk, "export": "all"},
+        )
+        assert response.status_code == 200
+        assert calculator.call_count > 0
+        assert all(
+            call.args[0].festival_id == festival.pk
+            for call in calculator.call_args_list
+        )
+
+        admin = django_user_model.objects.create_superuser(
+            "admin-ri009@example.invalid"
+        )
+        client.force_login(admin)
+        response = client.get(
+            reverse("admin:applications_application_changelist"),
+            {"festival__id__exact": festival.pk, "balance": "due"},
+        )
+        assert response.status_code == 200
+        assert list(response.context["cl"].queryset) == [application]
+        response = client.get(
+            reverse("admin:applications_application_changelist"),
+            {"festival__id__exact": festival.pk, "export": "all"},
+        )
+        assert response.status_code == 200
+        assert all(
+            call.args[0].festival_id == festival.pk
+            for call in calculator.call_args_list
+        )
+
+    Festival.objects.filter(pk=incomplete.pk).update(
+        status="open",
+        start_date=festival.start_date,
+        end_date=festival.end_date,
+        published_at=festival.published_at,
+    )
+    with pytest.raises(ValidationError):
+        annotate_registry(Application.objects.filter(festival=incomplete))
+    assert bad_fee.fee_periods.count() == 0
+
+
+def test_incomplete_draft_keeps_history_without_inventing_a_balance(priced, client):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    from billing.registry import annotate_registry
+
+    case, fee = priced
+    organizer, owner, festival, application, _ = case
+    festival.status = "draft"
+    festival.save(update_fields=["status"])
+    application.status = "withdrawn"
+    application.paid_amount = Decimal("100.00")
+    application.save(update_fields=["status", "paid_amount"])
+    fee.fee_periods.all().delete()
+    row = annotate_registry(Application.objects.filter(pk=application.pk)).get()
+    assert row.registry_total is None and row.registry_balance is None
+    assert row.registry_due is None and row.registry_overpaid is None
+
+    client.force_login(organizer)
+    registry_url = reverse("admin:applications_application_changelist")
+    response = client.get(registry_url)
+    assert response.status_code == 200 and "Недоступно" in response.text
+    assert list(response.context["cl"].queryset) == [application]
+    for balance in ("due", "overpaid", "settled"):
+        assert not list(
+            client.get(registry_url, {"balance": balance}).context["cl"].queryset
+        )
+    response = client.get(registry_url, {"export": "all"})
+    sheet = load_workbook(BytesIO(response.content)).active
+    assert [sheet.cell(2, col).value for col in (6, 8, 9)] == ["Недоступно"] * 3
+
+    answers_url = reverse("admin:applications_application_answers")
+    response = client.get(
+        answers_url, {"festival": festival.pk, "status": "all", "sort": "-total"}
+    )
+    assert response.status_code == 200 and "Недоступно" in response.text
+    assert [item["application"] for item in response.context["page_obj"]] == [
+        application
+    ]
+    response = client.get(answers_url, {"festival": festival.pk, "export": "all"})
+    sheet = load_workbook(BytesIO(response.content)).active
+    assert "Недоступно" in [cell.value for cell in sheet[2]]
+
+    response = client.get(
+        reverse("admin:applications_application_change", args=[application.pk])
+    )
+    assert response.status_code == 200 and "Недоступно" in response.text
+    assert "Переплата" not in response.text
+    client.force_login(owner)
+    response = client.get(reverse("accounts:home"))
+    assert response.status_code == 200
+    response = client.get(reverse("applications:detail", args=[application.pk]))
+    assert response.status_code == 200 and "Недоступно" in response.text
+    assert "Переплата" not in response.text
 
 
 def test_registry_fee_filter_and_financial_filters(priced, client, django_user_model):
@@ -382,6 +546,7 @@ def test_snapshot_freezes_components_but_payment_remains_live(priced, client):
         actor=actor,
         action="add",
         amount="7000",
+        operation_id=uuid4(),
     )
     app.refresh_from_db()
     result = calc_application_total(app, at=datetime(2035, 1, 1, tzinfo=timezone.utc))
@@ -424,6 +589,7 @@ def test_calendar_cutoff_and_late_payment(priced, late, monkeypatch):
             actor=actor,
             action="add",
             amount="500",
+            operation_id=uuid4(),
         )
     else:
         sync_festival_states(at=at)

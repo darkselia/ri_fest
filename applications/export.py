@@ -163,7 +163,9 @@ def export_xlsx(
             state = "archived"
         status = Application.Status(state).label
         payment_status = (
-            "Долг"
+            "Недоступно"
+            if app.registry_total is None
+            else "Долг"
             if app.registry_due
             else "Переплата"
             if app.registry_overpaid
@@ -189,9 +191,13 @@ def export_xlsx(
         values = {
             "owner": owner_name,
             "fees": "; ".join(fee_descriptions),
-            "total": app.registry_total,
+            "total": app.registry_total
+            if app.registry_total is not None
+            else "Недоступно",
             "paid": app.paid_amount,
-            "balance": -app.registry_balance,
+            "balance": -app.registry_balance
+            if app.registry_balance is not None
+            else "Недоступно",
         }
         if registry:
             owner_text = (
