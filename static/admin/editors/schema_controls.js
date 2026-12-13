@@ -1,5 +1,17 @@
 window.schemaControls = {
     desktop: window.matchMedia("(width >= 800px)"),
+    sizeError(form) {
+        const encoder = new TextEncoder();
+        const field = form.elements.namedItem("schema") || form.elements.namedItem("blocks");
+        if (field && encoder.encode(field.value).length > 1000000) {
+            return "Данные редактора превышают 1 МБ. Сократите содержимое и повторите сохранение.";
+        }
+        const encoded = new URLSearchParams(new FormData(form)).toString();
+        if (encoder.encode(encoded).length > 2000000) {
+            return "Форма слишком большая для сохранения. Сократите содержимое и повторите попытку.";
+        }
+        return "";
+    },
     guardArray(field, root, resume, editable = true) {
         const isArray = value => {
             try {
@@ -100,6 +112,9 @@ window.schemaControls = {
 };
 
 window.uploadContentFile = async (url, file, kind, csrf, signal) => {
+    if (file.size > 20 * 1024 * 1024) {
+        throw new Error("Размер файла не должен превышать 20 МБ.");
+    }
     const payload = new FormData();
     payload.set("file", file);
     payload.set("kind", kind);
@@ -124,6 +139,9 @@ window.uploadContentFile = async (url, file, kind, csrf, signal) => {
                 "X-CSRFToken": csrf
             }
         });
+        if (response.status === 413) {
+            throw new Error("Файл слишком большой для сервера. Уменьшите файл или обратитесь к администратору.");
+        }
         let data;
         try {
             data = await response.json();
@@ -146,3 +164,16 @@ window.uploadContentFile = async (url, file, kind, csrf, signal) => {
         signal?.removeEventListener("abort", abort);
     }
 };
+
+document.addEventListener("DOMContentLoaded", () => {
+    for (const id of ["page_form", "festival_form"]) {
+        const form = document.getElementById(id);
+        form?.addEventListener("submit", event => {
+            const error = window.schemaControls.sizeError(form);
+            if (!error) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            window.alert(error + " Введённые данные остались в редакторе.");
+        }, true);
+    }
+});

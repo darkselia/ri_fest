@@ -21,6 +21,11 @@
             const current = ++checkVersion;
             if (!publish || !publication) return;
             setPublishDisabled(true);
+            const sizeError = window.schemaControls.sizeError(festivalForm);
+            if (sizeError) {
+                reasons.textContent = sizeError + " Введённые данные остались в редакторе.";
+                return;
+            }
             reasons.textContent = "Проверяем готовность публикации…";
             const payload = Object.fromEntries(new FormData(festivalForm));
             payload.festival_id = Number(publication.dataset.festivalId) || null;
@@ -622,6 +627,11 @@
         });
         const showPreview = async (validate = false) => {
             showMessage(previewMessage, "");
+            const sizeError = window.schemaControls.sizeError(festivalForm);
+            if (sizeError) {
+                showMessage(previewMessage, sizeError + " Введённые данные остались в редакторе.");
+                return;
+            }
             const requestVersion = version;
             const requestPreviewVersion = ++previewVersion;
             const payload = {
@@ -639,6 +649,9 @@
                 payload.answers = answers;
             }
             try {
+                if (new TextEncoder().encode(JSON.stringify(payload)).length > 2000000) {
+                    throw new Error("Данные предпросмотра слишком большие. Сократите содержимое и повторите попытку.");
+                }
                 const response = await fetch(root.dataset.previewUrl, {
                     method: "POST",
                     credentials: "same-origin",
@@ -649,6 +662,7 @@
                     body: JSON.stringify(payload)
                 });
                 if (response.redirected) throw new Error("Сессия завершилась. Сохраните введённые данные и войдите заново.");
+                if (response.status === 413) throw new Error("Данные слишком большие для сервера. Сократите содержимое и повторите предпросмотр.");
                 const data = await response.json();
                 if (previewVersion !== requestPreviewVersion || !dialog.open) return;
                 if (!response.ok) throw new Error(data.error || "Предпросмотр недоступен.");

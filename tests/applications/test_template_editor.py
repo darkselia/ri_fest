@@ -1,6 +1,7 @@
 import json
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth.models import Group, Permission
@@ -17,6 +18,7 @@ from applications.schema import (
     calculate_services,
     copied_schema,
     export_schema,
+    prepare_schema,
     schema_revision,
 )
 from festivals.models import Festival, OrganizerTeam
@@ -536,6 +538,54 @@ def test_preview_required_optional_and_server_subtotal(client, festival, actor):
     )
     assert response.status_code == 200
     assert "всего услуг 450" in response.json()["html"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"schema": [element(label=["не строка"])]},
+        {"schema": [element("single", options=[{"label": {}}])]},
+        {"schema": [element("service", services=[service("Еда", [])])]},
+        {"schema": [element("datefee", fee_periods=[{"ends_on": [], "amount": "1"}])]},
+        {"schema": [], "answers": []},
+        {"schema": [], "festival_id": {"id": 1}},
+    ],
+)
+def test_preview_rejects_invalid_json_types(client, actor, payload):
+    client.force_login(actor)
+    response = client.post(
+        reverse("admin:festivals_schema_preview"),
+        json.dumps(payload),
+        content_type="application/json",
+    )
+    assert response.status_code == 400
+    if payload.get("schema"):
+        assert "Элемент 1" in response.json()["error"]
+
+
+def test_preview_does_not_hide_unexpected_errors(client, actor, monkeypatch):
+    def broken(*args, **kwargs):
+        raise AttributeError("Ошибка разработчика")
+
+    client.force_login(actor)
+    monkeypatch.setattr("festivals.admin.prepare_schema", broken)
+    with pytest.raises(AttributeError, match="Ошибка разработчика"):
+        client.post(
+            reverse("admin:festivals_schema_preview"),
+            json.dumps({"schema": []}),
+            content_type="application/json",
+        )
+
+
+def test_schema_does_not_hide_unexpected_errors(festival, monkeypatch):
+    def broken(*args, **kwargs):
+        raise AttributeError("Ошибка разработчика")
+
+    monkeypatch.setattr(
+        "applications.schema.HTML_CLEANER", SimpleNamespace(clean=broken)
+    )
+    with pytest.raises(AttributeError, match="Ошибка разработчика"):
+        prepare_schema(festival, [element("info")])
 
 
 def test_copy_and_preview_permissions_csrf_and_cleared_service_date(

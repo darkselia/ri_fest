@@ -2,12 +2,15 @@
 
 import hashlib
 import json
+from datetime import date
 from decimal import Decimal
 
 from django.core import signing
 from django.core.exceptions import ValidationError
+from django.db.models import prefetch_related_objects
 
 from festivals.models import Festival
+from ri_fest.editor_limits import validate_editor_size
 from ri_fest.rich_text import HTML_CLEANER
 
 from .models import (
@@ -218,9 +221,8 @@ def dump_option(option, names):
 def export_schema(festival):
     if not festival.pk:
         return []
-    fields = festival.form_fields.all()
-    if "form_fields" not in getattr(festival, "_prefetched_objects_cache", {}):
-        fields = fields.prefetch_related("options", "service_options", "fee_periods")
+    fields = list(festival.form_fields.all())
+    prefetch_related_objects(fields, "options", "service_options", "fee_periods")
     return [
         {
             "id": field.pk,
@@ -248,9 +250,11 @@ def export_schema(festival):
     ]
 
 
-def schema_revision(festival):
+def schema_revision(festival, *, rows=None):
+    if rows is None:
+        rows = export_schema(festival)
     return hashlib.sha256(
-        json.dumps(export_schema(festival), sort_keys=True, ensure_ascii=False).encode()
+        json.dumps(rows, sort_keys=True, ensure_ascii=False).encode()
     ).hexdigest()
 
 
@@ -295,8 +299,31 @@ def _identity(value):
     return value
 
 
+def _check_types(row, *, text=(), flags=(), money=(), dates=()):
+    if (
+        any(name in row and not isinstance(row[name], str) for name in text)
+        or any(name in row and type(row[name]) is not bool for name in flags)
+        or any(
+            name in row
+            and (
+                isinstance(row[name], bool)
+                or not isinstance(row[name], (str, int, float, Decimal))
+            )
+            for name in money
+        )
+        or any(
+            name in row
+            and row[name] is not None
+            and not isinstance(row[name], (str, date))
+            for name in dates
+        )
+    ):
+        raise ValidationError("Некорректные настройки.")
+
+
 def prepare_schema(festival, rows):
     """Validate untrusted editor data, preserving existing identities and hidden options."""
+    validate_editor_size(rows)
     if not isinstance(rows, list) or len(rows) > 200:
         raise ValidationError("Шаблон должен содержать не более 200 элементов.")
     old = {f.pk: f for f in festival.form_fields.all()} if festival.pk else {}
@@ -313,6 +340,11 @@ def prepare_schema(festival, rows):
                 "fee_periods",
             }:
                 raise ValidationError("Неизвестные настройки элемента.")
+            _check_types(
+                row,
+                text=("field_type", "label", "help_text"),
+                flags=("is_required", "in_application_name", "is_active"),
+            )
             pk = _identity(row.get("id"))
             if pk is not None and (pk not in old or pk in seen):
                 raise ValidationError(
@@ -382,14 +414,9 @@ def prepare_schema(festival, rows):
                     ),
                 }
             )
-        except (ValidationError, TypeError, ValueError, AttributeError) as error:
-            messages = (
-                error.messages
-                if isinstance(error, ValidationError)
-                else ["Некорректные настройки."]
-            )
+        except ValidationError as error:
             raise ValidationError(
-                [f"Элемент {index + 1}: {m}" for m in messages]
+                [f"Элемент {index + 1}: {m}" for m in error.messages]
             ) from None
     return prepared, normalized
 
@@ -412,6 +439,13 @@ def _prepare_options(field, rows, priced):
     for index, row in enumerate(rows):
         if not isinstance(row, dict) or set(row) - {"id", *names}:
             raise ValidationError("Некорректные настройки варианта.")
+        _check_types(
+            row,
+            text=("label",),
+            flags=("is_active", "is_opt_out"),
+            money=("price",),
+            dates=("service_date",),
+        )
         pk = _identity(row.get("id"))
         if pk is not None and (pk not in existing or pk in seen):
             raise ValidationError(

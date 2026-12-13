@@ -209,8 +209,9 @@ document.addEventListener("DOMContentLoaded", function init() {
             const uploadUrl = document.querySelector("[data-content-upload-url]")?.dataset.contentUploadUrl;
             if (uploadUrl) {
                 const upload = card.querySelector("[data-upload]");
-                if (["image", "festival"].includes(block.kind)) upload.accept = ".png,.jpg,.jpeg,.webp,.gif";
-                if (block.kind === "table") upload.accept = ".xlsx,.csv";
+                const formats = document.getElementById("content-editor").dataset;
+                if (["image", "festival"].includes(block.kind)) upload.accept = formats.imageFormats;
+                if (block.kind === "table") upload.accept = formats.tableFormats;
                 const uploadButton = button("Загрузить с устройства", "upload_file", () => upload.click());
                 card.querySelector("[data-upload-button]").replaceWith(uploadButton);
                 const status = card.querySelector("[data-upload-status]");
@@ -378,6 +379,11 @@ document.addEventListener("DOMContentLoaded", function init() {
             return;
         }
         save();
+        const sizeError = window.schemaControls.sizeError(document.getElementById("page_form"));
+        if (sizeError) {
+            window.alert(sizeError + " Введённые данные остались в редакторе.");
+            return;
+        }
         const requestVersion = ++previewVersion;
         const wasOpen = dialog.open;
         const payload = new FormData(document.getElementById("page_form"));
@@ -388,7 +394,7 @@ document.addEventListener("DOMContentLoaded", function init() {
                 body: payload,
                 credentials: "same-origin"
             });
-            const html = await response.text();
+            const html = response.status === 413 ? "Данные слишком большие для сервера. Сократите содержимое и повторите предпросмотр." : await response.text();
             if (requestVersion !== previewVersion || (wasOpen && !dialog.open)) return;
             if (!response.ok) {
                 window.alert(html);

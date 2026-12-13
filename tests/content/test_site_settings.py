@@ -2,10 +2,31 @@ import pytest
 from django.contrib.auth.models import Group, Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models.deletion import ProtectedError
-from django.urls import reverse
+from django.test import RequestFactory
+from django.urls import resolve, reverse
 
 from content.admin import SiteLinkForm, SiteSettingsForm
+from content.context_processors import site_settings
 from content.models import ContentFile, Page, PageVersion, SiteLink, SiteSettings
+
+
+@pytest.mark.django_db
+def test_site_context_only_queries_for_public_page_and_page_preview(
+    django_assert_num_queries,
+):
+    factory = RequestFactory()
+    for name, count in (
+        ("admin:content_page_add", 0),
+        ("admin:festivals_schema_preview", 0),
+        ("admin:content_page_preview", 2),
+        ("home", 2),
+    ):
+        path = reverse(name)
+        request = factory.get(path)
+        request.resolver_match = resolve(path)
+        with django_assert_num_queries(count):
+            result = site_settings(request)
+        assert bool(result) == bool(count)
 
 
 @pytest.mark.django_db

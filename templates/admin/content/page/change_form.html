@@ -7,7 +7,11 @@
 {% block after_field_sets %}
     {{ block.super }}
     {% if original.is_home %}<input type="hidden" name="preview_is_home" value="1">{% endif %}
-    <details class="admin-panel" open id="content-editor">
+    <details class="admin-panel"
+             open
+             id="content-editor"
+             data-image-formats="{{ image_formats }}"
+             data-table-formats="{{ table_formats }}">
         <summary class="cursor-pointer font-semibold p-4">
             Содержание страницы (<span data-block-count>0</span>)
         </summary>

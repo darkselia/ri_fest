@@ -4,10 +4,13 @@ from pathlib import Path
 from django.core.exceptions import ValidationError
 
 from festivals.models import Festival
+from ri_fest.editor_limits import validate_editor_size
 from ri_fest.rich_text import HTML_CLEANER
 
-from .models import ContentFile, PageBlock
-from .tables import read_table
+from .formats import IMAGE_EXTENSIONS
+from .models import ContentFile, ContentTableSheet, PageBlock
+from .table_cache import TABLE_RENDER_VERSION
+from .tables import read_table_cached
 
 BLOCK_FIELDS = (
     "kind",
@@ -19,15 +22,18 @@ BLOCK_FIELDS = (
     "file_id",
     "festival_id",
 )
-IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 MAX_BLOCK_ID = 2**63 - 1
+
+
+class InvalidBlock(ValueError):
+    pass
 
 
 def _block_id(value, *, optional=False):
     if value is None or value == "":
         if optional:
             return None
-        raise ValueError
+        raise InvalidBlock
     if type(value) is int:
         number = value
     elif (
@@ -38,9 +44,9 @@ def _block_id(value, *, optional=False):
     ):
         number = int(value)
     else:
-        raise ValueError
+        raise InvalidBlock
     if not 1 <= number <= MAX_BLOCK_ID:
-        raise ValueError
+        raise InvalidBlock
     return number
 
 
@@ -48,30 +54,36 @@ def serialize_blocks(version):
     return list(version.blocks.values(*BLOCK_FIELDS)) if version else []
 
 
-def validate_blocks(value):
+def validate_blocks(value, *, table_cache=None):
+    if table_cache is None:
+        table_cache = {}
+    validate_editor_size(value)
     block_number = None
     try:
-        blocks = json.loads(value) if isinstance(value, str) else value
+        try:
+            blocks = json.loads(value) if isinstance(value, str) else value
+        except ValueError:
+            raise InvalidBlock from None
         if not isinstance(blocks, list) or len(blocks) > 200:
-            raise ValueError
+            raise InvalidBlock
         result = []
         for block_number, block in enumerate(blocks, start=1):
             if (
                 not isinstance(block, dict)
                 or block.get("kind") not in PageBlock.Kind.values
             ):
-                raise ValueError
+                raise InvalidBlock
             kind = block["kind"]
             title, text, description = (
                 block.get(key, "") for key in ("title", "text", "description")
             )
             if not all(isinstance(item, str) for item in (title, text, description)):
-                raise ValueError
+                raise InvalidBlock
             if len(title) > 255 or len(description) > 255 or len(text) > 100000:
-                raise ValueError
+                raise InvalidBlock
             visible = block.get("visible", True)
             if not isinstance(visible, bool):
-                raise ValueError
+                raise InvalidBlock
             file_id = (
                 _block_id(block.get("file_id"), optional=kind == "festival")
                 if kind in ("image", "file", "table", "festival")
@@ -85,22 +97,33 @@ def validate_blocks(value):
             image_height = block.get("image_height") if kind == "image" else None
             if image_height in (None, ""):
                 image_height = None
-            elif isinstance(image_height, bool) or not str(image_height).isdigit():
-                raise ValueError
+            elif (
+                isinstance(image_height, bool)
+                or not str(image_height).isascii()
+                or not str(image_height).isdigit()
+                or len(str(image_height)) > 5
+            ):
+                raise InvalidBlock
             else:
                 image_height = int(image_height)
                 if not 1 <= image_height <= 10000:
-                    raise ValueError
+                    raise InvalidBlock
             if file_id is not None:
                 asset = ContentFile.objects.get(pk=file_id)
                 if (
                     kind in ("image", "festival")
                     and Path(asset.file.name).suffix.lower() not in IMAGE_EXTENSIONS
                 ):
-                    raise ValueError
+                    raise InvalidBlock
                 if kind == "table":
                     try:
-                        read_table(asset)
+                        if ContentTableSheet.objects.filter(
+                            file=asset, version=TABLE_RENDER_VERSION
+                        ).exists():
+                            if not asset.file.storage.exists(asset.file.name):
+                                raise ValidationError("Файл таблицы не найден.")
+                        else:
+                            read_table_cached(asset, table_cache)
                     except ValidationError as error:
                         raise ValidationError(
                             [
@@ -127,9 +150,7 @@ def validate_blocks(value):
             )
         return result
     except (
-        ValueError,
-        TypeError,
-        json.JSONDecodeError,
+        InvalidBlock,
         ContentFile.DoesNotExist,
         Festival.DoesNotExist,
     ):

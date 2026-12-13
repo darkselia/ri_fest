@@ -1,11 +1,12 @@
 import json
+import logging
 from pathlib import Path
 
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import URLValidator
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.db.models import Case, CharField, Exists, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce, Concat
 from django.http import (
@@ -35,11 +36,33 @@ from unfold.widgets import (
 
 from festivals.access import managed_festivals
 
-from .blocks import IMAGE_EXTENSIONS, replace_blocks, serialize_blocks, validate_blocks
-from .models import ContentFile, Page, PageBlock, PageVersion, SiteLink, SiteSettings
-from .tables import TABLE_EXTENSIONS
-from .uploads import ALLOWED_EXTENSIONS, validate_content_file
-from .views import prepare_blocks
+from .blocks import replace_blocks, serialize_blocks, validate_blocks
+from .formats import (
+    ALLOWED_EXTENSIONS,
+    IMAGE_EXTENSIONS,
+    IMAGE_MIME_TYPES,
+    TABLE_EXTENSIONS,
+)
+from .models import (
+    ContentFile,
+    ContentTableSheet,
+    Page,
+    PageBlock,
+    PageVersion,
+    SiteLink,
+    SiteSettings,
+)
+from .storage import delete_content_file
+from .table_cache import (
+    TABLE_RENDER_VERSION,
+    ensure_table_sheets,
+    prepare_table_sheets,
+    save_table_sheets,
+)
+from .uploads import validate_content_file
+from .views import prepare_blocks, table_sheet_response
+
+logger = logging.getLogger(__name__)
 
 
 class ContentFileForm(forms.ModelForm):
@@ -220,13 +243,7 @@ class ContentFileAdmin(SiteContentPermissionMixin, ModelAdmin):
             return ("preview", "original_name", "created_at", "file_actions")
         return self.list_display
 
-    image_types = {
-        ".png": "image/png",
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".webp": "image/webp",
-        ".gif": "image/gif",
-    }
+    image_types = IMAGE_MIME_TYPES
 
     def get_urls(self):
         return [
@@ -234,6 +251,11 @@ class ContentFileAdmin(SiteContentPermissionMixin, ModelAdmin):
                 "<int:object_id>/preview/",
                 self.admin_site.admin_view(self.preview_file),
                 name="content_contentfile_preview",
+            ),
+            path(
+                "<int:object_id>/table-sheet/<int:position>/",
+                self.admin_site.admin_view(self.preview_table_sheet),
+                name="content_contentfile_table_sheet",
             ),
             path(
                 "<int:object_id>/download/",
@@ -287,9 +309,43 @@ class ContentFileAdmin(SiteContentPermissionMixin, ModelAdmin):
             return JsonResponse(
                 {"error": "Для таблицы выберите файл XLSX или CSV."}, status=400
             )
-        obj.save()
-        self.log_addition(request, obj, [{"added": {}}])
+        try:
+            with transaction.atomic():
+                obj.save()
+                self.log_addition(request, obj, [{"added": {}}])
+        except Exception:
+            self.cleanup_failed_upload(obj)
+            raise
         return JsonResponse({"id": obj.pk, "name": obj.original_name})
+
+    @staticmethod
+    def cleanup_failed_upload(obj):
+        if not obj.file or not obj.file._committed:
+            return
+        connection = transaction.get_connection()
+        if connection.in_atomic_block and connection.needs_rollback:
+            logger.warning(
+                "Не удалось проверить файл после ошибки загрузки; выполните сверку хранилища."
+            )
+            return
+        try:
+            referenced = ContentFile.objects.filter(file=obj.file.name).exists()
+        except DatabaseError:
+            logger.warning(
+                "Не удалось проверить файл после ошибки загрузки; выполните сверку хранилища."
+            )
+            return
+        if not referenced:
+            delete_content_file(obj.file.storage, obj.file.name)
+
+    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
+        try:
+            return super().changeform_view(request, object_id, form_url, extra_context)
+        except Exception:
+            obj = getattr(request, "_new_content_file", None)
+            if obj is not None:
+                self.cleanup_failed_upload(obj)
+            raise
 
     @action(dialog=DELETE_FILE_DIALOG)
     def delete_file_dialog(self, request, form, object_id):
@@ -412,6 +468,22 @@ class ContentFileAdmin(SiteContentPermissionMixin, ModelAdmin):
         response["Cache-Control"] = "private, no-store"
         return response
 
+    def preview_table_sheet(self, request, object_id, position):
+        if request.method not in ("GET", "HEAD"):
+            return HttpResponseNotAllowed(["GET", "HEAD"])
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        obj = get_object_or_404(ContentFile, pk=object_id)
+        if not self.has_view_permission(request, obj):
+            raise PermissionDenied
+        sheet = get_object_or_404(
+            ContentTableSheet,
+            file=obj,
+            version=TABLE_RENDER_VERSION,
+            position=position,
+        )
+        return table_sheet_response(sheet)
+
     def get_readonly_fields(self, request, obj=None):
         return ("created_at", "file_name") if obj else ()
 
@@ -426,12 +498,13 @@ class ContentFileAdmin(SiteContentPermissionMixin, ModelAdmin):
         if not change:
             obj.original_name = form.cleaned_data["file"].name
             obj.name = obj.original_name
+            request._new_content_file = obj
         super().save_model(request, obj, form, change)
 
     def delete_model(self, request, obj):
         storage, name = obj.file.storage, obj.file.name
         super().delete_model(request, obj)
-        transaction.on_commit(lambda: storage.delete(name))
+        transaction.on_commit(lambda: delete_content_file(storage, name))
 
 
 class SiteImageSelectWidget(UnfoldAdminSelect2Widget):
@@ -656,7 +729,7 @@ class PageForm(forms.ModelForm):
                 else None
             )
             return serialize_blocks(draft)
-        return validate_blocks(value)
+        return validate_blocks(value, table_cache=getattr(self, "table_cache", None))
 
     def clean_version_revision(self):
         revision = self.cleaned_data["version_revision"]
@@ -679,6 +752,15 @@ class PageForm(forms.ModelForm):
 
 @admin.register(Page)
 class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        cache = request.__dict__.setdefault("_content_table_cache", {})
+
+        class RequestPageForm(form):
+            table_cache = cache
+
+        return RequestPageForm
+
     form = PageForm
     change_form_template = "admin/content/page/change_form.html"
     list_display = ("page_title", "address", "publication_status")
@@ -811,8 +893,11 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
             self.has_add_permission(request) or self.has_change_permission(request)
         ):
             raise PermissionDenied
+        table_cache = {}
         try:
-            items = validate_blocks(request.POST.get("blocks", "[]"))
+            items = validate_blocks(
+                request.POST.get("blocks", "[]"), table_cache=table_cache
+            )
         except ValidationError as error:
             return HttpResponse(" ".join(error.messages), status=400)
         festival_ids = {item["festival_id"] for item in items if item["festival_id"]}
@@ -835,7 +920,9 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
                     "title": request.POST.get("title", ""),
                     "page": {"is_home": request.POST.get("preview_is_home") == "1"},
                 },
-                "blocks": prepare_blocks(blocks, request.user),
+                "blocks": prepare_blocks(
+                    blocks, request.user, table_cache=table_cache, preview=True
+                ),
                 "preview": True,
             },
         )
@@ -889,8 +976,63 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
     @method_decorator(csrf_protect)
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
         if request.method == "POST":
+            table_cache = request.__dict__.setdefault("_content_table_cache", {})
+            submitted_blocks = []
+            if request.POST.get("blocks"):
+                try:
+                    submitted_blocks = validate_blocks(
+                        request.POST["blocks"], table_cache=table_cache
+                    )
+                except ValidationError:
+                    pass  # The form reports validation errors normally.
+            current = (
+                get_object_or_404(Page, pk=object_id) if object_id is not None else None
+            )
+            if (
+                "_publish" in request.POST
+                and not request.POST.get("blocks")
+                and current
+            ):
+                draft = current.versions.filter(state=PageVersion.State.DRAFT).first()
+                if draft:
+                    try:
+                        submitted_blocks = validate_blocks(
+                            serialize_blocks(draft), table_cache=table_cache
+                        )
+                    except ValidationError:
+                        pass
+            request._prepared_content_tables = {}
+            if "_publish" in request.POST:
+                for file_id in {
+                    block["file_id"]
+                    for block in submitted_blocks
+                    if block["kind"] == "table"
+                }:
+                    asset = ContentFile.objects.filter(pk=file_id).first()
+                    if asset:
+                        try:
+                            prepared = prepare_table_sheets(asset, table_cache)
+                        except ValidationError:
+                            continue
+                        request._prepared_content_tables[file_id] = (asset, prepared)
+            changes_address = (
+                current is None
+                or any(
+                    key in request.POST
+                    for key in ("_publish", "_discard_changes", "_unpublish")
+                )
+                or (not current.is_home and request.POST.get("slug") != current.slug)
+            )
             with transaction.atomic():
-                Page.objects.select_for_update().get(is_home=True)
+                if (
+                    changes_address
+                    and transaction.get_connection().vendor == "postgresql"
+                ):
+                    # Serialize address changes even if the home page is absent.
+                    with transaction.get_connection().cursor() as cursor:
+                        cursor.execute(
+                            "SELECT pg_advisory_xact_lock(%s)", [0x524946455354]
+                        )
                 page = (
                     get_object_or_404(Page.objects.select_for_update(), pk=object_id)
                     if object_id is not None
@@ -900,22 +1042,15 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
                     "_discard_changes" in request.POST or "_unpublish" in request.POST
                 ):
                     return self.change_publication(request, page)
-                if request.POST.get("blocks") and not request.user.has_perm(
-                    "content.view_contentfile"
+                if not request.user.has_perm("content.view_contentfile") and any(
+                    block["file_id"] for block in submitted_blocks
                 ):
-                    try:
-                        blocks = validate_blocks(request.POST["blocks"])
-                    except ValidationError:
-                        blocks = []
-                    if any(block["file_id"] for block in blocks):
-                        raise PermissionDenied
+                    raise PermissionDenied
                 if request.POST.get("blocks"):
-                    try:
-                        blocks = validate_blocks(request.POST["blocks"])
-                    except ValidationError:
-                        blocks = []
                     festival_ids = {
-                        block["festival_id"] for block in blocks if block["festival_id"]
+                        block["festival_id"]
+                        for block in submitted_blocks
+                        if block["festival_id"]
                     }
                     allowed_ids = (
                         managed_festivals(request.user)
@@ -970,6 +1105,8 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
             if request.user.has_perm("content.view_contentfile")
             else ContentFile.objects.none(),
             "content_festivals": managed_festivals(request.user),
+            "image_formats": ",".join(sorted(IMAGE_EXTENSIONS)),
+            "table_formats": ",".join(sorted(TABLE_EXTENSIONS)),
             "content_text_widget": WysiwygWidget().render("page_block_text", ""),
             "can_upload_content_file": request.user.has_perm("content.add_contentfile")
             and request.user.has_perm("content.view_contentfile"),
@@ -1028,6 +1165,19 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
         )
         replace_blocks(draft, form.cleaned_data["blocks"])
         if "_publish" in request.POST:
+            for file_id in {
+                block["file_id"]
+                for block in form.cleaned_data["blocks"]
+                if block["kind"] == "table"
+            }:
+                entry = request._prepared_content_tables.get(file_id)
+                if entry:
+                    save_table_sheets(*entry)
+                else:
+                    ensure_table_sheets(
+                        ContentFile.objects.get(pk=file_id),
+                        request._content_table_cache,
+                    )
             published, _ = PageVersion.objects.update_or_create(
                 page=obj, state=PageVersion.State.PUBLISHED, defaults=values
             )
