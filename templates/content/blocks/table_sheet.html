@@ -1,0 +1,21 @@
+<div class="content-table__scroll"
+     tabindex="0"
+     role="region"
+     aria-label="{{ sheet.name }} — прокрутка таблицы">
+    <table{% if sheet.zoom %} class="content-table__spreadsheet" style="zoom:{{ sheet.zoom }}%"{% endif %}>
+        <colgroup>
+            {% for width in sheet.widths %}
+                <col style="width:{{ width }}px">
+            {% endfor %}
+        </colgroup>
+        <tbody>
+            {% for row in sheet.rows %}
+                <tr{% if row.height %} style="height:{{ row.height|stringformat:'g' }}pt"{% endif %}>
+                    {% for cell in row.cells %}
+                        {% include "content/blocks/table_cell.html" %}
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

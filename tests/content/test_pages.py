@@ -72,6 +72,15 @@ def test_block_identifiers_accept_editor_strings_and_optional_blanks():
         assert block["file_id"] is None and block["festival_id"] is None
 
 
+def test_block_validation_does_not_hide_unexpected_errors(monkeypatch):
+    def broken(*args, **kwargs):
+        raise TypeError("Ошибка разработчика")
+
+    monkeypatch.setattr("content.blocks.HTML_CLEANER", SimpleNamespace(clean=broken))
+    with pytest.raises(TypeError, match="Ошибка разработчика"):
+        validate_blocks([{"kind": "text", "text": "Текст"}])
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     "key,invalid",
@@ -114,7 +123,7 @@ def test_image_height_is_validated_and_kept_in_published_version(
     data = {"kind": "image", "file_id": asset.pk, "image_height": "320"}
     block_data = validate_blocks([data])[0]
     assert block_data["image_height"] == 320
-    for invalid in ("0", "-2", "10001", "1.5"):
+    for invalid in ("0", "-2", "10001", "1.5", "²", "9" * 5000):
         with pytest.raises(ValidationError):
             validate_blocks([{**data, "image_height": invalid}])
     page = Page.objects.create(slug="image-height", published_slug="image-height")
@@ -142,16 +151,111 @@ def test_download_block_shows_real_file_size_and_extension(client, settings, tmp
     )
     page = Page.objects.create(slug="download", published_slug="download")
     version = PageVersion.objects.create(page=page, state="published", title="Файлы")
-    block = PageBlock.objects.create(
-        version=version, position=0, kind="file", file=asset
-    )
+    PageBlock.objects.create(version=version, position=0, kind="file", file=asset)
     response = client.get(reverse("content_page", args=[page.slug]))
     assert response.context["blocks"][0].file_size == 1024
     assert response.context["blocks"][0].file_type == "PDF"
     assert (
-        reverse("content_page_file", args=[page.pk, block.pk])
+        reverse("content_file", args=[asset.pk]) + "?download=1"
         in response.content.decode()
     )
+
+
+@pytest.mark.django_db
+def test_stable_file_url_follows_published_blocks_and_access(
+    client, admin_user, settings, tmp_path
+):
+    from django.db import transaction
+
+    from content.blocks import replace_blocks
+
+    settings.CONTENT_MEDIA_ROOT = tmp_path
+    asset = ContentFile.objects.create(
+        name="document",
+        original_name="document.png",
+        file=SimpleUploadedFile("document.png", b"image data"),
+    )
+    page = Page.objects.create(slug="files", published_slug="files")
+    version = PageVersion.objects.create(page=page, state="published", title="Файлы")
+    PageBlock.objects.create(version=version, position=0, kind="image", file=asset)
+    url = reverse("content_file", args=[asset.pk])
+    assert url in client.get(reverse("content_page", args=[page.slug])).text
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response["Content-Type"] == "image/png"
+    assert response["X-Content-Type-Options"] == "nosniff"
+    assert response["Content-Security-Policy"] == "default-src 'none'; sandbox"
+    response.close()
+    assert client.post(url).status_code == 405
+
+    with transaction.atomic():
+        replace_blocks(
+            version, [{"kind": "image", "file_id": asset.pk, "visible": True}]
+        )
+    assert client.get(url).status_code == 200
+    version.login_required = True
+    version.save(update_fields=["login_required"])
+    assert client.get(url).status_code == 302
+    client.force_login(admin_user)
+    assert client.get(url).status_code == 200
+
+    other = Page.objects.create(slug="public-file", published_slug="public-file")
+    other_version = PageVersion.objects.create(
+        page=other, state="published", title="Открытая"
+    )
+    PageBlock.objects.create(version=other_version, position=0, kind="file", file=asset)
+    client.logout()
+    public = client.get(url + "?download=1")
+    assert public.status_code == 200
+    assert public["Content-Disposition"].startswith("attachment;")
+    public.close()
+    other_version.blocks.update(visible=False)
+    assert client.get(url).status_code == 302
+    version.blocks.update(visible=False)
+    assert client.get(url).status_code == 404
+    PageBlock.objects.create(
+        version=PageVersion.objects.create(page=other, state="draft", title="Черновик"),
+        position=0,
+        kind="file",
+        file=asset,
+    )
+    client.force_login(admin_user)
+    assert client.get(url).status_code == 404
+
+
+@pytest.mark.django_db
+def test_stable_poster_respects_festival_visibility(
+    client, settings, tmp_path, django_user_model
+):
+    settings.CONTENT_MEDIA_ROOT = tmp_path
+    team = OrganizerTeam.objects.get(is_test=True)
+    festival = Festival.objects.create(
+        name="Скрытый фестиваль",
+        team=team,
+        status="open",
+        published_at=timezone.now(),
+        start_date=timezone.localdate() + timedelta(days=1),
+        end_date=timezone.localdate() + timedelta(days=2),
+    )
+    asset = ContentFile.objects.create(
+        name="poster",
+        original_name="poster.png",
+        file=SimpleUploadedFile("poster.png", b"image data"),
+    )
+    page = Page.objects.create(slug="poster-test", published_slug="poster-test")
+    version = PageVersion.objects.create(page=page, state="published", title="Афиша")
+    PageBlock.objects.create(
+        version=version, position=0, kind="festival", festival=festival, file=asset
+    )
+    url = reverse("content_file", args=[asset.pk])
+    assert client.get(url).status_code == 404
+    member = django_user_model.objects.create_user("poster-member@example.invalid")
+    member.groups.add(team.group)
+    client.force_login(member)
+    assert client.get(url).status_code == 200
+    festival.status = "draft"
+    festival.save(update_fields=["status"])
+    assert client.get(url).status_code == 404
 
 
 @pytest.mark.django_db
@@ -192,10 +296,13 @@ def test_festival_poster_content_and_image_follow_publication_and_visibility(
     assert "Заголовок" in html and 'href="/info/rules/"' in html
     assert "<script>bad()" not in html
     file_url = reverse("content_page_file", args=[page.pk, block.pk])
+    stable_url = reverse("content_file", args=[asset.pk])
     assert client.get(file_url).status_code == 200
+    assert stable_url in html and client.get(stable_url).status_code == 200
     festival.status = "draft"
     festival.save(update_fields=["status"])
     assert client.get(file_url).status_code == 404
+    assert client.get(stable_url).status_code == 404
 
 
 @pytest.mark.django_db
@@ -658,6 +765,18 @@ def test_publication_reads_version_and_blocks_in_one_query(
         context = page_view(request, slug=page.slug)
     assert context["version"] == version
     assert [block.rendered_text for block in context["blocks"]] == ["Текст публикации"]
+
+
+@pytest.mark.django_db
+def test_page_save_when_home_is_missing(client, admin_user):
+    Page.objects.filter(is_home=True).update(is_home=False)
+    client.force_login(admin_user)
+    response = client.post(
+        reverse("admin:content_page_add"),
+        {"slug": "without-home", "title": "Страница", "_save": "1"},
+    )
+    assert response.status_code == 302
+    assert Page.objects.filter(slug="without-home").exists()
 
 
 @pytest.mark.django_db

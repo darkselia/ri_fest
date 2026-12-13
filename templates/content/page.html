@@ -26,5 +26,7 @@
             </section>
         {% endfor %}
     </div>
-    <script src="{% static 'site/content_tables.js' %}" defer></script>
+    {% if not preview %}
+        <script src="{% static 'site/content_tables.js' %}" defer></script>
+    {% endif %}
 {% endblock %}

@@ -2,9 +2,10 @@ from pathlib import Path
 
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import ValidationError
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_safe
 
@@ -13,12 +14,16 @@ from festivals.access import visible_festivals
 from festivals.models import Festival
 from festivals.services import get_effective_status
 
-from .blocks import HTML_CLEANER, IMAGE_EXTENSIONS
-from .models import PageBlock, PageVersion, SiteSettings
-from .tables import read_table
+from .blocks import HTML_CLEANER
+from .formats import IMAGE_EXTENSIONS, IMAGE_MIME_TYPES
+from .models import ContentTableSheet, PageBlock, PageVersion, SiteSettings
+from .table_cache import TABLE_RENDER_VERSION, ensure_table_sheets
+from .tables import read_table_cached
 
 
-def prepare_blocks(blocks, user):
+def prepare_blocks(blocks, user, *, table_cache=None, preview=False):
+    if table_cache is None:
+        table_cache = {}
     prepared = []
     for block in blocks:
         if not block.visible:
@@ -34,7 +39,36 @@ def prepare_blocks(blocks, user):
                 block.file_size = None
         if block.kind == "table":
             try:
-                block.table = read_table(block.file)
+                if preview:
+                    block.table = read_table_cached(block.file, table_cache)
+                ensure_table_sheets(block.file, table_cache)
+                sheets = ContentTableSheet.objects.filter(
+                    file_id=block.file_id, version=TABLE_RENDER_VERSION
+                )
+                block.table_sheets = [
+                    {
+                        **sheet,
+                        "url": (
+                            reverse(
+                                "admin:content_contentfile_table_sheet",
+                                args=[block.file_id, sheet["position"]],
+                            )
+                            if preview
+                            else reverse(
+                                "content_table_sheet",
+                                args=[
+                                    block.version.page_id,
+                                    block.pk,
+                                    sheet["position"],
+                                ],
+                            )
+                        ),
+                    }
+                    for sheet in sheets.values("position", "title")
+                ]
+                block.table_first_html = (
+                    sheets.filter(position=0).values_list("html", flat=True).first()
+                )
             except ValidationError:
                 block.table_error = True
         if block.kind == "festival":
@@ -112,6 +146,41 @@ def page_view(request, slug=None):
     )
 
 
+@require_safe
+def table_sheet(request, page_id, block_id, position):
+    block = get_object_or_404(
+        PageBlock.objects.select_related("version__page"),
+        pk=block_id,
+        version__page_id=page_id,
+        version__state=PageVersion.State.PUBLISHED,
+        visible=True,
+        kind=PageBlock.Kind.TABLE,
+        file__isnull=False,
+    )
+    if not block.version.page.is_home and block.version.page.published_slug is None:
+        raise Http404
+    if block.version.login_required and not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
+    sheet = get_object_or_404(
+        ContentTableSheet,
+        file_id=block.file_id,
+        version=TABLE_RENDER_VERSION,
+        position=position,
+    )
+    return table_sheet_response(sheet)
+
+
+def table_sheet_response(sheet):
+    return HttpResponse(
+        sheet.html,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        },
+    )
+
+
 def page_file(request, page_id, block_id):
     block = get_object_or_404(
         PageBlock.objects.select_related("version__page", "file"),
@@ -126,19 +195,53 @@ def page_file(request, page_id, block_id):
         return redirect_to_login(request.get_full_path())
     if block.kind == "festival" and not prepare_blocks([block], request.user):
         raise Http404
-    try:
-        from mimetypes import guess_type
-        from pathlib import Path
+    return _file_response(block.file, inline=block.kind in ("image", "festival"))
 
-        is_image = (
-            block.kind in ("image", "festival")
-            and Path(block.file.file.name).suffix.lower() in IMAGE_EXTENSIONS
+
+@require_safe
+def content_file(request, file_id):
+    festivals = visible_festivals(request.user).exclude(status=Festival.Status.DRAFT)
+    blocks = (
+        PageBlock.objects.select_related("file", "version__page")
+        .filter(
+            file_id=file_id,
+            visible=True,
+            version__state=PageVersion.State.PUBLISHED,
         )
+        .filter(
+            Q(version__page__is_home=True)
+            | Q(version__page__published_slug__isnull=False)
+        )
+        .filter(
+            Q(kind__in=["image", "file"])
+            | Q(kind="festival", festival_id__in=festivals.values("pk"))
+        )
+    )
+    if not request.user.is_authenticated:
+        public = blocks.filter(version__login_required=False)
+        if not public.exists():
+            if blocks.exists():
+                return redirect_to_login(request.get_full_path())
+            raise Http404
+        blocks = public
+    # A download link stays an attachment even when the same image is also displayed.
+    image = None
+    if request.GET.get("download") != "1":
+        image = blocks.filter(kind__in=["image", "festival"]).first()
+    block = image or blocks.first()
+    if block is None:
+        raise Http404
+    return _file_response(block.file, inline=image is not None)
+
+
+def _file_response(asset, *, inline):
+    try:
+        is_image = inline and Path(asset.file.name).suffix.lower() in IMAGE_EXTENSIONS
         response = FileResponse(
-            block.file.file.open("rb"),
+            asset.file.open("rb"),
             as_attachment=not is_image,
-            filename=block.file.original_name,
-            content_type=guess_type(block.file.file.name)[0]
+            filename=asset.original_name,
+            content_type=IMAGE_MIME_TYPES[Path(asset.file.name).suffix.lower()]
             if is_image
             else "application/octet-stream",
         )
@@ -152,7 +255,6 @@ def page_file(request, page_id, block_id):
 
 @require_safe
 def site_image(request, kind):
-    from mimetypes import guess_type
     from pathlib import Path
 
     if kind not in {"logo", "favicon"}:
@@ -163,7 +265,8 @@ def site_image(request, kind):
         raise Http404
     try:
         response = FileResponse(
-            asset.file.open("rb"), content_type=guess_type(asset.original_name)[0]
+            asset.file.open("rb"),
+            content_type=IMAGE_MIME_TYPES[Path(asset.original_name).suffix.lower()],
         )
     except FileNotFoundError:
         raise Http404 from None

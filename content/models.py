@@ -20,6 +20,24 @@ class ContentFile(models.Model):
         return self.original_name
 
 
+class ContentTableSheet(models.Model):
+    file = models.ForeignKey(
+        ContentFile, on_delete=models.CASCADE, related_name="table_sheets"
+    )
+    version = models.PositiveIntegerField()
+    position = models.PositiveIntegerField()
+    title = models.CharField(max_length=255)
+    html = models.TextField()
+
+    class Meta:
+        ordering = ("position",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("file", "position"), name="content_one_table_sheet_position"
+            )
+        ]
+
+
 class Page(models.Model):
     slug = models.SlugField("Адрес", max_length=120, unique=True)
     published_slug = models.SlugField(

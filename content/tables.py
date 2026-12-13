@@ -3,20 +3,26 @@ import csv
 import io
 import re
 from pathlib import Path
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 from django.core.exceptions import ValidationError
 from openpyxl import load_workbook
 from openpyxl.cell.rich_text import CellRichText, TextBlock
+from openpyxl.utils.cell import range_boundaries
 from openpyxl.writer.theme import theme_xml
 from openpyxl.xml.functions import fromstring
 
-TABLE_EXTENSIONS = {".xlsx", ".csv"}
+from .formats import TABLE_EXTENSIONS
+
 MAX_CELLS = 100000
 MAX_ROWS = 5000
 MAX_COLUMNS = 200
 MAX_UNCOMPRESSED = 100 * 1024 * 1024
 MAX_SHEETS = 20
+MAX_WORKBOOK_OBJECTS = 500000
+MAX_WORKBOOK_SHEETS = 50
+MAX_ARCHIVE_ENTRIES = 4096
 
 
 def _theme_colors(book):
@@ -130,6 +136,49 @@ def _limits(rows, cols, total):
         )
 
 
+def _validate_workbook_archive(archive):
+    entries = archive.infolist()
+    if len(entries) > MAX_ARCHIVE_ENTRIES:
+        raise ValidationError("В книге слишком много вложенных файлов.")
+    if sum(item.file_size for item in entries) > MAX_UNCOMPRESSED:
+        raise ValidationError("Распакованная книга превышает 100 МБ.")
+    if any(item.filename.lower().endswith("vbaproject.bin") for item in entries):
+        raise ValidationError("Книги с макросами не поддерживаются.")
+    objects = sheets = 0
+    namespace = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    for entry in entries:
+        if not entry.filename.lower().endswith(".xml"):
+            continue
+        with archive.open(entry) as source:
+            for _, element in ElementTree.iterparse(source, events=("end",)):
+                if element.tag == namespace + "sheet":
+                    sheets += 1
+                    if sheets > MAX_WORKBOOK_SHEETS:
+                        raise ValidationError("В книге слишком много листов.")
+                elif element.tag in (namespace + "c", namespace + "row"):
+                    objects += 1
+                elif element.tag == namespace + "mergeCell":
+                    min_col, min_row, max_col, max_row = range_boundaries(
+                        element.attrib["ref"]
+                    )
+                    objects += (max_row - min_row + 1) * (max_col - min_col + 1)
+                if objects > MAX_WORKBOOK_OBJECTS:
+                    raise ValidationError("Книга слишком сложная для отображения.")
+                element.clear()
+
+
+def read_table_cached(asset, cache):
+    if asset.pk not in cache:
+        try:
+            cache[asset.pk] = read_table(asset)
+        except ValidationError as error:
+            cache[asset.pk] = error
+    result = cache[asset.pk]
+    if isinstance(result, ValidationError):
+        raise result
+    return result
+
+
 def read_table(asset):
     suffix = Path(asset.original_name).suffix.lower()
     if suffix not in TABLE_EXTENSIONS:
@@ -174,13 +223,7 @@ def read_table(asset):
 
             data = source.read()
         with ZipFile(io.BytesIO(data)) as archive:
-            if sum(item.file_size for item in archive.infolist()) > MAX_UNCOMPRESSED:
-                raise ValidationError("Распакованная книга превышает 100 МБ.")
-            if any(
-                item.filename.lower().endswith("vbaproject.bin")
-                for item in archive.infolist()
-            ):
-                raise ValidationError("Книги с макросами не поддерживаются.")
+            _validate_workbook_archive(archive)
         book = load_workbook(
             io.BytesIO(data), data_only=True, keep_links=False, rich_text=True
         )

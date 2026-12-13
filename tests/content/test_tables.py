@@ -1,9 +1,12 @@
+import json
 from io import BytesIO
+from unittest.mock import patch
 from zipfile import ZipFile
 
 import pytest
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.urls import reverse
 from openpyxl import Workbook
 from openpyxl.cell.rich_text import CellRichText, TextBlock
@@ -11,13 +14,13 @@ from openpyxl.cell.text import InlineFont
 from openpyxl.styles import Color, Font, PatternFill
 
 from content.blocks import validate_blocks
-from content.models import ContentFile, Page, PageBlock, PageVersion
+from content.models import ContentFile, ContentTableSheet, Page, PageBlock, PageVersion
 from content.tables import read_table
 
 
 @pytest.fixture
 def table_file(settings, tmp_path):
-    settings.CONTENT_MEDIA_ROOT = tmp_path
+    settings.MEDIA_ROOT = tmp_path
     book = Workbook()
     sheet = book.active
     sheet.title = "Первый"
@@ -50,6 +53,78 @@ def test_table_xlsx_shows_visible_sheets_and_safe_cells(client, table_file):
     assert 'colspan="2"' in html and "font-weight:bold" in html
     assert "background-color:#FF0000" in html
     assert read_table(table_file)["missing_formula"]
+
+
+@pytest.mark.django_db
+def test_rejects_huge_hidden_merge_before_loading_workbook(
+    settings, tmp_path, monkeypatch
+):
+    settings.CONTENT_MEDIA_ROOT = tmp_path
+    book = Workbook()
+    book.active["A1"] = "Видимый лист"
+    book.create_sheet("Скрытый").sheet_state = "hidden"
+    original = BytesIO()
+    book.save(original)
+    modified = BytesIO()
+    with ZipFile(original) as source, ZipFile(modified, "w") as target:
+        for entry in source.infolist():
+            data = source.read(entry.filename)
+            if entry.filename == "xl/worksheets/sheet2.xml":
+                data = data.replace(
+                    b"</worksheet>",
+                    b'<mergeCells count="1"><mergeCell ref="A1:XFD1048576"/></mergeCells></worksheet>',
+                )
+            target.writestr(entry, data)
+    asset = ContentFile.objects.create(
+        name="huge.xlsx",
+        original_name="huge.xlsx",
+        file=SimpleUploadedFile("huge.xlsx", modified.getvalue()),
+    )
+
+    def must_not_load(*args, **kwargs):
+        raise AssertionError("Книга начала загружаться до проверки сложности")
+
+    monkeypatch.setattr("content.tables.load_workbook", must_not_load)
+    with pytest.raises(ValidationError, match="слишком сложная"):
+        read_table(asset)
+
+
+@pytest.mark.django_db
+def test_rejects_excessive_archive_entries_before_loading(
+    settings, tmp_path, monkeypatch
+):
+    from content.tables import MAX_ARCHIVE_ENTRIES
+
+    settings.CONTENT_MEDIA_ROOT = tmp_path
+    data = BytesIO()
+    with ZipFile(data, "w") as archive:
+        for index in range(MAX_ARCHIVE_ENTRIES + 1):
+            archive.writestr(f"empty/{index}", b"")
+    asset = ContentFile.objects.create(
+        name="many.xlsx",
+        original_name="many.xlsx",
+        file=SimpleUploadedFile("many.xlsx", data.getvalue()),
+    )
+    monkeypatch.setattr(
+        "content.tables.load_workbook",
+        lambda *args, **kwargs: pytest.fail("Книга загружена до проверки"),
+    )
+    with pytest.raises(ValidationError, match="слишком много вложенных файлов"):
+        read_table(asset)
+
+
+@pytest.mark.django_db
+def test_real_settlement_workbook_passes_complexity_check(settings, tmp_path):
+    data = (settings.BASE_DIR / "assets/ri-fest-2027-lodging.xlsx").read_bytes()
+    settings.CONTENT_MEDIA_ROOT = tmp_path
+    asset = ContentFile.objects.create(
+        name="settlement.xlsx",
+        original_name="settlement.xlsx",
+        file=SimpleUploadedFile("settlement.xlsx", data),
+    )
+    result = read_table(asset)
+    assert len(result["sheets"]) == 6
+    assert any(sheet["rows"] for sheet in result["sheets"])
 
 
 @pytest.mark.django_db
@@ -227,7 +302,9 @@ def test_table_rejects_macro_and_ambiguous_csv(settings, tmp_path):
 
 
 @pytest.mark.django_db
-def test_table_preview_and_published_version_access(client, admin_user, table_file):
+def test_table_preview_and_published_version_access(
+    client, admin_user, django_user_model, table_file
+):
     page = Page.objects.create(slug="private-table", published_slug="private-table")
     published = PageVersion.objects.create(
         page=page, state="published", title="Таблица", login_required=True
@@ -248,3 +325,165 @@ def test_table_preview_and_published_version_access(client, admin_user, table_fi
     )
     assert preview.status_code == 200
     assert "формулы без сохранённого результата" in preview.content.decode()
+    assert "Текст</td>" not in preview.content.decode()
+    preview_sheet = reverse(
+        "admin:content_contentfile_table_sheet", args=[table_file.pk, 1]
+    )
+    assert "Текст" in client.get(preview_sheet).content.decode()
+    client.logout()
+    assert client.get(preview_sheet).status_code == 302
+    staff = django_user_model.objects.create_user(
+        email="no-table-access@example.invalid",
+        password="example-password",
+        is_staff=True,
+    )
+    client.force_login(staff)
+    assert client.get(preview_sheet).status_code == 403
+
+
+@pytest.mark.django_db
+def test_same_table_is_parsed_once_per_request(client, admin_user, table_file):
+    blocks = [{"kind": "table", "file_id": table_file.pk}] * 2
+    page = Page.objects.create(slug="repeated-table", published_slug="repeated-table")
+    published = PageVersion.objects.create(
+        page=page, state="published", title="Таблица"
+    )
+    for position in range(2):
+        PageBlock.objects.create(
+            version=published, kind="table", position=position, file=table_file
+        )
+    client.force_login(admin_user)
+    requests = [
+        ("get", reverse("content_page", args=[page.slug]), None),
+        ("post", reverse("admin:content_page_preview"), {"blocks": json.dumps(blocks)}),
+        (
+            "post",
+            reverse("admin:content_page_add"),
+            {
+                "slug": "repeated-draft",
+                "title": "Черновик",
+                "blocks": json.dumps(blocks),
+                "_save": "1",
+            },
+        ),
+    ]
+    for (method, url, data), expected in zip(requests, (1, 1, 0), strict=True):
+        with patch("content.tables.read_table", wraps=read_table) as parse:
+            response = (
+                getattr(client, method)(url, data=data) if data else client.get(url)
+            )
+        assert response.status_code in (200, 302)
+        assert parse.call_count == expected
+    assert Page.objects.filter(slug="repeated-draft").exists()
+
+
+@pytest.mark.django_db
+def test_publication_prepares_sheets_and_protects_lazy_loading(
+    client, admin_user, table_file
+):
+    client.force_login(admin_user)
+    data = {
+        "slug": "lazy-table",
+        "title": "Таблица",
+        "_publish": "1",
+        "blocks": json.dumps([{"kind": "table", "file_id": table_file.pk}]),
+    }
+    with patch("content.tables.read_table", wraps=read_table) as parse:
+        response = client.post(reverse("admin:content_page_add"), data)
+    assert response.status_code == 302
+    assert parse.call_count == 1
+    assert ContentTableSheet.objects.filter(file=table_file).count() == 2
+    page = Page.objects.get(slug="lazy-table")
+    block = page.versions.get(state="published").blocks.get()
+    sheet_url = reverse("content_table_sheet", args=[page.pk, block.pk, 1])
+    client.logout()
+    with patch(
+        "content.tables.read_table", side_effect=AssertionError("unexpected parse")
+    ):
+        response = client.get(reverse("content_page", args=[page.slug]))
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert "Первый" in html and "Второй" in html
+        assert "&lt;script&gt;" in html and "<script>alert(1)</script>" not in html
+        assert "Текст</td>" not in html
+        response = client.get(sheet_url)
+        assert response.status_code == 200 and "Текст" in response.content.decode()
+        assert response["Cache-Control"] == "private, no-store"
+
+    published = block.version
+    published.login_required = True
+    published.save(update_fields=["login_required"])
+    assert client.get(sheet_url).status_code == 302
+    client.force_login(admin_user)
+    assert client.get(sheet_url).status_code == 200
+    block.visible = False
+    block.save(update_fields=["visible"])
+    assert client.get(sheet_url).status_code == 404
+    block.visible = True
+    block.save(update_fields=["visible"])
+    published.state = "draft"
+    page.versions.filter(state="draft").delete()
+    published.save(update_fields=["state"])
+    assert client.get(sheet_url).status_code == 404
+
+
+@pytest.mark.django_db
+def test_cached_table_is_reused_when_another_page_is_published(
+    client, admin_user, table_file
+):
+    client.force_login(admin_user)
+    blocks = json.dumps([{"kind": "table", "file_id": table_file.pk}])
+    first = client.post(
+        reverse("admin:content_page_add"),
+        {"slug": "first-table", "title": "Первая", "blocks": blocks, "_publish": "1"},
+    )
+    assert first.status_code == 302
+    with patch(
+        "content.tables.read_table", side_effect=AssertionError("unexpected parse")
+    ):
+        second = client.post(
+            reverse("admin:content_page_add"),
+            {
+                "slug": "second-table",
+                "title": "Вторая",
+                "blocks": blocks,
+                "_publish": "1",
+            },
+        )
+        assert second.status_code == 302
+    assert ContentTableSheet.objects.filter(file=table_file).count() == 2
+
+
+@pytest.mark.django_db
+def test_prepare_cache_for_existing_publication_is_repeatable(table_file):
+    page = Page.objects.create(slug="old-table", published_slug="old-table")
+    version = PageVersion.objects.create(page=page, state="published", title="Таблица")
+    PageBlock.objects.create(version=version, kind="table", position=0, file=table_file)
+    with patch("content.tables.read_table", wraps=read_table) as parse:
+        call_command("prepare_table_cache")
+        call_command("prepare_table_cache")
+    assert parse.call_count == 1
+    assert ContentTableSheet.objects.filter(file=table_file).count() == 2
+
+
+@pytest.mark.django_db
+def test_preview_of_unpublished_table_only_exposes_sheets_to_authorized_staff(
+    client, admin_user, table_file
+):
+    client.force_login(admin_user)
+    response = client.post(
+        reverse("admin:content_page_preview"),
+        {"blocks": json.dumps([{"kind": "table", "file_id": table_file.pk}])},
+    )
+    assert response.status_code == 200
+    assert ContentTableSheet.objects.filter(file=table_file).count() == 2
+    sheet_url = reverse(
+        "admin:content_contentfile_table_sheet", args=[table_file.pk, 1]
+    )
+    assert "Текст" in client.get(sheet_url).content.decode()
+    assert (
+        client.get(reverse("content_table_sheet", args=[9999, 9999, 1])).status_code
+        == 404
+    )
+    client.logout()
+    assert client.get(sheet_url).status_code == 302

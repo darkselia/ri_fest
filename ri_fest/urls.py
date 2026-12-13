@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from django.views.generic import RedirectView
 from django.views.i18n import JavaScriptCatalog
 
-from content.views import page_file, page_view, site_image
+from content.views import content_file, page_file, page_view, site_image, table_sheet
 
 
 class AdminJavaScriptCatalog(JavaScriptCatalog):
@@ -79,6 +79,12 @@ def admin_team_preference(request):
 urlpatterns = [
     path("", page_view, name="home"),
     path("site-image/<str:kind>/", site_image, name="site_image"),
+    path("info/files/<int:file_id>/", content_file, name="content_file"),
+    path(
+        "info/table/<int:page_id>/<int:block_id>/<int:position>/",
+        table_sheet,
+        name="content_table_sheet",
+    ),
     path(
         "admin/team-preference/",
         admin.site.admin_view(admin_team_preference),

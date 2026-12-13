@@ -5,41 +5,56 @@
         <p>В книге есть формулы без сохранённого результата. Пересчитайте и сохраните её в Excel или LibreOffice.</p>
     {% endif %}
     <div class="content-table" data-table>
-        {% if block.table.sheets|length > 1 %}
-            <div class="content-table__tabs"
-                 data-table-tabs
-                 hidden
-                 aria-label="Листы таблицы">
-                {% for sheet in block.table.sheets %}
-                    <button type="button"
-                            data-table-tab
-                            aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">{{ sheet.name }}</button>
-                {% endfor %}
-            </div>
+        <div class="content-table__toolbar">
+            {% if block.table_sheets|length > 1 %}
+                <div class="content-table__tabs"
+                     data-table-tabs
+                     hidden
+                     aria-label="Листы таблицы">
+                    {% for sheet in block.table_sheets %}
+                        <button type="button"
+                                data-table-tab
+                                aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">{{ sheet.title }}</button>
+                    {% endfor %}
+                </div>
+            {% endif %}
+            <button type="button"
+                    class="button button__outlined content-table__expand"
+                    data-table-expand
+                    aria-label="Развернуть таблицу на весь экран"
+                    title="Развернуть таблицу на весь экран"
+                    hidden>
+                <svg xmlns="http://www.w3.org/2000/svg"
+                     width="22"
+                     height="22"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="2"
+                     stroke-linecap="round"
+                     stroke-linejoin="round"
+                     aria-hidden="true">
+                    <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5" />
+                </svg>
+            </button>
+        </div>
+        {% if block.table_sheets|length > 1 %}
+            {% if not preview %}
+                <noscript>
+                    <p>Открыть лист:</p>
+                    {% for sheet in block.table_sheets %}
+                        <a href="{{ sheet.url }}">{{ sheet.title }}</a>{% if not forloop.last %} · {% endif %}
+                    {% endfor %}
+                </noscript>
+            {% endif %}
         {% endif %}
-        {% for sheet in block.table.sheets %}
-            <div data-table-sheet>
-                {% if block.table.sheets|length > 1 %}<h3>{{ sheet.name }}</h3>{% endif %}
-                <div class="content-table__scroll"
-                     tabindex="0"
-                     role="region"
-                     aria-label="{{ sheet.name }} — прокрутка таблицы">
-                    <table{% if sheet.zoom %} class="content-table__spreadsheet" style="zoom:{{ sheet.zoom }}%"{% endif %}>
-                        <colgroup>
-                            {% for width in sheet.widths %}
-                                <col style="width:{{ width }}px">
-                            {% endfor %}
-                        </colgroup>
-                        <tbody>
-                            {% for row in sheet.rows %}
-                                <tr{% if row.height %} style="height:{{ row.height|stringformat:'g' }}pt"{% endif %}>
-                                    {% for cell in row.cells %}
-                                        {% include "content/blocks/table_cell.html" %}
-                                    {% endfor %}
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+        {% for sheet in block.table_sheets %}
+            <div data-table-sheet{% if not forloop.first %}
+                 data-table-url="{{ sheet.url }}"
+                 hidden{% endif %}>
+                {% if block.table_sheets|length > 1 %}<h3>{{ sheet.title }}</h3>{% endif %}
+                <div data-table-content>
+                    {% if forloop.first %}{{ block.table_first_html|safe }}{% endif %}
                 </div>
             </div>
         {% endfor %}
