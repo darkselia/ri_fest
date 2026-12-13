@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import SuspiciousOperation
+from django.core.paginator import Paginator
 
 from billing.registry import annotate_registry
 from festivals.services import get_effective_status
@@ -12,7 +13,9 @@ from festivals.services import get_effective_status
 from .models import Application, ApplicationAnswer, ApplicationServiceSelection
 
 
-def prepare_answer_table(festival, params, *, include_hidden=False):
+def prepare_answer_table(
+    festival, params, *, include_hidden=False, paginate=False, stream=False
+):
     fields = list(
         festival.form_fields.exclude(field_type__in=("info", "datefee"))
         .prefetch_related("options", "service_options")
@@ -95,16 +98,17 @@ def prepare_answer_table(festival, params, *, include_hidden=False):
         if values:
             selections[field.pk] = values
 
-    rows = []
     present = set(
         ApplicationAnswer.objects.filter(application__festival=festival)
         .exclude(application__status="draft")
         .values_list("field_id", flat=True)
+        .distinct()
     )
     present.update(
         ApplicationServiceSelection.objects.filter(application__festival=festival)
         .exclude(application__status="draft")
         .values_list("option__field_id", flat=True)
+        .distinct()
     )
     if archived:
         snapshots = (
@@ -119,91 +123,6 @@ def prepare_answer_table(festival, params, *, include_hidden=False):
                 present.update(
                     item["field_id"] for item in snapshot.get("services", [])
                 )
-    search = params.get("q", "").casefold().split()
-    for app in queryset:
-        snapshot = (
-            app.financial_snapshot
-            if archived and app.financial_snapshot_current and app.financial_snapshot
-            else None
-        )
-        locked = (
-            {
-                item["field_id"]
-                for item in snapshot.get("fees", [])
-                if item.get("locked_at")
-            }
-            if snapshot
-            else {lock.field_id for lock in app.fee_locks.all()}
-        )
-        if any(
-            (f"{field.pk}:yes" in fee_filters) != (field.pk in locked)
-            for field in fee_fields
-            if (f"{field.pk}:yes" in fee_filters) != (f"{field.pk}:no" in fee_filters)
-        ):
-            continue
-        answers = {answer.field_id: answer.value for answer in app.answers.all()}
-        services = defaultdict(list)
-        if archived and app.financial_snapshot_current and app.financial_snapshot:
-            for option in app.financial_snapshot.get("services", []):
-                services[option["field_id"]].append(
-                    (str(option["option_id"]), option["label"])
-                )
-        else:
-            for selection in app.service_selections.all():
-                services[selection.option.field_id].append(
-                    (str(selection.option_id), selection.option.label)
-                )
-        present.update(answers)
-        present.update(services)
-        cells = {}
-        matches = True
-        for field in fields:
-            value = answers.get(field.pk)
-            if field.field_type in ("service", "service1"):
-                picked = services[field.pk]
-                identifiers = {item[0] for item in picked}
-                display = [item[1] for item in picked]
-            elif field.field_type in ("single", "multi"):
-                values = (
-                    value
-                    if isinstance(value, list)
-                    else [value]
-                    if value is not None
-                    else []
-                )
-                identifiers = {str(item) for item in values}
-                labels = option_labels[field.pk]
-                display = [labels.get(str(item), str(item)) for item in values]
-            else:
-                identifiers = set()
-                if field.field_type == "date" and isinstance(value, str) and value:
-                    try:
-                        value = date.fromisoformat(value).strftime("%d.%m.%Y")
-                    except ValueError:
-                        pass
-                display = (
-                    ["Да" if value else "Нет"]
-                    if isinstance(value, bool)
-                    else [str(value)]
-                    if value is not None and value != ""
-                    else []
-                )
-            if field.pk in selections and not identifiers.intersection(
-                selections[field.pk]
-            ):
-                matches = False
-            cells[field.pk] = display
-        owner = app.owner
-        searchable = (
-            " ".join(
-                [owner.get_full_name(), owner.email] if owner else ["Владелец удалён"]
-            )
-            + " "
-            + " ".join(value for values in cells.values() for value in values)
-        )
-        if matches and all(term in searchable.casefold() for term in search):
-            rows.append({"application": app, "cells": cells})
-
     columns = [
         field
         for field in fields
@@ -219,6 +138,111 @@ def prepare_answer_table(festival, params, *, include_hidden=False):
         for item, key in zip(ordering, keys, strict=True)
     ):
         raise SuspiciousOperation("Неизвестный столбец сортировки.")
+    search = params.get("q", "").casefold().split()
+    page = None
+    if (
+        paginate
+        and not stream
+        and not (search or selections or fee_filters or ordering)
+    ):
+        page = Paginator(queryset, 10).get_page(params.get("p"))
+
+    def build_rows(applications):
+        for app in applications:
+            snapshot = (
+                app.financial_snapshot
+                if archived
+                and app.financial_snapshot_current
+                and app.financial_snapshot
+                else None
+            )
+            locked = (
+                {
+                    item["field_id"]
+                    for item in snapshot.get("fees", [])
+                    if item.get("locked_at")
+                }
+                if snapshot
+                else {lock.field_id for lock in app.fee_locks.all()}
+            )
+            if any(
+                (f"{field.pk}:yes" in fee_filters) != (field.pk in locked)
+                for field in fee_fields
+                if (f"{field.pk}:yes" in fee_filters)
+                != (f"{field.pk}:no" in fee_filters)
+            ):
+                continue
+            answers = {answer.field_id: answer.value for answer in app.answers.all()}
+            services = defaultdict(list)
+            if archived and app.financial_snapshot_current and app.financial_snapshot:
+                for option in app.financial_snapshot.get("services", []):
+                    services[option["field_id"]].append(
+                        (str(option["option_id"]), option["label"])
+                    )
+            else:
+                for selection in app.service_selections.all():
+                    services[selection.option.field_id].append(
+                        (str(selection.option_id), selection.option.label)
+                    )
+            cells = {}
+            matches = True
+            for field in fields:
+                value = answers.get(field.pk)
+                if field.field_type in ("service", "service1"):
+                    picked = services[field.pk]
+                    identifiers = {item[0] for item in picked}
+                    display = [item[1] for item in picked]
+                elif field.field_type in ("single", "multi"):
+                    values = (
+                        value
+                        if isinstance(value, list)
+                        else [value]
+                        if value is not None
+                        else []
+                    )
+                    identifiers = {str(item) for item in values}
+                    labels = option_labels[field.pk]
+                    display = [labels.get(str(item), str(item)) for item in values]
+                else:
+                    identifiers = set()
+                    if field.field_type == "date" and isinstance(value, str) and value:
+                        try:
+                            value = date.fromisoformat(value).strftime("%d.%m.%Y")
+                        except ValueError:
+                            pass
+                    display = (
+                        ["Да" if value else "Нет"]
+                        if isinstance(value, bool)
+                        else [str(value)]
+                        if value is not None and value != ""
+                        else []
+                    )
+                if field.pk in selections and not identifiers.intersection(
+                    selections[field.pk]
+                ):
+                    matches = False
+                cells[field.pk] = display
+            if not matches:
+                continue
+            if search:
+                owner = app.owner
+                searchable = (
+                    " ".join(
+                        [owner.get_full_name(), owner.email]
+                        if owner
+                        else ["Владелец удалён"]
+                    )
+                    + " "
+                    + " ".join(value for values in cells.values() for value in values)
+                )
+                if not all(term in searchable.casefold() for term in search):
+                    continue
+            yield {"application": app, "cells": cells}
+
+    if stream and not (search or selections or fee_filters or ordering):
+        return columns, build_rows(queryset.iterator(chunk_size=200)), selections, None
+    rows = list(build_rows(page if page is not None else queryset))
+
     if ordering:
 
         def sort_value(row, key):
@@ -284,4 +308,6 @@ def prepare_answer_table(festival, params, *, include_hidden=False):
                 rows.sort(
                     key=lambda row: getattr(row["application"], attribute) is None
                 )
-    return columns, rows, selections
+    if page is not None:
+        page.object_list = rows
+    return columns, rows, selections, page

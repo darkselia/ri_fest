@@ -1,13 +1,17 @@
 import pytest
 from django.contrib.auth.models import Group, Permission
+from django.core.paginator import Paginator
 from django.db import connection
+from django.http import QueryDict
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from applications.answer_table import prepare_answer_table
 from applications.models import (
     Application,
     ApplicationAnswer,
     ApplicationServiceSelection,
+    FeePeriod,
     FormField,
     FormOption,
     ServiceOption,
@@ -15,6 +19,71 @@ from applications.models import (
 from festivals.models import OrganizerTeam
 
 pytestmark = pytest.mark.django_db
+
+
+def test_paginated_answer_table_matches_full_results(cabinet):
+    owner, other, festival, field, _, option = cabinet
+    apps = Application.objects.bulk_create(
+        [
+            Application(
+                owner=owner if index % 2 else other,
+                festival=festival,
+                status=("withdrawn" if index % 5 == 0 else "active"),
+                paid_amount="5000" if index % 2 else "0",
+            )
+            for index in range(27)
+        ]
+    )
+    ApplicationAnswer.objects.bulk_create(
+        [
+            ApplicationAnswer(application=app, field=field, value=f"Ответ {index}")
+            for index, app in enumerate(apps)
+        ]
+    )
+    ApplicationServiceSelection.objects.bulk_create(
+        [
+            ApplicationServiceSelection(application=app, option=option)
+            for app in apps[::2]
+        ]
+    )
+    for query in (
+        "",
+        "p=2",
+        "p=999",
+        "status=all",
+        "status=withdrawn",
+        "balance=overpaid",
+        "balance=due",
+    ):
+        params = QueryDict(query)
+        columns, rows, selections, _ = prepare_answer_table(festival, params)
+        fast_columns, fast_rows, fast_selections, page = prepare_answer_table(
+            festival, params, paginate=True
+        )
+        expected = Paginator(rows, 10).get_page(params.get("p"))
+        assert page is not None and page.paginator.count == len(rows)
+        assert [field.pk for field in columns] == [field.pk for field in fast_columns]
+        assert selections == fast_selections
+        assert [(row["application"].pk, row["cells"]) for row in fast_rows] == [
+            (row["application"].pk, row["cells"]) for row in expected
+        ]
+        assert len(fast_rows) <= 10
+
+
+def test_complex_answer_table_search_and_sort_use_full_result_path(cabinet):
+    _, _, festival, _, service, option = cabinet
+    fee = FormField.objects.create(
+        festival=festival, field_type="datefee", label="Взнос"
+    )
+    FeePeriod.objects.create(field=fee, amount="100")
+    for query in (
+        "q=текст",
+        "sort=paid",
+        f"fee_status={fee.pk}:yes",
+        f"answer_{service.pk}={option.pk}",
+    ):
+        _, _, _, page = prepare_answer_table(festival, QueryDict(query), paginate=True)
+        assert page is None
 
 
 def test_answer_table_filters_and_permissions(client, cabinet, django_user_model):

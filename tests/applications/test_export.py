@@ -4,11 +4,14 @@ from urllib.parse import unquote
 
 import pytest
 from django.db import connection
+from django.http import QueryDict
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 
+from applications.answer_table import prepare_answer_table
+from applications.export import export_filename
 from applications.models import (
     Application,
     ApplicationAnswer,
@@ -69,8 +72,8 @@ def test_answer_export_modes_columns_pagination_and_formula(
     filename = unquote(response["Content-Disposition"])
     assert "Ответы_анкет" in filename
     assert festival.name.replace(" ", "_") in filename
-    assert "Поиск_=1+1" in filename
-    assert "Статус_Активные" in filename
+    assert "С_фильтрами" in filename
+    assert "Поиск" not in filename and "=1+1" not in filename
     assert timezone.localdate().isoformat() in filename
     response = client.get(
         url, {"festival": festival.pk, "export": "all", "q": "нет совпадений"}
@@ -132,7 +135,7 @@ def test_registry_export_uses_search_or_all(client, cabinet, django_user_model):
     assert "Переплата" not in ws.cell(2, 8).number_format
     filename = unquote(response["Content-Disposition"])
     assert "Анкеты" in filename and festival.name.replace(" ", "_") in filename
-    assert "Поиск_Искомый" in filename
+    assert "С_фильтрами" in filename and "Искомый" not in filename
     params["export"] = "all"
     response = client.get(url, params)
     assert sheet(response).max_row == 3
@@ -254,7 +257,7 @@ def test_exports_show_paid_minus_total_and_separate_payment_status(
         assert all(row[balance].data_type == "n" for row in ws.iter_rows(min_row=2))
 
 
-def test_export_filenames_describe_selected_service_and_fee(
+def test_export_filenames_hide_search_and_selected_service_and_fee(
     client, cabinet, django_user_model
 ):
     owner, _, festival, _, service, option = cabinet
@@ -279,6 +282,7 @@ def test_export_filenames_describe_selected_service_and_fee(
                 "column": "owner",
                 f"answer_{service.pk}": option.pk,
                 "fee_status": f"{fee.pk}:yes",
+                "q": owner.email,
             },
         ),
         (
@@ -287,6 +291,7 @@ def test_export_filenames_describe_selected_service_and_fee(
                 "festival__id__exact": festival.pk,
                 "service": option.pk,
                 "fee_status": f"{fee.pk}:yes",
+                "q": owner.email,
             },
         ),
     )
@@ -294,9 +299,48 @@ def test_export_filenames_describe_selected_service_and_fee(
         response = client.get(reverse(route), {**params, "export": "filtered"})
         assert response.status_code == 200
         filename = unquote(response["Content-Disposition"])
-        assert service.label.replace(" ", "_") in filename
-        assert option.label.replace(" ", "_") in filename
-        assert fee.label.replace(" ", "_") in filename and "Зафиксирован" in filename
+        assert owner.email not in filename
+        assert service.label.replace(" ", "_") not in filename
+        assert option.label.replace(" ", "_") not in filename
+        assert fee.label.replace(" ", "_") not in filename
+        assert "С_фильтрами" in filename
+
+
+def test_export_filename_is_safe_and_preserves_mode_and_date_for_long_names():
+    festival = Festival(name="А" * 220 + '/\\:*?"<>|')
+    name = export_filename("Ответы анкет", "filtered", festival=festival)
+    assert len(name.encode("utf-8")) <= 240
+    assert not re.search(r'[\\/:*?"<>|\x00-\x1f]', name)
+    assert name.startswith("Ответы_анкет_")
+    assert name.endswith(f"_С_фильтрами_{timezone.localdate().isoformat()}.xlsx")
+
+
+def test_streamed_export_rows_match_full_results_across_batches(cabinet):
+    owner, _, festival, field, _, _ = cabinet
+    apps = Application.objects.bulk_create(
+        [
+            Application(owner=owner, festival=festival, status="active")
+            for _ in range(205)
+        ]
+    )
+    ApplicationAnswer.objects.bulk_create(
+        [
+            ApplicationAnswer(application=app, field=field, value=f"Ответ {index}")
+            for index, app in enumerate(apps)
+        ]
+    )
+    params = QueryDict("status=all")
+    columns, rows, _, _ = prepare_answer_table(festival, params, include_hidden=True)
+    streamed_columns, streamed_rows, _, _ = prepare_answer_table(
+        festival, params, include_hidden=True, stream=True
+    )
+    assert not isinstance(streamed_rows, list)
+    assert [column.pk for column in columns] == [
+        column.pk for column in streamed_columns
+    ]
+    assert [(row["application"].pk, row["cells"]) for row in streamed_rows] == [
+        (row["application"].pk, row["cells"]) for row in rows
+    ]
 
 
 def test_archive_export_and_fee_filter_use_snapshot(client, cabinet, django_user_model):
@@ -444,6 +488,54 @@ def test_export_controls_are_rendered_on_both_pages(client, cabinet, django_user
     registry = client.get(reverse("admin:applications_application_changelist"))
     assert 'id="application-export-dialog"' in registry.content.decode()
     assert "application_export.js" in registry.content.decode()
+
+
+def test_export_rejects_unknown_modes_columns_and_unauthorized_staff(
+    client, cabinet, django_user_model
+):
+    owner, _, festival, _, _, _ = cabinet
+    Application.objects.create(owner=owner, festival=festival, status="active")
+    staff = django_user_model.objects.create_superuser(
+        "export-permissions@example.invalid", "password"
+    )
+    client.force_login(staff)
+    answer_url = reverse("admin:applications_application_answers")
+    registry_url = reverse("admin:applications_application_changelist")
+    assert (
+        client.get(
+            answer_url, {"festival": festival.pk, "export": "unknown"}
+        ).status_code
+        == 400
+    )
+    assert client.get(registry_url, {"export": "unknown"}).status_code == 400
+    assert (
+        client.get(
+            answer_url,
+            {"festival": festival.pk, "export": "filtered", "column": "field_999999"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.get(
+            answer_url,
+            {
+                "festival": festival.pk,
+                "export": "all",
+                "column_state": "1",
+                "column": "field_999999",
+            },
+        ).status_code
+        == 400
+    )
+    unprivileged = django_user_model.objects.create_user(
+        "export-denied@example.invalid", "password", is_staff=True
+    )
+    client.force_login(unprivileged)
+    assert (
+        client.get(answer_url, {"festival": festival.pk, "export": "all"}).status_code
+        == 403
+    )
+    assert client.get(registry_url, {"export": "all"}).status_code == 403
 
 
 def test_registry_sort_arrows_match_row_order(client, cabinet, django_user_model):

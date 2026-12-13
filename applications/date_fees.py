@@ -21,6 +21,8 @@ def _next_tariff_date(ends_on):
 
 
 def prepare_periods(field, rows):
+    from .schema import _check_types
+
     if not isinstance(rows, list) or len(rows) > 300:
         raise ValidationError("В блоке допускается не более 300 тарифов.")
     existing = (
@@ -31,6 +33,7 @@ def prepare_periods(field, rows):
     for row in rows:
         if not isinstance(row, dict) or set(row) - {"id", "ends_on", "amount"}:
             raise ValidationError("Некорректные настройки тарифа.")
+        _check_types(row, money=("amount",), dates=("ends_on",))
         pk = row.get("id")
         if pk is not None and (
             type(pk) is not int or pk not in existing or pk in seen_ids

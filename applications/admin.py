@@ -1,3 +1,4 @@
+from itertools import chain
 from uuid import uuid4
 
 from django import forms
@@ -18,6 +19,8 @@ from django.db.models import (
     Exists,
     F,
     Func,
+    Max,
+    Min,
     OuterRef,
     Prefetch,
     Q,
@@ -88,6 +91,39 @@ class WithdrawalDialogForm(BaseDialogForm):
             "notice": getattr(self, "notice", ""),
             "subject": getattr(self, "subject", ""),
         }
+
+
+def answer_option_filters(columns, selections):
+    """Build answer and service filter choices for the selected festival."""
+    filters = []
+    service_filters = []
+    for field in columns:
+        if field.field_type not in ("single", "multi", "service", "service1"):
+            continue
+        options = (
+            field.service_options.all()
+            if field.field_type in ("service", "service1")
+            else field.options.all()
+        )
+        target_filters = (
+            service_filters if field.field_type in ("service", "service1") else filters
+        )
+        target_filters.append(
+            {
+                "label": field.label,
+                "name": f"answer_{field.pk}",
+                "options": [
+                    {
+                        "value": option.pk,
+                        "label": option.label,
+                        "checked": str(option.pk) in selections.get(field.pk, set()),
+                        "hidden": not option.is_active,
+                    }
+                    for option in options
+                ],
+            }
+        )
+    return filters, service_filters
 
 
 def ordered_festivals(user):
@@ -415,25 +451,25 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
         request.GET = params
         try:
             changelist = self.get_changelist_instance(request)
-            applications = list(changelist.queryset)
+            applications = changelist.queryset
         finally:
             request.GET = original
-        if not applications:
+        if not applications.exists():
             messages.warning(request, "Нет анкет для выгрузки.")
             query = original.copy()
             query.pop("export", None)
             return redirect(f"{request.path}?{query.urlencode()}")
         festival_id = params.get("festival__id__exact", "")
-        festival = next(
-            (
-                app.festival
-                for app in applications
-                if str(app.festival_id) == festival_id
-            ),
-            None,
+        festival = (
+            Festival.objects.filter(
+                pk=festival_id,
+                pk__in=applications.order_by().values("festival_id"),
+            ).first()
+            if festival_id.isdecimal()
+            else None
         )
         return export_xlsx(
-            [{"application": app} for app in applications],
+            ({"application": app} for app in applications.iterator(chunk_size=200)),
             [],
             {key for key, _ in FIXED_COLUMNS},
             self,
@@ -441,9 +477,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             filename=export_filename(
                 "Анкеты",
                 mode,
-                original,
                 festival=festival,
-                specs=changelist.filter_specs,
             ),
         )
 
@@ -476,10 +510,16 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             params = request.GET.copy()
             params.clear()
             params["status"] = "all"
-        columns, rows, selections = (
-            prepare_answer_table(festival, params, include_hidden=export_mode == "all")
+        columns, rows, selections, database_page = (
+            prepare_answer_table(
+                festival,
+                params,
+                include_hidden=export_mode == "all",
+                paginate=not export_mode,
+                stream=bool(export_mode),
+            )
             if festival
-            else ([], [], {})
+            else ([], [], {}, None)
         )
         if export_mode:
             if export_mode not in ("all", "filtered") or not festival:
@@ -499,14 +539,16 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             )
             if visible_columns is not None and not visible_columns <= allowed:
                 raise SuspiciousOperation("Неизвестный столбец.")
-            if not rows:
+            row_iterator = iter(rows)
+            first_row = next(row_iterator, None)
+            if first_row is None:
                 messages.warning(request, "Нет анкет для выгрузки.")
                 query = request.GET.copy()
                 query.pop("export", None)
                 query.pop("column", None)
                 return redirect(f"{request.path}?{query.urlencode()}")
             return export_xlsx(
-                rows,
+                chain((first_row,), row_iterator),
                 columns,
                 selected_columns,
                 self,
@@ -514,42 +556,10 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 filename=export_filename(
                     "Ответы анкет",
                     export_mode,
-                    request.GET,
                     festival=festival,
-                    fields=columns,
                 ),
             )
-        filters = []
-        service_filters = []
-        for field in columns:
-            if field.field_type not in ("single", "multi", "service", "service1"):
-                continue
-            options = (
-                field.service_options.all()
-                if field.field_type in ("service", "service1")
-                else field.options.all()
-            )
-            target_filters = (
-                service_filters
-                if field.field_type in ("service", "service1")
-                else filters
-            )
-            target_filters.append(
-                {
-                    "label": field.label,
-                    "name": f"answer_{field.pk}",
-                    "options": [
-                        {
-                            "value": option.pk,
-                            "label": option.label,
-                            "checked": str(option.pk)
-                            in selections.get(field.pk, set()),
-                            "hidden": not option.is_active,
-                        }
-                        for option in options
-                    ],
-                }
-            )
+        filters, service_filters = answer_option_filters(columns, selections)
         fee_filters = (
             [
                 {
@@ -575,7 +585,11 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             if festival
             else []
         )
-        page = Paginator(rows, 10).get_page(request.GET.get("p"))
+        page = (
+            database_page
+            if database_page is not None
+            else Paginator(rows, 10).get_page(request.GET.get("p"))
+        )
         query = request.GET.copy()
         query.pop("p", None)
         status_options = []
@@ -629,15 +643,30 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 priority,
             )
 
-        money_chars = max(
-            (
-                len(number_format(value or 0, decimal_pos=2, force_grouping=True))
+        if database_page is not None:
+            extrema = database_page.paginator.object_list.aggregate(
+                min_total=Min("registry_total"),
+                max_total=Max("registry_total"),
+                min_paid=Min("paid_amount"),
+                max_paid=Max("paid_amount"),
+                min_balance=Min("registry_balance"),
+                max_balance=Max("registry_balance"),
+            )
+            money_values = extrema.values()
+        else:
+            money_values = (
+                value
                 for row in rows
                 for value in (
                     row["application"].registry_total,
                     row["application"].paid_amount,
                     row["application"].registry_balance,
                 )
+            )
+        money_chars = max(
+            (
+                len(number_format(value or 0, decimal_pos=2, force_grouping=True))
+                for value in money_values
             ),
             default=8,
         )

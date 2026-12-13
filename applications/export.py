@@ -11,7 +11,7 @@ from openpyxl.cell import WriteOnlyCell
 
 from festivals.services import get_effective_status
 
-from .models import Application, FormField
+from .models import Application
 
 FIXED_COLUMNS = (
     ("owner", "Владелец"),
@@ -22,72 +22,23 @@ FIXED_COLUMNS = (
 )
 
 
-def export_filename(page, mode, params, *, festival=None, fields=(), specs=()):
-    parts = [page, festival.name if festival else "Все фестивали"]
-    if mode == "all":
-        parts.append("Все данные")
-    else:
-        if params.get("q"):
-            parts.append(f"Поиск {params['q']}")
-        statuses = {
-            "all": "Все",
-            "active": "Активные",
-            "archived": "В архиве",
-            "withdrawn": "Отозванные",
-        }
-        status_key = "status" if page == "Ответы анкет" else "application_status"
-        status = params.get(status_key)
-        if page == "Ответы анкет" and not status:
-            status = "active"
-        if status:
-            parts.append(f"Статус {statuses.get(status, status)}")
-        balances = {"due": "Долг", "overpaid": "Переплата", "settled": "Полный расчёт"}
-        if params.get("balance"):
-            parts.append(f"Баланс {balances.get(params['balance'], params['balance'])}")
-        for spec in specs:
-            for group in getattr(spec, "groups", ()):
-                labels = [
-                    option["label"] for option in group["options"] if option["checked"]
-                ]
-                if labels:
-                    parts.append(f"{group['label']} {', '.join(labels)}")
-        for field in fields:
-            values = set(params.getlist(f"answer_{field.pk}"))
-            if not values:
-                continue
-            options = (
-                field.service_options.all()
-                if field.field_type in ("service", "service1")
-                else field.options.all()
-            )
-            labels = [option.label for option in options if str(option.pk) in values]
-            if labels:
-                parts.append(f"{field.label} {', '.join(labels)}")
-        fee_values = set(params.getlist("fee_status"))
-        if festival and fee_values and not specs:
-            fees = FormField.objects.filter(festival=festival, field_type="datefee")
-            for field in fees:
-                labels = [
-                    label
-                    for value, label in (
-                        ("yes", "Зафиксирован"),
-                        ("no", "Не зафиксирован"),
-                    )
-                    if f"{field.pk}:{value}" in fee_values
-                ]
-                if labels:
-                    parts.append(f"{field.label} {', '.join(labels)}")
-    if len(parts) == 2:
-        parts.append("Без фильтров")
-    safe = [
-        "_".join(re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", part).split()).strip("._")
-        for part in parts
-    ]
-    date = timezone.localdate().isoformat()
-    prefix = "_".join(safe)
-    if len(prefix) > 220:
-        prefix = prefix[:200].rstrip("._") + "_фильтры_сокращены"
-    return f"{prefix}_{date}.xlsx"
+def export_filename(page, mode, *, festival=None):
+    def safe_part(value):
+        return "_".join(re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", value).split()).strip(
+            "._"
+        )
+
+    page = safe_part(page)
+    festival_name = (
+        safe_part(festival.name if festival else "Все фестивали") or "Фестиваль"
+    )
+    label = "Все_данные" if mode == "all" else "С_фильтрами"
+    suffix = f"_{label}_{timezone.localdate().isoformat()}.xlsx"
+    available = 240 - len(f"{page}_{suffix}".encode("utf-8"))
+    festival_name = (
+        festival_name.encode("utf-8")[:available].decode("utf-8", "ignore").rstrip("._")
+    )
+    return f"{page}_{festival_name}{suffix}"
 
 
 def export_xlsx(
