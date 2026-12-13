@@ -140,145 +140,144 @@ class TemplatePreviewForm(forms.Form):
                 except forms.ValidationError as error:
                     entry["fee_error"] = " ".join(error.messages)
             elif kind != "info":
-                settings = {
-                    "label": row["label"],
-                    "help_text": row["help_text"],
-                    "required": row["is_required"] and require_complete,
-                }
-                if kind in PRICE_TYPES:
-                    choices = []
-                    prices = {}
-                    refusals = []
-                    from decimal import Decimal
-
-                    for j, option in enumerate(row["services"]):
-                        saved = answers.get(row.get("id"), [])
-                        if (
-                            not option["is_active"]
-                            and str(option.get("id")) not in saved
-                        ):
-                            continue
-                        key = str(option["id"]) if option.get("id") else f"new_{j}"
-                        date = (
-                            f" — {display_date(option['service_date'])}"
-                            if option.get("service_date")
-                            else ""
-                        )
-                        choices.append(
-                            (
-                                key,
-                                f"{option['label']}{date} ({option['price']} ₽)"
-                                + (
-                                    " — сохранённая скрытая услуга"
-                                    if not option["is_active"]
-                                    else ""
-                                ),
-                            )
-                        )
-                        prices[key] = int(Decimal(option["price"]) * 100)
-                        if option.get("is_opt_out"):
-                            refusals.append(key)
-                    single_service = kind == "service1"
-                    field_class = (
-                        forms.ChoiceField
-                        if single_service
-                        else forms.MultipleChoiceField
-                    )
-                    widget_class = (
-                        PublicPriceRadios
-                        if single_service
-                        else (PriceCheckboxes if use_admin else PublicPriceCheckboxes)
-                    )
-                    field = field_class(
-                        choices=choices,
-                        widget=widget_class(prices, refusals=refusals),
-                        **settings,
-                    )
-                elif kind in ("single", "multi"):
-                    choices = [
-                        (str(o["id"]) if o.get("id") else f"new_{j}", o["label"])
-                        for j, o in enumerate(row["options"])
-                        if o["is_active"]
-                    ]
-                    existing = answers.get(row.get("id"))
-                    selected = (
-                        existing
-                        if isinstance(existing, list)
-                        else ([existing] if existing else [])
-                    )
-                    inactive = {
-                        str(o["id"]): o["label"]
-                        for o in row["options"]
-                        if not o["is_active"] and o.get("id")
-                    }
-                    old = [str(value) for value in selected if str(value) in inactive]
-                    if old:
-                        self.stale[name] = old
-                        choices.extend(
-                            (value, f"{inactive[value]} — больше недоступен")
-                            for value in old
-                        )
-                    field = (
-                        forms.ChoiceField(
-                            choices=[("", "— Не выбрано —"), *choices], **settings
-                        )
-                        if kind == "single"
-                        else forms.MultipleChoiceField(
-                            choices=choices,
-                            widget=UnfoldAdminCheckboxSelectMultipleWidget
-                            if use_admin
-                            else forms.CheckboxSelectMultiple,
-                            **settings,
-                        )
-                    )
-                elif kind == "number":
-                    field = forms.DecimalField(**settings)
-                elif kind == "date":
-                    field = forms.DateField(
-                        widget=NativeDateInput if use_admin else PublicDateInput(),
-                        input_formats=["%d.%m.%Y", "%Y-%m-%d"],
-                        error_messages={
-                            "invalid": "Укажите существующую дату в формате дд.мм.гггг."
-                        },
-                        **settings,
-                    )
-                elif kind == "boolean":
-                    field = forms.BooleanField(**settings)
-                else:
-                    field = forms.CharField(
-                        widget=forms.Textarea(attrs={"rows": 3})
-                        if kind == "textarea"
-                        else forms.TextInput,
-                        **settings,
-                    )
-                if use_admin and kind in (
-                    "text",
-                    "textarea",
-                    "number",
-                    "boolean",
-                    "single",
-                ):
-                    widget = {
-                        "text": UnfoldAdminTextInputWidget,
-                        "textarea": UnfoldAdminTextareaWidget,
-                        "number": UnfoldAdminDecimalFieldWidget,
-                        "boolean": UnfoldBooleanWidget,
-                        "single": UnfoldAdminSelectWidget,
-                    }[kind]
-                    field.widget = widget()
-                    if kind == "single":
-                        field.widget.choices = field.choices
-                self.fields[name] = field
-                if row["is_required"]:
-                    field.widget.attrs["aria-required"] = "true"
-                if row.get("id") in answers:
-                    self.initial[name] = answers[row["id"]]
-                    if kind == "service1":
-                        self.initial[name] = next(iter(answers[row["id"]]), "")
-                entry["field"] = self[name]
+                entry["field"] = self._add_answer_field(
+                    row, kind, name, answers, require_complete, use_admin
+                )
             self.entries.append(entry)
 
         self.require_complete = require_complete
+
+    def _add_answer_field(self, row, kind, name, answers, require_complete, use_admin):
+        settings = {
+            "label": row["label"],
+            "help_text": row["help_text"],
+            "required": row["is_required"] and require_complete,
+        }
+        if kind in PRICE_TYPES:
+            choices = []
+            prices = {}
+            refusals = []
+            from decimal import Decimal
+
+            for j, option in enumerate(row["services"]):
+                saved = answers.get(row.get("id"), [])
+                if not option["is_active"] and str(option.get("id")) not in saved:
+                    continue
+                key = str(option["id"]) if option.get("id") else f"new_{j}"
+                date = (
+                    f" — {display_date(option['service_date'])}"
+                    if option.get("service_date")
+                    else ""
+                )
+                choices.append(
+                    (
+                        key,
+                        f"{option['label']}{date} ({option['price']} ₽)"
+                        + (
+                            " — сохранённая скрытая услуга"
+                            if not option["is_active"]
+                            else ""
+                        ),
+                    )
+                )
+                prices[key] = int(Decimal(option["price"]) * 100)
+                if option.get("is_opt_out"):
+                    refusals.append(key)
+            single_service = kind == "service1"
+            field_class = (
+                forms.ChoiceField if single_service else forms.MultipleChoiceField
+            )
+            widget_class = (
+                PublicPriceRadios
+                if single_service
+                else (PriceCheckboxes if use_admin else PublicPriceCheckboxes)
+            )
+            field = field_class(
+                choices=choices,
+                widget=widget_class(prices, refusals=refusals),
+                **settings,
+            )
+        elif kind in ("single", "multi"):
+            choices = [
+                (str(o["id"]) if o.get("id") else f"new_{j}", o["label"])
+                for j, o in enumerate(row["options"])
+                if o["is_active"]
+            ]
+            existing = answers.get(row.get("id"))
+            selected = (
+                existing
+                if isinstance(existing, list)
+                else ([existing] if existing else [])
+            )
+            inactive = {
+                str(o["id"]): o["label"]
+                for o in row["options"]
+                if not o["is_active"] and o.get("id")
+            }
+            old = [str(value) for value in selected if str(value) in inactive]
+            if old:
+                self.stale[name] = old
+                choices.extend(
+                    (value, f"{inactive[value]} — больше недоступен") for value in old
+                )
+            field = (
+                forms.ChoiceField(
+                    choices=[("", "— Не выбрано —"), *choices], **settings
+                )
+                if kind == "single"
+                else forms.MultipleChoiceField(
+                    choices=choices,
+                    widget=UnfoldAdminCheckboxSelectMultipleWidget
+                    if use_admin
+                    else forms.CheckboxSelectMultiple,
+                    **settings,
+                )
+            )
+        elif kind == "number":
+            field = forms.DecimalField(**settings)
+        elif kind == "date":
+            field = forms.DateField(
+                widget=NativeDateInput if use_admin else PublicDateInput(),
+                input_formats=["%d.%m.%Y", "%Y-%m-%d"],
+                error_messages={
+                    "invalid": "Укажите существующую дату в формате дд.мм.гггг."
+                },
+                **settings,
+            )
+        elif kind == "boolean":
+            field = forms.BooleanField(**settings)
+        else:
+            field = forms.CharField(
+                widget=forms.Textarea(attrs={"rows": 3})
+                if kind == "textarea"
+                else forms.TextInput,
+                **settings,
+            )
+        if use_admin and kind in (
+            "text",
+            "textarea",
+            "number",
+            "boolean",
+            "single",
+        ):
+            widget = {
+                "text": UnfoldAdminTextInputWidget,
+                "textarea": UnfoldAdminTextareaWidget,
+                "number": UnfoldAdminDecimalFieldWidget,
+                "boolean": UnfoldBooleanWidget,
+                "single": UnfoldAdminSelectWidget,
+            }[kind]
+            field.widget = widget()
+            if kind == "single":
+                field.widget.choices = field.choices
+        self.fields[name] = field
+        if row["is_required"]:
+            field.widget.attrs["aria-required"] = "true"
+        if row.get("id") in answers:
+            self.initial[name] = answers[row["id"]]
+            if kind == "service1":
+                self.initial[name] = next(iter(answers[row["id"]]), "")
+        return self[name]
 
     def clean(self):
         cleaned = super().clean()

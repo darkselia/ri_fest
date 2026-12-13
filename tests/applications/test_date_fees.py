@@ -17,7 +17,7 @@ from applications.schema import (
     readiness,
     schema_revision,
 )
-from applications.services import delete_form_field, save_application, save_form_field
+from applications.services import save_application
 from festivals.models import Festival
 from festivals.services import delete_festival, festival_action_preview, save_festival
 
@@ -265,16 +265,19 @@ def test_preview_unsaved_periods_and_archive_permissions(client, cabinet, admin)
         save_rows(festival, admin, rows)
 
 
-def test_legacy_operations_cannot_bypass_fee_cancellation(cabinet, admin):
+def test_unconfirmed_fee_cancellation_preserves_existing_fee(cabinet, admin):
     _, _, festival, _, _, _ = cabinet
     save_rows(festival, admin, [*export_schema(festival), fee()])
     field = festival.form_fields.get(field_type="datefee")
-    with pytest.raises(ValidationError, match="редактор"):
-        save_form_field(
-            festival.pk, actor=admin, field_id=field.pk, changes={"is_active": False}
-        )
-    with pytest.raises(ValidationError, match="подтверждением"):
-        delete_form_field(festival.pk, field.pk, actor=admin)
+    for action in ("hide", "delete"):
+        rows = export_schema(festival)
+        fee_row = next(row for row in rows if row["id"] == field.pk)
+        if action == "hide":
+            fee_row["is_active"] = False
+        else:
+            rows.remove(fee_row)
+        with pytest.raises(SchemaHidingConflict, match="подтвердите отмену платы"):
+            save_rows(festival, admin, rows)
     field.refresh_from_db()
     assert field.is_active and field.fee_periods.count() == 4
 

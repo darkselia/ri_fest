@@ -46,9 +46,11 @@ def available_festivals(user):
     ]
 
 
-def displayed_financial_totals(application):
+def displayed_financial_totals(application, *, schema_rows=None):
     if application.festival.status == Festival.Status.DRAFT:
-        form = application_form(application.festival, application)
+        form = application_form(
+            application.festival, application, schema_rows=schema_rows
+        )
         if any(entry.get("fee_error") for entry in form.entries):
             services, _ = selected_services(application)
             for service in services:
@@ -64,7 +66,7 @@ def displayed_financial_totals(application):
     return present_financial_totals(calc_application_total(application))
 
 
-def application_context(application):
+def application_context(application, *, schema_rows=None):
     festival = application.festival
     state = get_effective_status(festival)
     status = application.status
@@ -84,7 +86,7 @@ def application_context(application):
         if state in ("open", "running"):
             reason += " Для восстановления участия обратитесь к организаторам."
     editable = draft or application.status == Application.Status.ACTIVE
-    if state == "open" and editable and schema_errors(festival):
+    if state == "open" and editable and schema_errors(festival, rows=schema_rows):
         reason = "Форма фестиваля временно недоступна для заполнения."
     return {
         "application": application,
@@ -144,26 +146,51 @@ def dashboard_context(user, params):
     )
     page = Paginator(query, 20).get_page(params.get("page"))
     cards = []
+    schemas = {}
+
+    def rows_for(festival):
+        if festival.pk not in schemas:
+            schemas[festival.pk] = export_schema(festival)
+        return schemas[festival.pk]
+
     for application in page:
         application.festival = festivals[application.festival_id]
-        card = application_context(application)
+        festival = application.festival
+        rows = (
+            rows_for(festival)
+            if get_effective_status(festival) == Festival.Status.OPEN
+            and application.status
+            in (Application.Status.DRAFT, Application.Status.ACTIVE)
+            else None
+        )
+        card = application_context(application, schema_rows=rows)
         card["draft_total"] = None
         if application.was_submitted or application.status != "draft":
-            card["financial_totals"] = displayed_financial_totals(application)
+            card["financial_totals"] = displayed_financial_totals(
+                application,
+                schema_rows=rows_for(festival)
+                if festival.status == Festival.Status.DRAFT
+                else rows,
+            )
         else:
-            draft_form = application_form(application.festival, application)
+            draft_form = application_form(
+                festival, application, schema_rows=rows_for(festival)
+            )
             if not any(entry.get("fee_error") for entry in draft_form.entries):
                 card["draft_total"] = application_form_context(draft_form, application)[
                     "service_total"
                 ]
         card["needs_attention"] = False
         if application.status == "active" and not card["archived"]:
-            saved = application_form(application.festival, application)
+            saved = application_form(
+                festival, application, schema_rows=rows_for(festival)
+            )
             checked = application_form(
-                application.festival,
+                festival,
                 application,
                 data=saved.initial,
                 require_complete=True,
+                schema_rows=rows_for(festival),
             )
             card["needs_attention"] = not checked.is_valid()
             if card["needs_attention"]:
@@ -251,16 +278,29 @@ def edit_application(request, pk=None):
             context,
             status=409 if request.method == "POST" else 200,
         )
-    state = application_context(application) if application else {"can_edit": True}
+    request_rows = export_schema(festival) if request.method == "GET" else None
+    state = (
+        application_context(application, schema_rows=request_rows)
+        if application
+        else {"can_edit": True}
+    )
     if application:
         context.update(state)
     if request.method == "GET" and application and not state["can_edit"]:
         return redirect("applications:detail", pk=pk)
-    form = application_form(festival, application)
+    form = (
+        application_form(festival, application, schema_rows=request_rows)
+        if request.method == "GET"
+        else None
+    )
     status = 200
     if request.method == "GET" and application and application.status == "active":
         checked = application_form(
-            festival, application, data=form.initial, require_complete=True
+            festival,
+            application,
+            data=form.initial,
+            require_complete=True,
+            schema_rows=request_rows,
         )
         if not checked.is_valid():
             form = checked
@@ -333,17 +373,13 @@ def edit_application(request, pk=None):
     context["answer_errors"] = [
         entry for entry in form.entries if entry.get("field") and entry["field"].errors
     ]
-    context.update(
-        form=form,
-        preview_form=form,
-        schema_revision=schema_revision(festival),
-    )
+    context.update(form=form, preview_form=form)
     displayed_revision = (
         snapshot["revision"]
         if pk is None
         and snapshot is not None
         and get_effective_status(festival) != "open"
-        else schema_revision(festival)
+        else schema_revision(festival, rows=request_rows)
     )
     context["schema_revision"] = displayed_revision
     if request.method == "POST" and pk is not None:
@@ -370,10 +406,14 @@ def edit_application(request, pk=None):
 @require_http_methods(["GET"])
 def detail(request, pk):
     application = own_application(request.user, pk)
-    context = {"account_tab": "applications", **application_context(application)}
+    rows = export_schema(application.festival)
+    context = {
+        "account_tab": "applications",
+        **application_context(application, schema_rows=rows),
+    }
     answers = {answer.field_id: answer.value for answer in application.answers.all()}
     entries = []
-    for row in export_schema(application.festival):
+    for row in rows:
         if not row["is_active"] or row["field_type"] in (
             "info",
             "service",
@@ -409,11 +449,13 @@ def detail(request, pk):
         if get_effective_status(application.festival) == "archived"
         else [
             entry
-            for entry in application_form(application.festival, application).entries
+            for entry in application_form(
+                application.festival, application, schema_rows=rows
+            ).entries
             if entry["kind"] == "datefee"
         ]
     )
-    totals = displayed_financial_totals(application)
+    totals = displayed_financial_totals(application, schema_rows=rows)
     context.update(
         entries=entries,
         fee_entries=fee_entries,

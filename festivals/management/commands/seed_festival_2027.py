@@ -16,6 +16,7 @@ from content.models import (
     SiteLink,
     SiteSettings,
 )
+from content.storage import delete_content_file
 from festivals.models import Festival, OrganizerTeam
 
 NAME = "РИ-фест 2027: Первый ролевой"
@@ -322,7 +323,7 @@ PAGES = json.loads(r"""[
       {
         "kind": "text",
         "title": "",
-        "text": "<p>Можно участвовать в фестивале без оплаты проживания и уезжать ночевать домой. Если решите остаться, проживание можно оплатить на месте.</p><p>По вопросам поселения и выбора комнаты обращайтесь к главному организатору <a href=\"https://example.com/organizer\">Имя Фамилия «Ник»</a> (пример). Варианты ночёвок для расчёта: 28→29, 29→30 и 30→31 января. Точный список может быть изменён организаторами.</p><p>Имена из схемы удалены, поэтому число свободных мест не отражает фактическое расселение.</p>",
+        "text": "<p>Можно участвовать в фестивале без оплаты проживания и уезжать ночевать домой. Если решите остаться, проживание можно оплатить на месте.</p><p>По вопросам поселения и выбора комнаты обращайтесь к главному организатору <a href=\"https://example.com/organizer\">Имя Фамилия «Ник»</a> (пример). Варианты ночёвок для расчёта: 28→29, 29→30 и 30→31 января.</p>",
         "description": "",
         "visible": true,
         "image_height": null,
@@ -563,7 +564,7 @@ class Command(BaseCommand):
                         )
         except Exception:
             for storage, name in saved_files:
-                storage.delete(name)
+                delete_content_file(storage, name)
             raise
         self.stdout.write(
             self.style.SUCCESS(

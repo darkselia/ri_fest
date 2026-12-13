@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models, transaction
+from django.db.models import prefetch_related_objects
 
 
 class ApplicationNumberSequence(models.Model):
@@ -263,6 +264,9 @@ class Application(models.Model):
         answers = self.answers.all()
         if "answers" not in getattr(self, "_prefetched_objects_cache", {}):
             answers = answers.select_related("field")
+        else:
+            answers = list(answers)
+            prefetch_related_objects(answers, "field")
         selected = sorted(
             (
                 answer

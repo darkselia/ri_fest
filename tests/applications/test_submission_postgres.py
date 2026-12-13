@@ -6,7 +6,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import close_old_connections, connection
 
 from accounts.services import delete_account
-from applications.models import Application
+from applications.models import Application, ApplicationAnswer, FormField
 from applications.schema import schema_revision
 from applications.services import delete_application, save_application
 from festivals.models import Festival
@@ -17,6 +17,36 @@ from festivals.services import (
 )
 
 pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+
+
+def test_batch_save_updates_visible_answers_without_removing_hidden(cabinet):
+    owner, _, festival, field, _, _ = cabinet
+    application = Application.objects.create(
+        owner=owner, festival=festival, status="active"
+    )
+    visible = FormField.objects.create(
+        festival=festival, field_type="text", label="Второй"
+    )
+    hidden = FormField.objects.create(
+        festival=festival, field_type="text", label="Скрытый", is_active=False
+    )
+    ApplicationAnswer.objects.bulk_create(
+        [
+            ApplicationAnswer(application=application, field=field, value="Было"),
+            ApplicationAnswer(application=application, field=hidden, value="Сохранить"),
+        ]
+    )
+    saved, form = save_application(
+        actor=owner,
+        application_id=application.pk,
+        data={f"field_{field.pk}": "Изменено", f"field_{visible.pk}": "Добавлено"},
+    )
+    assert form.is_valid()
+    assert dict(saved.answers.values_list("field_id", "value")) == {
+        field.pk: "Изменено",
+        visible.pk: "Добавлено",
+        hidden.pk: "Сохранить",
+    }
 
 
 @pytest.mark.parametrize("operation", ["archive", "festival", "account", "draft"])

@@ -1,13 +1,12 @@
-from contextlib import contextmanager
-from copy import copy
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import prefetch_related_objects
 
 from festivals.models import Festival
-from festivals.services import assert_festival_mutable, get_effective_status, moment
+from festivals.services import get_effective_status, moment
 
 from .forms import display_date
 from .models import (
@@ -15,18 +14,8 @@ from .models import (
     ApplicationAnswer,
     ApplicationServiceSelection,
     FormField,
-    FormOption,
 )
 
-FIELD_ATTRIBUTES = (
-    "field_type",
-    "label",
-    "help_text",
-    "is_required",
-    "order",
-    "is_active",
-)
-OPTION_ATTRIBUTES = ("label", "order", "is_active")
 CHOICE_TYPES = (FormField.Type.SINGLE, FormField.Type.MULTI)
 
 
@@ -49,7 +38,9 @@ def response_count(field):
     )
 
 
-def application_form(festival, application=None, *, data=None, require_complete=False):
+def application_form(
+    festival, application=None, *, data=None, require_complete=False, schema_rows=None
+):
     from .forms import TemplatePreviewForm
     from .schema import export_schema
 
@@ -63,12 +54,15 @@ def application_form(festival, application=None, *, data=None, require_complete=
             application, "_prefetched_objects_cache", {}
         ):
             selections = selections.select_related("option")
+        else:
+            selections = list(selections)
+            prefetch_related_objects(selections, "option")
         for selection in selections:
             answers.setdefault(selection.option.field_id, []).append(
                 str(selection.option_id)
             )
     form = TemplatePreviewForm(
-        export_schema(festival),
+        export_schema(festival) if schema_rows is None else schema_rows,
         data=data,
         answers=answers,
         require_complete=require_complete,
@@ -113,15 +107,20 @@ def application_form_context(form, application=None):
             ),
             "show_balance": True,
         }
-    hidden = (
-        list(
-            application.service_selections.filter(
-                option__field__is_active=False
-            ).select_related("option__field")
-        )
-        if application is not None and application.pk
-        else []
-    )
+    hidden = []
+    if application is not None and application.pk:
+        if "service_selections" in getattr(
+            application, "_prefetched_objects_cache", {}
+        ):
+            selections = list(application.service_selections.all())
+            prefetch_related_objects(selections, "option__field")
+            hidden = [item for item in selections if not item.option.field.is_active]
+        else:
+            hidden = list(
+                application.service_selections.filter(
+                    option__field__is_active=False
+                ).select_related("option__field")
+            )
     hidden_total = sum((item.option.price for item in hidden), Decimal("0.00"))
     total = hidden_total
     fee_total = Decimal("0.00")
@@ -223,6 +222,85 @@ def save_application(
     )
 
 
+def _write_application_answers(application, form):
+    """Write validated answers inside the caller's locked transaction."""
+    from datetime import date
+
+    answers = (
+        {answer.field_id: answer for answer in application.answers.all()}
+        if application.pk
+        else {}
+    )
+    old_answers = {field_id: answer.value for field_id, answer in answers.items()}
+    selections = (
+        list(
+            application.service_selections.values_list("option__field_id", "option_id")
+        )
+        if application.pk
+        else []
+    )
+    old_services = {option_id for _, option_id in selections}
+    services_by_field = {}
+    for field_id, option_id in selections:
+        services_by_field.setdefault(field_id, set()).add(option_id)
+    new_answers = old_answers.copy()
+    new_services = old_services.copy()
+    selected_services = form.service_selections()
+    create_answers, update_answers, delete_answers = [], [], []
+    create_services, delete_services = set(), set()
+    if application.pk is None:
+        application.save()
+    for entry in form.entries:
+        if entry["kind"] in ("info", "datefee"):
+            continue
+        field_id = entry["row"]["id"]
+        value = form.cleaned_data[entry["field"].name]
+        if entry["kind"] in ("service", "service1"):
+            selected = {int(option_id) for option_id in selected_services[entry["key"]]}
+            before = services_by_field.get(field_id, set())
+            delete_services.update(before - selected)
+            create_services.update(selected - before)
+            new_services.difference_update(before - selected)
+            new_services.update(selected - before)
+            continue
+        if value is None or value == "" or value == []:
+            if field_id in answers:
+                delete_answers.append(field_id)
+                new_answers.pop(field_id, None)
+            continue
+        if isinstance(value, (date, Decimal)):
+            value = str(value)
+        new_answers[field_id] = value
+        answer = answers.get(field_id)
+        if answer is None:
+            create_answers.append(
+                ApplicationAnswer(
+                    application=application, field_id=field_id, value=value
+                )
+            )
+        elif type(answer.value) is not type(value) or answer.value != value:
+            answer.value = value
+            update_answers.append(answer)
+    if delete_answers:
+        application.answers.filter(field_id__in=delete_answers).delete()
+    if create_answers:
+        ApplicationAnswer.objects.bulk_create(create_answers)
+    if update_answers:
+        ApplicationAnswer.objects.bulk_update(update_answers, ["value"])
+    if delete_services:
+        application.service_selections.filter(option_id__in=delete_services).delete()
+    if create_services:
+        ApplicationServiceSelection.objects.bulk_create(
+            [
+                ApplicationServiceSelection(
+                    application=application, option_id=option_id
+                )
+                for option_id in create_services
+            ]
+        )
+    return old_answers, new_answers, old_services, new_services
+
+
 def _save_application(
     *,
     actor,
@@ -238,9 +316,7 @@ def _save_application(
     expected_updated_at=None,
     restoring=False,
 ):
-    from datetime import date
-
-    from .schema import schema_revision
+    from .schema import export_schema, schema_revision
 
     if application_id is not None:
         if festival_id is not None:
@@ -358,14 +434,21 @@ def _save_application(
             raise ValidationError(
                 "Анкета изменилась после открытия страницы. Проверьте актуальные данные перед повторным сохранением."
             )
-        assert_form_ready(festival)
+        schema_rows = export_schema(festival)
+        assert_form_ready(festival, rows=schema_rows)
         require_complete = (
             require_complete or application.status == Application.Status.ACTIVE
         )
         form = application_form(
-            festival, application, data=data, require_complete=require_complete
+            festival,
+            application,
+            data=data,
+            require_complete=require_complete,
+            schema_rows=schema_rows,
         )
-        if revision is not None and revision != schema_revision(festival):
+        if revision is not None and revision != schema_revision(
+            festival, rows=schema_rows
+        ):
             form.is_valid()
             form.add_error(
                 None,
@@ -379,42 +462,9 @@ def _save_application(
             return application, form
         previous_status = application.status
         previous_submitted = application.was_submitted
-        old_answers = (
-            dict(application.answers.values_list("field_id", "value"))
-            if application.pk
-            else {}
+        old_answers, new_answers, old_services, new_services = (
+            _write_application_answers(application, form)
         )
-        old_services = (
-            set(application.service_selections.values_list("option_id", flat=True))
-            if application.pk
-            else set()
-        )
-        application.save()
-        for entry in form.entries:
-            if entry["kind"] in ("info", "datefee"):
-                continue
-            field_id = entry["row"]["id"]
-            value = form.cleaned_data[entry["field"].name]
-            if entry["kind"] in ("service", "service1"):
-                value = form.service_selections()[entry["key"]]
-                application.service_selections.filter(
-                    option__field_id=field_id
-                ).exclude(option_id__in=value).delete()
-                for option_id in set(value):
-                    ApplicationServiceSelection.objects.get_or_create(
-                        application=application, option_id=option_id
-                    )
-                continue
-            if value is None or value == "" or value == []:
-                ApplicationAnswer.objects.filter(
-                    application=application, field_id=field_id
-                ).delete()
-                continue
-            if isinstance(value, (date, Decimal)):
-                value = str(value)
-            ApplicationAnswer.objects.update_or_create(
-                application=application, field_id=field_id, defaults={"value": value}
-            )
         if submit:
             application.status = Application.Status.ACTIVE
             application.was_submitted = True
@@ -430,10 +480,6 @@ def _save_application(
                 else NotificationEvent.Type.FIRST_SUBMISSION
             )
         elif previous_status == Application.Status.ACTIVE:
-            new_answers = dict(application.answers.values_list("field_id", "value"))
-            new_services = set(
-                application.service_selections.values_list("option_id", flat=True)
-            )
             if old_answers != new_answers or old_services != new_services:
                 event_type = NotificationEvent.Type.UPDATED
                 for entry in form.entries:
@@ -623,192 +669,13 @@ def require_schema_permission(actor, action, model="formfield"):
         raise PermissionDenied
 
 
-@contextmanager
-def edit_schema(festival_id, *, actor, action, at=None):
-    """Serialize schema writes with publication, state transitions and deletion."""
-    with transaction.atomic():
-        festival = Festival.objects.select_for_update().get(pk=festival_id)
-        from festivals.access import require_management
+def schema_errors(festival, *, rows=None):
+    from .schema import export_schema, readiness
 
-        require_management(actor, festival)
-        require_schema_permission(actor, action)
-        assert_festival_mutable(festival, at=moment(at))
-        if festival.status != Festival.Status.DRAFT and schema_errors(festival):
-            raise PermissionDenied(
-                "Перед настройкой неготовой формы верните фестиваль в черновик с подтверждением."
-            )
-        list(
-            FormField.objects.select_for_update()
-            .filter(festival=festival)
-            .order_by("pk")
-        )
-        list(
-            FormOption.objects.select_for_update()
-            .filter(field__festival=festival)
-            .order_by("pk")
-        )
-        yield festival
+    return readiness(export_schema(festival) if rows is None else rows)
 
 
-def schema_errors(festival, *, replacement=None, options=None, deleted_id=None):
-    from .schema import (
-        FIELD_NAMES,
-        OPTION_NAMES,
-        SERVICE_NAMES,
-        dump_option,
-        export_schema,
-        readiness,
-    )
-
-    rows = [r for r in export_schema(festival) if r["id"] != deleted_id]
-    if replacement is not None:
-        rows = [r for r in rows if r["id"] != replacement.pk]
-        rows.append(
-            {
-                "id": replacement.pk,
-                **{name: getattr(replacement, name) for name in FIELD_NAMES},
-                "options": [
-                    dump_option(o, OPTION_NAMES)
-                    for o in (
-                        options if options is not None else replacement.options.all()
-                    )
-                ],
-                "services": [
-                    dump_option(o, SERVICE_NAMES)
-                    for o in replacement.service_options.all()
-                ]
-                if replacement.pk
-                else [],
-            }
-        )
-    return readiness(rows)
-
-
-def assert_form_ready(festival):
-    errors = schema_errors(festival)
+def assert_form_ready(festival, *, rows=None):
+    errors = schema_errors(festival, rows=rows)
     if errors:
         raise ValidationError(errors)
-
-
-def prepare_form_field(festival, *, field_id=None, changes, options=None):
-    """Build and validate the entire candidate without writing to the database."""
-    if set(changes) - set(FIELD_ATTRIBUTES):
-        raise ValidationError("Переданы недоступные поля вопроса.")
-    field = (
-        FormField.objects.get(pk=field_id, festival=festival)
-        if field_id
-        else FormField(festival=festival)
-    )
-    if (
-        field.pk
-        and changes.get("field_type", field.field_type) != field.field_type
-        and response_count(field)
-    ):
-        raise ValidationError(
-            f"Тип вопроса менять нельзя: есть ответы или услуги в {response_count(field)} анкетах. Используйте скрытие или создайте новый вопрос."
-        )
-    for name, value in changes.items():
-        setattr(field, name, value)
-    field.label = field.label.strip()
-    field.full_clean()
-    variants = {item.pk: copy(item) for item in field.options.all()} if field.pk else {}
-    new_options = []
-    seen = set()
-    for values in options or []:
-        if set(values) - {*OPTION_ATTRIBUTES, "id", "delete"}:
-            raise ValidationError("Переданы недоступные поля варианта ответа.")
-        option_id = values.get("id")
-        if option_id is not None:
-            if option_id not in variants or option_id in seen:
-                raise ValidationError("Вариант ответа не принадлежит этому вопросу.")
-            seen.add(option_id)
-        if values.get("delete"):
-            if option_id is not None:
-                del variants[option_id]
-            continue
-        option = (
-            variants[option_id] if option_id is not None else FormOption(field=field)
-        )
-        for name in OPTION_ATTRIBUTES:
-            if name in values:
-                setattr(option, name, values[name])
-        option.label = option.label.strip()
-        option.full_clean(exclude=["field"])
-        if option_id is None:
-            new_options.append(option)
-    result = [*variants.values(), *new_options]
-    if get_effective_status(festival) != Festival.Status.DRAFT:
-        errors = schema_errors(festival, replacement=field, options=result)
-        if errors:
-            raise ValidationError(errors)
-    return field, result
-
-
-def save_form_field(
-    festival_id, *, actor, field_id=None, changes, options=None, at=None
-):
-    with edit_schema(
-        festival_id, actor=actor, action="change" if field_id else "add", at=at
-    ) as festival:
-        if changes.get("field_type") == "datefee" or (
-            field_id
-            and FormField.objects.filter(
-                pk=field_id, festival=festival, field_type="datefee"
-            ).exists()
-        ):
-            raise ValidationError(
-                "Изменяйте плату по дате через редактор шаблона фестиваля."
-            )
-        field, variants = prepare_form_field(
-            festival, field_id=field_id, changes=changes, options=options
-        )
-        existing = {item.pk: item for item in field.options.all()} if field.pk else {}
-        remaining = {item.pk for item in variants if item.pk}
-        removed = existing.keys() - remaining
-        if removed and {str(pk) for pk in removed} & used_option_ids(field):
-            raise ValidationError(
-                "Выбранный вариант нельзя удалить. Используйте скрытие."
-            )
-        if removed:
-            require_schema_permission(actor, "delete", "formoption")
-        for option in variants:
-            if option.pk is None:
-                require_schema_permission(actor, "add", "formoption")
-            elif any(
-                getattr(option, name) != getattr(existing[option.pk], name)
-                for name in OPTION_ATTRIBUTES
-            ):
-                require_schema_permission(actor, "change", "formoption")
-        assert_festival_mutable(festival, at=moment(at))
-        field.save()
-        field.options.filter(pk__in=removed).delete()
-        for option in variants:
-            option.field = field
-            option.save()
-        return field
-
-
-def validate_field_deletion(festival, field_id):
-    count = response_count(FormField.objects.get(pk=field_id, festival=festival))
-    if count:
-        raise ValidationError(
-            f"Вопрос нельзя удалить: есть ответы или услуги в {count} анкетах. Используйте скрытие."
-        )
-    if get_effective_status(festival) != Festival.Status.DRAFT:
-        errors = schema_errors(festival, deleted_id=field_id)
-        if errors:
-            raise ValidationError(errors)
-
-
-def delete_form_field(festival_id, field_id, *, actor, at=None):
-    with edit_schema(festival_id, actor=actor, action="delete", at=at) as festival:
-        field = FormField.objects.get(pk=field_id, festival=festival)
-        if field.field_type == "datefee":
-            raise ValidationError(
-                "Отменяйте плату по дате через редактор шаблона фестиваля с подтверждением."
-            )
-        validate_field_deletion(festival, field.pk)
-        if field.options.exists():
-            require_schema_permission(actor, "delete", "formoption")
-        assert_festival_mutable(festival, at=moment(at))
-        field.delete()

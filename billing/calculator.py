@@ -5,6 +5,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
+from django.db.models import prefetch_related_objects
 from django.utils import timezone
 
 from applications.date_fees import get_current_fee
@@ -29,6 +30,9 @@ def selected_services(application):
         application, "_prefetched_objects_cache", {}
     ):
         selections = selections.select_related("option__field")
+    else:
+        selections = list(selections)
+        prefetch_related_objects(selections, "option__field")
     for selection in selections:
         option = selection.option
         if option.field.festival_id != application.festival_id:
@@ -58,6 +62,9 @@ def current_cost(application, *, at):
     locks_query = application.fee_locks.all()
     if "fee_locks" not in getattr(application, "_prefetched_objects_cache", {}):
         locks_query = locks_query.select_related("field")
+    else:
+        locks_query = list(locks_query)
+        prefetch_related_objects(locks_query, "field")
     for lock in locks_query:
         if lock.field.festival_id != application.festival_id:
             raise ValidationError("Фиксация относится к другому фестивалю.")
@@ -70,6 +77,13 @@ def current_cost(application, *, at):
         fields_query = fields_query.filter(
             field_type="datefee", is_active=True
         ).prefetch_related("fee_periods")
+    else:
+        fields_query = [
+            field
+            for field in fields_query
+            if field.field_type == "datefee" and field.is_active
+        ]
+        prefetch_related_objects(fields_query, "fee_periods")
     for field in fields_query:
         if field.field_type != "datefee" or not field.is_active:
             continue

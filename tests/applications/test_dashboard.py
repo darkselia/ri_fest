@@ -1,9 +1,11 @@
 from datetime import date
+from unittest.mock import patch
 
 import pytest
 from django.urls import reverse
 
 from applications.models import Application, ApplicationAnswer, FeePeriod, FormField
+from applications.schema import export_schema
 from applications.services import save_application
 from applications.views import dashboard_context
 from festivals.models import Festival
@@ -31,16 +33,35 @@ def test_dashboard_query_count_does_not_grow_with_applications(
         cards = dashboard_context(owner, {})["cards"]
     assert not cards[0]["needs_attention"]
     query_count = len(queries)
-    for _ in range(9):
+    for _ in range(19):
         application = Application.objects.create(
             owner=owner, festival=festival, status="active"
         )
         ApplicationAnswer.objects.create(
             application=application, field=question, value="Участник"
         )
-    with django_assert_num_queries(query_count):
+    with patch("applications.views.export_schema", wraps=export_schema) as exported:
+        with django_assert_num_queries(query_count):
+            cards = dashboard_context(owner, {})["cards"]
+    assert exported.call_count == 1
+    assert len(cards) == 20 and not any(card["needs_attention"] for card in cards)
+
+
+def test_dashboard_drafts_reuse_prefetched_hidden_selections(
+    cabinet, django_assert_num_queries
+):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    owner, _, festival, _, _, _ = cabinet
+    Application.objects.create(owner=owner, festival=festival)
+    with CaptureQueriesContext(connection) as queries:
+        dashboard_context(owner, {})
+    for _ in range(19):
+        Application.objects.create(owner=owner, festival=festival)
+    with django_assert_num_queries(len(queries)):
         cards = dashboard_context(owner, {})["cards"]
-    assert len(cards) == 10 and not any(card["needs_attention"] for card in cards)
+    assert len(cards) == 20
 
 
 def test_changed_required_question_marks_active_application_until_completed(

@@ -12,7 +12,7 @@ from django.test import Client
 from django.urls import reverse
 
 from applications.models import Application, FormField, FormOption
-from applications.services import delete_form_field, save_form_field, schema_errors
+from applications.services import schema_errors
 from festivals.models import Festival, OrganizerTeam
 from festivals.services import (
     delete_festival,
@@ -20,6 +20,7 @@ from festivals.services import (
     publish_festival,
     unpublish_festival,
 )
+from tests.schema_helpers import delete_form_field, save_form_field
 
 pytestmark = pytest.mark.django_db
 NOW = datetime(2030, 1, 1, tzinfo=timezone.utc)
@@ -293,6 +294,10 @@ def test_permissions_are_explicit_for_questions_and_options(
     festival.team = team
     festival.save(update_fields=["team"])
     outsider.groups.add(group)
+    outsider.user_permissions.add(
+        Permission.objects.get(codename="change_festival"),
+        Permission.objects.get(codename="view_formfield"),
+    )
     with pytest.raises(PermissionDenied):
         question(festival, outsider)
     outsider.user_permissions.add(Permission.objects.get(codename="add_formfield"))

@@ -57,6 +57,44 @@ def test_anonymized_name_does_not_show_answers(billing_case):
     assert application.display_name == "Обезличенная анкета"
 
 
+def test_application_name_batches_missing_fields_in_partially_prefetched_answers(
+    billing_case, django_assert_num_queries
+):
+    _, _, festival, application, first = billing_case
+    first.in_application_name = True
+    first.save(update_fields=["in_application_name"])
+    ApplicationAnswer.objects.create(application=application, field=first, value="Имя")
+    for index in range(6):
+        field = FormField.objects.create(
+            festival=festival,
+            field_type="text",
+            label=f"Часть {index}",
+            in_application_name=True,
+            order=index + 1,
+        )
+        ApplicationAnswer.objects.create(
+            application=application, field=field, value=f"Текст {index}"
+        )
+    application = Application.objects.prefetch_related("answers").get(pk=application.pk)
+    with django_assert_num_queries(1):
+        name = application.display_name
+    assert name == "Имя, " + ", ".join(f"Текст {index}" for index in range(6))
+
+
+def test_application_name_uses_fully_prefetched_fields_without_queries(
+    billing_case, django_assert_num_queries
+):
+    _, _, _, application, field = billing_case
+    field.in_application_name = True
+    field.save(update_fields=["in_application_name"])
+    ApplicationAnswer.objects.create(application=application, field=field, value="Мира")
+    application = Application.objects.prefetch_related("answers__field").get(
+        pk=application.pk
+    )
+    with django_assert_num_queries(0):
+        assert application.display_name == "Мира"
+
+
 def test_schema_rejects_identity_on_non_text_field(billing_case):
     _, _, festival, _, field = billing_case
     rows = export_schema(festival)

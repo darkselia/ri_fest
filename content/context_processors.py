@@ -5,7 +5,12 @@ from .models import PageVersion, SiteSettings
 
 
 def site_settings(request):
-    if request.path.startswith("/admin/") and not request.path.endswith("/preview/"):
+    match = request.resolver_match
+    if (
+        match
+        and "admin" in match.namespaces
+        and match.url_name != "content_page_preview"
+    ):
         return {}
     settings = SiteSettings.objects.filter(pk=1).first()
     if not settings:

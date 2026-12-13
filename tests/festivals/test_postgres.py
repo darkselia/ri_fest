@@ -8,7 +8,7 @@ from django.db import close_old_connections, connection, transaction
 
 from applications.models import Application, FormField
 from applications.schema import export_schema, schema_revision
-from applications.services import delete_form_field, save_form_field, schema_errors
+from applications.services import schema_errors
 from festivals.models import Festival
 from festivals.services import (
     archive_festival,
@@ -19,6 +19,7 @@ from festivals.services import (
     sync_festival_states,
     unpublish_festival,
 )
+from tests.schema_helpers import delete_form_field, save_form_field
 
 pytestmark = [
     pytest.mark.postgres,

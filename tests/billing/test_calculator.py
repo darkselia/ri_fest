@@ -519,7 +519,12 @@ def test_registry_search_and_query_count_do_not_depend_on_rows(
         response = client.get(url, params)
         assert response.status_code == 200
     for index in range(12):
-        Application.objects.create(owner=owner, festival=festival, status="active")
+        other = Application.objects.create(
+            owner=owner, festival=festival, status="active"
+        )
+        ApplicationAnswer.objects.create(
+            application=other, field=field, value=f"Участник {index}"
+        )
     with CaptureQueriesContext(connection) as after:
         response = client.get(url, params)
         assert response.status_code == 200

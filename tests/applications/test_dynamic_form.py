@@ -176,7 +176,7 @@ def test_concurrent_answer_and_question_deletion(sample):
 
     from django.db import close_old_connections, connection
 
-    from applications.services import delete_form_field
+    from tests.schema_helpers import delete_form_field
 
     if connection.vendor != "postgresql":
         pytest.skip("Requires isolated PostgreSQL")
