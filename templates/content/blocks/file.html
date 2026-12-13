@@ -1,7 +1,8 @@
 {% if preview %}
     {% url 'admin:content_contentfile_download' block.file_id as download_url %}
 {% else %}
-    {% url 'content_page_file' version.page_id block.pk as download_url %}
+    {% url 'content_file' block.file_id as file_url %}
+    {% firstof file_url|add:"?download=1" as download_url %}
 {% endif %}
 <div class="content-file">
     <span class="content-file__icon" aria-hidden="true">
