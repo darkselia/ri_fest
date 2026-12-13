@@ -393,6 +393,8 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_IGNORE_RESULT = True
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+# Keep form data bounded independently of uploaded file bodies.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 2_621_440
 # Synchronize stored states hourly; requests check calendar boundaries immediately.
 FESTIVAL_SYNC_INTERVAL_SECONDS = 3600
 CELERY_BEAT_SCHEDULE = {

@@ -6,6 +6,9 @@
 	}
 
 	handle {
+		request_body {
+			max_size 26214400
+		}
 		reverse_proxy @WEB_UPSTREAM@ {
 			header_up X-Real-IP {http.request.remote.host}
 		}

@@ -1,8 +1,18 @@
+import logging
 from pathlib import Path
 from uuid import uuid4
 
 from django.core.files.storage import FileSystemStorage
 from django.utils.deconstruct import deconstructible
+
+logger = logging.getLogger(__name__)
+
+
+def delete_content_file(storage, name):
+    try:
+        storage.delete(name)
+    except OSError:
+        logger.error("Не удалось удалить файл библиотеки из хранилища.")
 
 
 @deconstructible

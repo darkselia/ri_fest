@@ -3,37 +3,9 @@ from zipfile import BadZipFile, ZipFile
 
 from django.core.exceptions import ValidationError
 
+from .formats import ALLOWED_EXTENSIONS
+
 MAX_CONTENT_FILE_SIZE = 20 * 1024 * 1024
-ALLOWED_EXTENSIONS = {
-    ".png",
-    ".jpg",
-    ".jpeg",
-    ".webp",
-    ".gif",
-    ".mp4",
-    ".webm",
-    ".mov",
-    ".m4v",
-    ".mp3",
-    ".wav",
-    ".ogg",
-    ".m4a",
-    ".flac",
-    ".pdf",
-    ".txt",
-    ".csv",
-    ".docx",
-    ".xlsx",
-    ".pptx",
-    ".odt",
-    ".ods",
-    ".odp",
-    ".zip",
-    ".7z",
-    ".rar",
-    ".tar",
-    ".gz",
-}
 EXECUTABLE_EXTENSIONS = {
     ".apk",
     ".app",

@@ -1,20 +1,108 @@
-from io import BytesIO
+import os
+import time
+from io import BytesIO, StringIO
 from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
 from django.contrib.auth.models import Group, Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import Client
 from django.urls import reverse
 
-from content.admin import ContentFileForm
+from content.admin import ContentFileAdmin, ContentFileForm
 from content.models import ContentFile, Page, PageBlock, PageVersion, SiteSettings
 from content.uploads import MAX_CONTENT_FILE_SIZE
 
 
 def upload(name, data):
     return SimpleUploadedFile(name, data)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("inline", [True, False])
+def test_failed_upload_rolls_back_database_and_file(
+    client, admin_user, settings, tmp_path, monkeypatch, inline
+):
+    settings.MEDIA_ROOT = tmp_path
+    client.force_login(admin_user)
+
+    def fail_log(*args, **kwargs):
+        raise RuntimeError("simulated failure after save")
+
+    monkeypatch.setattr(ContentFileAdmin, "log_addition", fail_log)
+    url = reverse(
+        "admin:content_contentfile_upload_inline"
+        if inline
+        else "admin:content_contentfile_add"
+    )
+    with pytest.raises(RuntimeError, match="simulated failure"):
+        client.post(url, {"file": upload("example.pdf", b"test"), "_save": "1"})
+    assert not ContentFile.objects.filter(original_name="example.pdf").exists()
+    assert not list(tmp_path.glob("*.pdf"))
+
+
+@pytest.mark.django_db
+def test_storage_audit_preserves_library_files_and_reports_old_orphans(
+    settings, tmp_path
+):
+    settings.MEDIA_ROOT = tmp_path
+    asset = ContentFile.objects.create(
+        name="library",
+        original_name="library.pdf",
+        file=upload("library.pdf", b"library"),
+    )
+    orphan = tmp_path / "orphan.pdf"
+    orphan.write_bytes(b"orphan")
+    old = time.time() - 7200
+    os.utime(orphan, (old, old))
+    (tmp_path / "recent.pdf").write_bytes(b"recent")
+    output = StringIO()
+    call_command("audit_content_storage", stdout=output)
+    assert "orphan.pdf" in output.getvalue()
+    assert asset.file.name not in output.getvalue()
+    assert "recent.pdf" not in output.getvalue()
+    assert orphan.exists() and asset.file.storage.exists(asset.file.name)
+
+
+@pytest.mark.django_db
+def test_failed_physical_deletion_is_logged_and_file_remains_detectable(
+    client,
+    admin_user,
+    settings,
+    tmp_path,
+    monkeypatch,
+    caplog,
+    django_capture_on_commit_callbacks,
+):
+    settings.MEDIA_ROOT = tmp_path
+    asset = ContentFile.objects.create(
+        name="file", original_name="file.pdf", file=upload("file.pdf", b"file")
+    )
+    path = Path(asset.file.path)
+    old = time.time() - 7200
+    os.utime(path, (old, old))
+
+    def fail_delete(*args, **kwargs):
+        raise OSError("sensitive path")
+
+    monkeypatch.setattr(asset.file.storage, "delete", fail_delete)
+    client.force_login(admin_user)
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client.post(
+            reverse("admin:content_contentfile_delete", args=[asset.pk]),
+            {"post": "yes"},
+        )
+    assert response.status_code == 302
+    assert not ContentFile.objects.filter(pk=asset.pk).exists()
+    assert path.exists()
+    assert (
+        "Не удалось удалить файл" in caplog.text and "sensitive path" not in caplog.text
+    )
+    output = StringIO()
+    call_command("audit_content_storage", stdout=output)
+    assert path.name in output.getvalue()
 
 
 @pytest.mark.django_db
