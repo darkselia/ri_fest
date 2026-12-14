@@ -9,6 +9,7 @@
     {% elif entry.kind == "multi" or entry.kind == "service" or entry.kind == "service1" %}
         <fieldset class="application-field"
                   id="question-{{ entry.key }}"
+                  {% if entry.field.aria_describedby %}aria-describedby="{{ entry.field.aria_describedby }}"{% endif %}
                   {% if entry.kind == 'service' or entry.kind == 'service1' %}data-service-group="{{ entry.key }}"{% endif %}>
             <legend>{% include "components/forms/application_label.html" %}</legend>
             {% include "components/forms/application_input.html" with choices=True boolean=False %}

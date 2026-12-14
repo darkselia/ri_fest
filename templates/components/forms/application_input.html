@@ -1,5 +1,6 @@
 {% if entry.row.help_text %}
-    <div class="application-field__help">{{ entry.row.help_text|urlize|linebreaksbr }}</div>
+    <div class="application-field__help"
+         id="{{ entry.field.auto_id }}_helptext">{{ entry.row.help_text|urlize|linebreaksbr }}</div>
 {% endif %}
 {{ entry.field.errors }}
 {% if choices %}
