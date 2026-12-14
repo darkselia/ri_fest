@@ -107,6 +107,7 @@ class OrganizerGroupForm(forms.ModelForm):
 @admin.register(Group)
 class GroupAdmin(DjangoGroupAdmin, ModelAdmin):
     form = OrganizerGroupForm
+    change_form_template = "admin/accounts/group_change_form.html"
 
     def get_fields(self, request, obj=None):
         return ("name", "permissions") if obj else ("name",)
