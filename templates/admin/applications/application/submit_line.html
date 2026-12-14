@@ -15,11 +15,12 @@
         {% elif show_save %}
             {% component "unfold/components/button.html" with submit=1 form="application_form" name="_save" value="1" %}
                 {% if original %}
-                    Сохранить ответы
+                    Сохранить
                 {% else %}
                     Создать анкету
                 {% endif %}
             {% endcomponent %}
+            {% include "admin/includes/cancel_edits.html" %}
         {% endif %}
     </div>
 {% endblock %}

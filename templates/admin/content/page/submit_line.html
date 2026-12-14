@@ -12,14 +12,11 @@
                 {% if page_is_published %}Сохранить без публикации{% else %}Сохранить черновик
                 {% endif %}
             {% endcomponent %}
-            {% if page_is_published %}
-                <span data-discard-changes
-                      data-has-saved-changes="{{ page_has_changes|yesno:'true,false' }}"
-                      {% if not page_has_changes %}hidden{% endif %}>
-                    {% component "unfold/components/button.html" with submit=1 form="page_form" name="_discard_changes" value="1" variant="ghost" extra_attrs="formnovalidate" %}
-                        Отменить изменения
-                    {% endcomponent %}
-                </span>
+            {% include "admin/includes/cancel_edits.html" %}
+            {% if page_has_changes %}
+                {% component "unfold/components/button.html" with submit=1 form="page_form" name="_discard_changes" value="1" variant="ghost" extra_attrs="formnovalidate" %}
+                    Вернуть опубликованную версию
+                {% endcomponent %}
             {% endif %}
         </div>
     {% else %}

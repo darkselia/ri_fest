@@ -2,7 +2,6 @@
 {% load unfold %}
 {% block form_top %}
     {{ block.super }}
-    {% if page_is_published %}{{ page_saved_fields|json_script:"page-saved-fields" }}{% endif %}
 {% endblock %}
 {% block after_field_sets %}
     {{ block.super }}

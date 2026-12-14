@@ -810,7 +810,6 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
                     "admin/admin_confirmation_dialog.js",
                     "admin/editors/schema_controls.js",
                     "site/content_tables.js",
-                    "admin/editors/content_page.js",
                     "admin/editors/content_blocks.js",
                 ),
             )
@@ -1093,14 +1092,6 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
             "can_unpublish_page": bool(
                 published and self.has_change_permission(request, page)
             ),
-            "page_saved_fields": {
-                "title": draft.title,
-                "slug": page.slug,
-                "login_required": draft.login_required,
-                "blocks": json.dumps(serialize_blocks(draft), ensure_ascii=False),
-            }
-            if draft
-            else {},
             "content_files": ContentFile.objects.all()
             if request.user.has_perm("content.view_contentfile")
             else ContentFile.objects.none(),

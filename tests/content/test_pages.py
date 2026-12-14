@@ -975,7 +975,7 @@ def test_publication_actions_reflect_saved_changes(client, organizer):
     page = Page.objects.get(slug="example")
     url = reverse("admin:content_page_change", args=[page.pk])
     html = client.get(url).content.decode()
-    assert 'data-has-saved-changes="false"' in html
+    assert 'name="_discard_changes"' not in html
     assert 'name="_unpublish"' in html
     assert html.index('name="_unpublish"') < html.index('id="page_form"')
     assert "Сохранить без публикации" in html
@@ -989,8 +989,8 @@ def test_publication_actions_reflect_saved_changes(client, organizer):
             "_save": "1",
         },
     )
-    assert 'data-has-saved-changes="true"' in client.get(url).content.decode()
+    assert 'name="_discard_changes"' in client.get(url).content.decode()
 
     page.refresh_from_db()
     client.post(url, {"version_revision": page.revision, "_discard_changes": "1"})
-    assert 'data-has-saved-changes="false"' in client.get(url).content.decode()
+    assert 'name="_discard_changes"' not in client.get(url).content.decode()
