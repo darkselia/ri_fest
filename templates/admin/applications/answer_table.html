@@ -1,8 +1,9 @@
 {% extends "admin/base_site.html" %}
-{% load static unfold %}
+{% load admin_lists static unfold %}
 {% block bodyclass %}answer-list-page{% endblock %}
 {% block extrahead %}
     {{ block.super }}
+    {% include "admin/includes/noscript.html" %}
     {{ media }}
     <link rel="stylesheet"
           href="{% static 'admin/applications/answer_table.css' %}">
@@ -27,7 +28,9 @@
     {% endif %}
 {% endblock %}
 {% block content %}
-    <div class="answer-table" data-festival="{{ festival.pk|default:'' }}">
+    <div class="answer-table"
+         data-festival="{{ festival.pk|default:'' }}"
+         data-user="{{ request.user.pk }}">
         <div class="answer-table__layout">
             <div class="answer-table__results"
                  data-base-width="{{ base_width }}"
@@ -54,8 +57,7 @@
                 </div>
                 {% if festival %}
                     {% if page_obj %}
-                        {% component "unfold/components/table.html" with table=answer_data class="answer-table__scroll" striped=1 %}
-                        {% endcomponent %}
+                        {% include "admin/applications/answer_rows.html" with table=answer_data only %}
                     {% else %}
                         {% include "unfold/helpers/empty_results.html" with answer_empty=True %}
                     {% endif %}
@@ -91,7 +93,8 @@
                             <div class="admin-panel application-filter-group">
                                 <h3>Общие фильтры</h3>
                                 <details class="admin-filter-choice" open>
-                                    {% include "admin/includes/filter_summary.html" with label="Статус анкеты" only %}
+                                    {% selected_status status_options as selected_label %}
+                                    {% include "admin/includes/filter_summary.html" with label="Статус анкеты" selected_label=selected_label only %}
                                     {% for option in status_options %}
                                         <label><input type="radio"
                                                       name="status"
@@ -100,8 +103,9 @@
                                                       data-submit> <span>{{ option.label }}</span></label>
                                     {% endfor %}
                                 </details>
-                                <details class="admin-filter-choice">
-                                    {% include "admin/includes/filter_summary.html" with label="Баланс" only %}
+                                <details class="admin-filter-choice"
+                                         {% if balance_label %}open{% endif %}>
+                                    {% include "admin/includes/filter_summary.html" with label="Баланс" selected_label=balance_label only %}
                                     <label><input type="radio"
                                                   name="balance"
                                                   value=""

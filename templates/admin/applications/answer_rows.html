@@ -1,0 +1,28 @@
+<div class="answer-table__scroll flex flex-col">
+    <div class="bg-white border border-base-200 flex flex-col grow overflow-hidden rounded-default shadow-xs dark:border-base-800 dark:bg-base-900">
+        <div class="overflow-x-auto scrollbar-default">
+            <table class="w-full">
+                <thead class="text-important">
+                    <tr class="bg-base-50 dark:bg-base-900">
+                        {% for header in table.headers %}
+                            <th class="align-middle py-2 px-3 dark:bg-white/[.02] {{ header.class }}"
+                                scope="col"
+                                {% if header.sort %}aria-sort="{{ header.sort }}"{% endif %}>{{ header.content }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                {% for row in table.rows %}
+                    <tbody>
+                        <tr class="data-row {% cycle '' 'bg-base-50 dark:bg-white/[.02]' %}">
+                            {% for cell in row %}
+                                <td class="px-3 py-1.5 h-[45px] align-middle font-normal min-w-0 overflow-hidden {{ cell.class }}">
+                                    {{ cell.content }}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    </tbody>
+                {% endfor %}
+            </table>
+        </div>
+    </div>
+</div>

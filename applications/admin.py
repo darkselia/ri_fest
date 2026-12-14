@@ -644,6 +644,11 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 priority,
             )
 
+        def primary_sort(key):
+            if ordering and ordering[0].lstrip("-") == key:
+                return "descending" if ordering[0].startswith("-") else "ascending"
+            return ""
+
         if database_page is not None:
             extrema = database_page.paginator.object_list.aggregate(
                 min_total=Min("registry_total"),
@@ -687,6 +692,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                     else "answer-column-default"
                 ),
                 "content": sortable_header(key, label),
+                "sort": primary_sort(key),
             }
             for key, label in (
                 ("owner", "Владелец"),
@@ -699,6 +705,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
         headers.extend(
             {
                 "class": f"answer-column-{field.pk}",
+                "sort": primary_sort(f"field_{field.pk}"),
                 "content": sortable_header(
                     f"field_{field.pk}",
                     field.label + (" · Скрыт" if not field.is_active else ""),
@@ -785,6 +792,9 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 "fee_filters": fee_filters,
                 "fixed_columns": FIXED_COLUMNS,
                 "status_options": status_options,
+                "balance_label": dict(BalanceFilter.labels).get(
+                    request.GET.get("balance")
+                ),
                 "page_obj": page,
                 "page_range": page.paginator.get_elided_page_range(page.number),
                 "status": request.GET.get("status", "active"),

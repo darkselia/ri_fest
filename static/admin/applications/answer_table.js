@@ -1,7 +1,10 @@
 document.addEventListener("DOMContentLoaded", () => {
     const root = document.querySelector(".answer-table");
     if (!root) return;
-    const key = `answer-columns:${root.dataset.festival}`;
+    const scope = root.dataset.festival && root.dataset.user ?
+        `${root.dataset.user}:${root.dataset.festival}` : null;
+    const key = scope && "answer-columns:v2:" + scope;
+    const panelKey = scope && "answer-active-panel:v2:" + scope;
     const columns = [...root.querySelectorAll("[data-column-toggle]")];
     const measure = document.createElement("canvas").getContext("2d");
     const typeWidths = {
@@ -47,15 +50,12 @@ document.addEventListener("DOMContentLoaded", () => {
     measureWidths();
     let saved = null;
     try {
-        saved = JSON.parse(sessionStorage.getItem(key));
+        if (key) saved = JSON.parse(sessionStorage.getItem(key));
     } catch {
         saved = null;
     }
-    const legacy = Array.isArray(saved);
-    const savedColumns = legacy ? saved : saved?.visible;
-    if (Array.isArray(savedColumns)) columns.forEach(input => {
-        const id = input.dataset.columnToggle;
-        input.checked = savedColumns.includes(id) || (legacy && id.startsWith("fixed-"));
+    if (Array.isArray(saved?.hidden)) columns.forEach(input => {
+        input.checked = !saved.hidden.includes(input.dataset.columnToggle);
     });
     const update = () => {
         const visible = columns.filter(input => input.checked).map(input => input.dataset.columnToggle);
@@ -70,8 +70,8 @@ document.addEventListener("DOMContentLoaded", () => {
             });
         });
         try {
-            sessionStorage.setItem(key, JSON.stringify({
-                visible
+            if (key) sessionStorage.setItem(key, JSON.stringify({
+                hidden: columns.filter(input => !input.checked).map(input => input.dataset.columnToggle)
             }));
         } catch {
             /* Storage can be disabled. */
@@ -94,7 +94,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const panels = [...root.querySelectorAll("[data-panel]")];
     let activePanel = panels.length ? "answer-filters" : "";
     try {
-        const savedPanel = sessionStorage.getItem("answer-active-panel");
+        const savedPanel = panelKey && sessionStorage.getItem(panelKey);
         if (savedPanel && panels.some(button => button.dataset.panel === savedPanel)) {
             activePanel = savedPanel;
         }
@@ -113,7 +113,7 @@ document.addEventListener("DOMContentLoaded", () => {
     panels.forEach(button => button.addEventListener("click", () => {
         activePanel = button.dataset.panel;
         try {
-            sessionStorage.setItem("answer-active-panel", activePanel);
+            if (panelKey) sessionStorage.setItem(panelKey, activePanel);
         } catch {
             /* Storage can be disabled. */
         }
