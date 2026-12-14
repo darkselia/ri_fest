@@ -4,4 +4,4 @@
     {% url 'content_file' block.file_id as image_url %}
 {% endif %}
 <img src="{{ image_url }}"
-     alt="{{ alt|default:'' }}"{% if height %} height="{{ height }}"{% endif %}{% if lazy %} loading="lazy"{% endif %}>
+     alt="{{ alt|default:'' }}"{% if height %} height="{{ height }}" style="--content-image-height: {{ height }}px;"{% endif %}{% if lazy %} loading="lazy"{% endif %}>

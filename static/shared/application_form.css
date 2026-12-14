@@ -309,6 +309,10 @@
     margin: 0 auto;
 }
 
+.application-preview [data-validate-preview] {
+    margin-top: 12px;
+}
+
 .application-preview h3 {
     font-size: 16px;
     margin: 0;

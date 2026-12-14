@@ -1,7 +1,6 @@
 <div class="festival-poster__content">
     <p class="festival-poster__status">{{ block.festival_status }}</p>
     <h2>{{ block.title|default:block.festival.name }}</h2>
-    {% if block.rendered_text %}<div class="festival-poster__text">{{ block.rendered_text }}</div>{% endif %}
     <div class="festival-poster__facts">
         <div class="festival-poster__details">
             <p><span class="festival-poster__icon festival-poster__icon--calendar"
@@ -12,6 +11,7 @@
         <p class="festival-poster__count"
            aria-label="Активных анкет: {{ block.application_count }}"><strong aria-hidden="true">{{ block.application_count }}</strong><span aria-hidden="true">анкет</span></p>
     </div>
+    {% if block.rendered_text %}<div class="festival-poster__text">{{ block.rendered_text }}</div>{% endif %}
 </div>
 {% if block.file_id %}
     <div class="festival-poster__art">

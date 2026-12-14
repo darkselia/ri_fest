@@ -60,6 +60,17 @@
     background: var(--color-background);
 }
 
+.button__plain,
+.button__plain:hover {
+    border-color: transparent;
+    background: transparent;
+    color: var(--color-text);
+}
+
+.button__plain:hover {
+    text-decoration: underline;
+}
+
 .button__secondary {
     --button-background: var(--color-secondary);
     --button-text: var(--color-black);

@@ -71,10 +71,11 @@ h2 {
 }
 
 .site-nav {
+    position: relative;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    height: 63px;
+    min-height: 63px;
     gap: 16px;
 }
 
@@ -87,6 +88,8 @@ h2 {
     display: inline-flex;
     align-items: center;
     min-width: 0;
+    max-width: 35%;
+    flex-shrink: 0;
     overflow-wrap: anywhere;
     padding: 0;
     text-decoration: none;
@@ -94,13 +97,13 @@ h2 {
     font-weight: 850;
     letter-spacing: -1px;
     line-height: 1.5;
-    white-space: nowrap;
 }
 
 .site-logo {
     width: 36px;
     height: 36px;
     object-fit: contain;
+    flex-shrink: 0;
     margin-right: 8px;
 }
 
@@ -110,13 +113,18 @@ h2 {
     margin-left: auto;
     gap: 16px;
     min-width: 0;
-    white-space: nowrap;
+    flex-wrap: wrap;
     font-size: 13px;
     font-weight: 700;
 }
 
 .site-nav__links a {
     text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.site-nav__links > a {
+    max-width: 24ch;
 }
 
 .site-nav__links a:hover {
@@ -289,14 +297,27 @@ h2 {
 
     .site-nav__menu {
         display: block;
+        position: static;
+    }
+
+    .site-nav__menu div {
+        right: 20px;
+        max-width: calc(100% - 40px);
     }
 
     .site-nav__brand {
+        max-width: 50%;
         margin-right: auto;
+    }
+
+    .site-footer {
+        padding: 20px 0 48px;
+        background-size: 44px 44px, 44px 44px, auto;
     }
 
     .site-footer__inner {
         flex-wrap: wrap;
+        gap: 20px;
     }
 
     .site-footer__identity,
@@ -337,10 +358,6 @@ h2 {
 
     .site-footer {
         font-size: 12px;
-    }
-
-    .site-footer__links {
-        padding-bottom: 48px;
     }
 
     .site-nav.container {
