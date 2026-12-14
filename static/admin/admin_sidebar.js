@@ -1,15 +1,32 @@
 document.addEventListener("alpine:init", () => {
     const unfoldTheme = window.theme;
+    if (typeof unfoldTheme !== "function") return;
     const desktop = window.matchMedia("(width >= 800px)");
-    const savedOpen = () => desktop.matches && localStorage.getItem("sidebarOpen") !== "0";
+    let preference = null;
+    try {
+        preference = localStorage.getItem("sidebarOpen");
+    } catch {
+        /* Keep the preference in memory when storage is unavailable. */
+    }
+    const savedOpen = () => desktop.matches && preference !== "0";
 
     window.theme = (...args) => {
         const state = unfoldTheme(...args);
+        // Unfold exposes these bindings through its Alpine theme factory.
+        if (typeof state?.themeBindings?.["x-resize.window"] !== "function" ||
+            typeof state.sidebarToggle !== "function") return state;
         let wasDesktop = desktop.matches;
         state.sidebarOpen = savedOpen;
         state.sidebarToggle = function() {
             this.sidebarOpen = !this.sidebarOpen;
-            if (desktop.matches) localStorage.setItem("sidebarOpen", this.sidebarOpen ? "1" : "0");
+            if (desktop.matches) {
+                preference = this.sidebarOpen ? "1" : "0";
+                try {
+                    localStorage.setItem("sidebarOpen", preference);
+                } catch {
+                    /* The in-memory preference still applies on resize. */
+                }
+            }
         };
         state.themeBindings["x-resize.window"] = function() {
             if (wasDesktop !== desktop.matches) {
