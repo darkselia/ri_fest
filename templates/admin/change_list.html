@@ -2,6 +2,7 @@
 {% load static unfold_list %}
 {% block extrahead %}
     {{ block.super }}
+    {% include "admin/includes/noscript.html" %}
     <script src="{% static 'admin/lists/admin_lists.js' %}" defer></script>
     <link rel="stylesheet"
           href="{% static 'admin/lists/admin_table_widths.css' %}">

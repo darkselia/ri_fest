@@ -2,11 +2,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const trigger = document.querySelector("[data-filter-drawer-open]");
     const panel = trigger && document.getElementById(trigger.getAttribute("aria-controls"));
     if (!trigger || !panel) return;
-    document.documentElement.classList.add("filter-drawer-ready");
-
     const dialog = document.querySelector("[data-filter-drawer]");
     if (!dialog) return;
     const close = dialog.querySelector("[data-filter-drawer-close]");
+    if (!close || typeof dialog.showModal !== "function") return;
     const compact = matchMedia("(width < 1024px)");
     const panelKey = `ri-fest:filter-panel:${location.pathname}`;
     const drawerKey = `ri-fest:filter-drawer:${location.pathname}`;
@@ -78,11 +77,14 @@ document.addEventListener("DOMContentLoaded", () => {
             setExpanded(false);
             if (read(drawerKey) === "open") openDrawer();
         } else {
-            if (dialog.open) dialog.close();
+            const wasOpen = dialog.open;
+            if (wasOpen) dialog.close();
             if (dialog.contains(panel)) marker.after(panel);
             setPanel(read(panelKey) !== "closed");
+            if (wasOpen) trigger.focus();
         }
     };
     compact.addEventListener("change", sync);
     sync();
+    document.documentElement.classList.add("filter-drawer-ready");
 });
