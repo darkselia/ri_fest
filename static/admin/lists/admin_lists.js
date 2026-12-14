@@ -12,22 +12,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const updateSummary = () => {
             const selected = [...details.querySelectorAll("input:checked")];
-            const selectedLink = details.querySelector("li.font-semibold a");
-            if (selectedLink) selectedLink.setAttribute("aria-current", "true");
             const label = selected.length > 1 ?
                 `Выбрано: ${selected.length}` :
                 selected.length === 1 ?
                 selected[0].closest("label").textContent.trim() :
-                selectedLink?.textContent.trim() || "Все";
-            const active = selected.length > 0 ?
-                selected.some(input => input.value !== "") :
-                Boolean(selectedLink && label !== "Все");
+                "Все";
+            const active = label !== "Все";
             value.textContent = label;
             value.title = label;
             value.classList.toggle("application-filter-group__value--active", active);
         };
-        updateSummary();
-        details.addEventListener("change", updateSummary);
+        details.addEventListener("change", event => {
+            if (event.target.matches('input[type="checkbox"], input[type="radio"]')) updateSummary();
+        });
     });
     if (document.body.matches(".app-applications.model-application")) {
         const form = document.getElementById("filter-form");
@@ -73,9 +70,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const table = document.getElementById("result_list");
     const scroller = table?.parentElement;
-    if (scroller) {
-        const hint = document.querySelector("[data-table-scroll-hint]");
-        if (!hint) return;
+    const hint = document.querySelector("[data-table-scroll-hint]");
+    if (scroller && hint) {
         const updateHint = () => {
             hint.hidden = scroller.scrollWidth <= scroller.clientWidth;
         };

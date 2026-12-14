@@ -1,5 +1,7 @@
-<details class="admin-filter-choice">
-    {% include "admin/includes/filter_summary.html" with label=group.label only %}
+{% load admin_lists %}
+{% checked_summary group.options as selected_label %}
+<details class="admin-filter-choice" {% if selected_label %}open{% endif %}>
+    {% include "admin/includes/filter_summary.html" with label=group.label selected_label=selected_label only %}
     {% for option in group.options %}
         <label><input type="checkbox"
                       name="{{ input_name }}"

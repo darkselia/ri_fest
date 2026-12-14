@@ -205,13 +205,14 @@ class ApplicationStateFilter(admin.SimpleListFilter):
 class BalanceFilter(admin.SimpleListFilter):
     title = "Баланс"
     parameter_name = "balance"
+    labels = (
+        ("due", "Есть долг"),
+        ("overpaid", "Есть переплата"),
+        ("settled", "Полный расчёт"),
+    )
 
     def lookups(self, request, model_admin):
-        return (
-            ("due", "Есть долг"),
-            ("overpaid", "Есть переплата"),
-            ("settled", "Полный расчёт"),
-        )
+        return self.labels
 
     def queryset(self, request, queryset):
         if self.value() == "due":

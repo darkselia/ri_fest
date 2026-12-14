@@ -1,4 +1,4 @@
-{% load admin_list unfold unfold_list %}
+{% load admin_list admin_lists unfold unfold_list %}
 {% with vertical_filters=cl|unfold_vertical_filters %}
     {% if cl.has_filters and vertical_filters %}
         <aside id="changelist-filter"
@@ -25,9 +25,10 @@
                         <h3>Общие фильтры</h3>
                         {% for spec in vertical_filters %}
                             {% if spec.parameter_name == "application_status" or spec.parameter_name == "balance" %}
+                                {% registry_filter_summary spec as selected_label %}
                                 <details class="admin-filter-choice application-filter-group__question"
-                                         {% if spec.parameter_name == "application_status" %}open{% endif %}>
-                                    {% include "admin/includes/filter_summary.html" with label=spec.title|capfirst only %}
+                                         {% if spec.parameter_name == "application_status" or selected_label %}open{% endif %}>
+                                    {% include "admin/includes/filter_summary.html" with label=spec.title|capfirst selected_label=selected_label only %}
                                     {% unfold_admin_list_filter cl spec %}
                                 </details>
                             {% endif %}
