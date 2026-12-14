@@ -146,13 +146,11 @@ body.app-content.model-contentfile.change-list #result_list .column-download {
     overflow-wrap: anywhere;
 }
 
-.answer-table__scroll .overflow-x-auto,
-div:has(> #result_list) {
+.admin-table-scroll-ready {
     scrollbar-width: none;
 }
 
-.answer-table__scroll .overflow-x-auto::-webkit-scrollbar,
-div:has(> #result_list)::-webkit-scrollbar {
+.admin-table-scroll-ready::-webkit-scrollbar {
     display: none;
 }
 

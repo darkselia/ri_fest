@@ -1,18 +1,38 @@
 document.addEventListener("DOMContentLoaded", () => {
-    const applicationList = document.body.matches(".app-applications.model-application.change-list");
-    document.querySelectorAll("a[data-sort-new]").forEach(link => {
-        if (applicationList) return;
-        const url = new URL(link.href);
-        const ordering = url.searchParams.get("o")?.split(".");
-        if (ordering?.length) {
-            ordering[0] = `-${ordering[0].replace(/^-/, "")}`;
-            url.searchParams.set("o", ordering.join("."));
-            link.href = url;
-        }
-    });
     const rail = document.querySelector(".admin-table-rail");
     const table = document.querySelector("#result_list, .answer-table__scroll table");
-    if (!rail || !table) return;
+    if (!table) return;
+    const scroller = table.parentElement;
+    const scrollKey = "ri-fest:table-sort-scroll";
+    table.tHead?.addEventListener("click", event => {
+        const link = event.target.closest("a[href]");
+        if (!link || event.defaultPrevented || event.button !== 0 ||
+            event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        try {
+            sessionStorage.setItem(scrollKey, JSON.stringify({
+                destination: link.href,
+                top: window.scrollY,
+                left: scroller.scrollLeft
+            }));
+        } catch {
+            // Sorting still works if storage is unavailable.
+        }
+    });
+    try {
+        const savedScroll = JSON.parse(sessionStorage.getItem(scrollKey));
+        sessionStorage.removeItem(scrollKey);
+        if (savedScroll?.destination === location.href) {
+            const restore = () => requestAnimationFrame(() => {
+                window.scrollTo(0, savedScroll.top);
+                scroller.scrollLeft = savedScroll.left;
+            });
+            if (document.fonts) document.fonts.ready.then(restore);
+            else restore();
+        }
+    } catch {
+        // Storage can be disabled.
+    }
+    if (!rail) return;
     if (table.id === "result_list" && document.body.matches(".app-applications.model-application")) {
         const headers = table.querySelectorAll("thead th");
         let extraWidth = 0;
@@ -28,8 +48,8 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         if (extraWidth) table.style.minWidth = `${table.offsetWidth + extraWidth}px`;
     }
-    const scroller = table.parentElement;
     const slider = rail.querySelector("input");
+    if (!slider) return;
     const update = () => {
         const footer = rail.parentElement;
         const padding = parseFloat(getComputedStyle(footer).paddingLeft) || 0;
@@ -45,13 +65,32 @@ document.addEventListener("DOMContentLoaded", () => {
     slider.addEventListener("input", () => {
         scroller.scrollLeft = Number(slider.value);
     });
-    const observer = new ResizeObserver(update);
-    observer.observe(scroller);
-    observer.observe(table);
-    observer.observe(rail.parentElement);
-    // Sidebar transitions can change the table's position without resizing it.
-    document.addEventListener("transitionend", event => {
-        if (event.target.contains(scroller)) update();
-    });
-    update();
+    const safeUpdate = () => {
+        try {
+            update();
+            scroller.classList.toggle(
+                "admin-table-scroll-ready",
+                !rail.hidden && getComputedStyle(rail).display !== "none"
+            );
+        } catch (error) {
+            scroller.classList.remove("admin-table-scroll-ready");
+            rail.hidden = true;
+            console.error("Не удалось настроить прокрутку таблицы", error);
+        }
+    };
+    try {
+        const observer = new ResizeObserver(safeUpdate);
+        observer.observe(scroller);
+        observer.observe(table);
+        observer.observe(rail.parentElement);
+        window.addEventListener("resize", safeUpdate);
+        // Sidebar transitions can change the table's position without resizing it.
+        document.addEventListener("transitionend", event => {
+            if (event.target.contains(scroller)) safeUpdate();
+        });
+        safeUpdate();
+    } catch (error) {
+        rail.hidden = true;
+        console.error("Не удалось настроить прокрутку таблицы", error);
+    }
 });
