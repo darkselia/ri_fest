@@ -82,8 +82,8 @@
         <div class="admin-disclosure__content">
             <input type="hidden" name="version" value="{{ version }}">
             {{ preview_form.non_field_errors }}
-            {% include "components/forms/application_fields.html" %}
-            {% include "components/forms/application_services.html" %}
+            {% include "components/forms/application_fields.html" with is_admin=True %}
+            {% include "components/forms/application_services.html" with is_admin=True %}
         </div>
     </details>
 {% endblock %}

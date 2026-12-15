@@ -27,7 +27,7 @@
             <span>{% if entry.fee.locked %}Тариф зафиксирован{% else %}Если оплатить сейчас{% endif %}</span>
             <strong>{{ entry.fee.amount|floatformat:"2g" }} ₽</strong>
         </p>
-        {% if not entry.fee.locked and not opts %}
+        {% if not entry.fee.locked and not is_admin %}
             <p class="application-field__help">Заполнение анкеты не фиксирует цену. Оплату подтверждает организатор.</p>
         {% endif %}
     {% endif %}

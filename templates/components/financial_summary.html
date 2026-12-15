@@ -1,4 +1,4 @@
-<section class="financial-summary{% if not opts %} application-card{% endif %}">
+<section class="financial-summary{% if not is_admin %} application-card{% endif %}">
     {% if not hide_finance_heading %}<h3>Стоимость и оплата</h3>{% endif %}
     {% if financial_totals.source == "snapshot" %}
         <p class="application-note">Стоимость участия сохранена при закрытии фестиваля. Последующие изменения тарифов её не меняют.</p>

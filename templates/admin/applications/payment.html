@@ -8,7 +8,7 @@
     </summary>
     <div class="admin-disclosure__content">
         {% if financial_totals %}
-            {% include "components/financial_summary.html" with hide_finance_heading=True %}
+            {% include "components/financial_summary.html" with hide_finance_heading=True is_admin=True %}
         {% elif financial_unavailable %}
             {% if fee_rows %}
                 <div data-fees-container>{% include "admin/applications/fees.html" %}</div>

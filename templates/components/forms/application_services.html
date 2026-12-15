@@ -1,9 +1,7 @@
-{% if financial_totals %}
-    {% if not opts %}
+{% if not is_admin %}
+    {% if financial_totals %}
         {% include "components/financial_summary.html" %}
-    {% endif %}
-{% else %}
-    {% if not opts %}
+    {% else %}
         {% include "components/balance_form.html" %}
     {% endif %}
 {% endif %}
