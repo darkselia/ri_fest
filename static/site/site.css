@@ -12,6 +12,10 @@
     -webkit-font-smoothing: antialiased;
 }
 
+:root.dark {
+    color-scheme: dark;
+}
+
 * {
     box-sizing: border-box;
 }
@@ -105,6 +109,12 @@ h2 {
     object-fit: contain;
     flex-shrink: 0;
     margin-right: 8px;
+}
+
+:root.dark .site-logo {
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--color-accent);
 }
 
 .site-nav__links {

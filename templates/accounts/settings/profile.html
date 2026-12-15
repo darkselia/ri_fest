@@ -4,7 +4,8 @@
         <div class="profile-editor__column">
             {% if account_tab == "profile" %}<h2>Как к вам обращаться</h2>{% endif %}
             <div class="profile-editor__content">
-                {% if description %}<p class="account-description profile-editor__description">{{ description }}</p>{% endif %}
+                {% if description %}
+                    <p class="account-description profile-editor__description">{{ description }}</p>{% endif %}
                 <form method="post"
                       action="{% url 'accounts:profile' %}"
                       class="account-form"
@@ -15,7 +16,8 @@
                     {% else %}
                         {% include "components/forms/account_fields.html" %}
                     {% endif %}
-                    <button type="submit" class="button">{% if account_tab == "profile" %}Сохранить имя{% else %}{{ submit_label }}{% endif %}</button>
+                    <button type="submit" class="button">{% if account_tab == "profile" %}Сохранить имя{% else %}
+                        {{ submit_label }}{% endif %}</button>
                 </form>
             </div>
         </div>
@@ -41,8 +43,11 @@
                     {% if user.pending_email %}
                         <div class="email-change-pending">
                             <p class="field-help">Ожидает подтверждения: <strong>{{ user.pending_email }}</strong></p>
-                            <p class="field-help">Новый email станет адресом для входа после подтверждения. Пока используйте прежний адрес: {{ user.email }}.</p>
-                            {% if not email_verification_required %}<p class="field-help">Чтобы применить новый адрес сразу без подтверждения, заново сохраните его в форме «Изменить email».</p>{% endif %}
+                            <p class="field-help">Новый email станет адресом для входа после подтверждения. Пока
+                                используйте прежний адрес: {{ user.email }}.</p>
+                            {% if not email_verification_required %}
+                                <p class="field-help">Чтобы применить новый адрес сразу без подтверждения, заново
+                                    сохраните его в форме «Изменить email».</p>{% endif %}
                             <div class="email-change-pending__actions">
                                 <form method="post"
                                       action="{% url 'accounts:email_change_resend' %}">
@@ -60,9 +65,11 @@
                     <details class="email-change"{% if email_change_form.is_bound %} open{% endif %}>
                         <summary>Изменить email</summary>
                         {% if email_verification_required %}
-                            <p class="field-help">Новый адрес станет логином после подтверждения. До этого прежний email продолжит работать.</p>
+                            <p class="field-help">Новый адрес станет логином после подтверждения. До этого прежний email
+                                продолжит работать.</p>
                         {% else %}
-                            <p class="field-help">Новый адрес сразу станет логином. Подтверждение почты необязательно.</p>
+                            <p class="field-help">Новый адрес сразу станет логином. Подтверждение почты
+                                необязательно.</p>
                         {% endif %}
                         <form method="post"
                               action="{% url 'accounts:email_change' %}"
@@ -74,6 +81,17 @@
                     </details>
                 </div>
             </aside>
+            <section class="profile-editor__theme" aria-labelledby="account-theme-title">
+                <h2 id="account-theme-title">Оформление</h2>
+                <div class="profile-editor__content account-field">
+                    <label for="site-theme">Тема сайта</label>
+                    <select id="site-theme" data-site-theme>
+                        <option value="light">Светлая</option>
+                        <option value="dark">Тёмная</option>
+                    </select>
+                    <p class="field-help">Выбор сохраняется в этом браузере.</p>
+                </div>
+            </section>
             <section class="profile-editor__password"
                      aria-labelledby="account-password-title">
                 <h2 id="account-password-title">Пароль</h2>

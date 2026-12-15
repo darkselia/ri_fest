@@ -68,20 +68,20 @@ html:root {
     --color-base-300: #d7d1c3;
     --color-base-400: #a49d8f;
     --color-base-500: #686359;
-    --color-base-600: #202020;
+    --color-base-600: #5a574d;
     --color-base-700: #4d4942;
-    --color-base-800: #302d29;
+    --color-base-800: #403d36;
     --color-base-900: #202020;
     --color-base-950: #151411;
 }
 
 :root.dark {
-    --color-text: #f9f7f0;
+    --color-text: #e3e1db;
     --color-muted: #c7bfb0;
     --color-background: #151411;
     --color-surface: #202020;
     --color-surface-border: #a49d8f;
-    --color-border: #4d4942;
+    --color-border: #403d36;
     --color-header-background: #202020;
     --color-festival-background: #302d29;
     --color-info-bg: #24354d;

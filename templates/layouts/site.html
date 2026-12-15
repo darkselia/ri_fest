@@ -4,7 +4,8 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="color-scheme" content="light">
+        <meta name="color-scheme" content="light dark">
+        <script src="{% static 'site/theme.js' %}"></script>
         <title>{% block title %}{{ content_site_name|default:"РИ-фест" }}{% endblock %}</title>
         {% if site_settings.favicon_id %}
             <link rel="icon"
