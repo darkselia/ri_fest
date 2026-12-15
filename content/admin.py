@@ -1078,11 +1078,6 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
             if page
             else None
         )
-        draft = (
-            page.versions.filter(state=PageVersion.State.DRAFT).first()
-            if published
-            else None
-        )
         return {
             **(extra_context or {}),
             "page_is_published": bool(published),
