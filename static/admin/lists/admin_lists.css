@@ -3,24 +3,24 @@
     flex-direction: column;
 }
 
-body.app-content.model-contentfile.change-list #result_list .column-preview,
-body.app-content.model-contentfile.change-list #result_list .field-preview {
+.app-content.model-contentfile.change-list #result_list .column-preview,
+.app-content.model-contentfile.change-list #result_list .field-preview {
     width: 10%;
 }
 
-body.app-content.model-contentfile.change-list #result_list .column-name {
+.app-content.model-contentfile.change-list #result_list .column-name {
     width: 25%;
 }
 
-body.app-content.model-contentfile.change-list #result_list .column-original_name {
+.app-content.model-contentfile.change-list #result_list .column-original_name {
     width: 27%;
 }
 
-body.app-content.model-contentfile.change-list #result_list .column-created_at {
+.app-content.model-contentfile.change-list #result_list .column-created_at {
     width: 20%;
 }
 
-body.app-content.model-contentfile.change-list #result_list .column-download {
+.app-content.model-contentfile.change-list #result_list .column-download {
     width: 18%;
 }
 

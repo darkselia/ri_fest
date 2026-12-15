@@ -18,7 +18,7 @@
     margin-bottom: 48px;
 }
 
-.content-block--text > a {
+.content-block--text > p > a {
     color: var(--color-accent);
     font-weight: 700;
 }
@@ -358,7 +358,8 @@
     width: max-content;
     min-width: 100%;
     background: var(--color-white);
-    color: var(--color-text);
+    color: var(--color-black);
+    border: var(--color-white) solid 10px;
 }
 
 .content-table td {
