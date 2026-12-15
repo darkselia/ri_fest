@@ -1,5 +1,16 @@
 window.schemaControls = {
     desktop: window.matchMedia("(width >= 800px)"),
+    moveItem(list, from, to) {
+        list.splice(to, 0, list.splice(from, 1)[0]);
+    },
+    button(template, label, action, disabled = false) {
+        const button = template.content.firstElementChild.cloneNode(true);
+        button.querySelector("[data-button-label]").textContent = label;
+        button.type = "button";
+        button.disabled = disabled;
+        button.addEventListener("click", action);
+        return button;
+    },
     sizeError(form) {
         const encoder = new TextEncoder();
         const field = form.elements.namedItem("schema") || form.elements.namedItem("blocks");

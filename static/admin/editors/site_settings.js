@@ -116,7 +116,7 @@ window.addEventListener("load", () => {
         const moveRow = (row, target) => {
             const index = rows.indexOf(row);
             if (index < 0 || target < 0 || target >= rows.length || target === index) return false;
-            rows.splice(target, 0, rows.splice(index, 1)[0]);
+            window.schemaControls.moveItem(rows, index, target);
             selected = row;
             updatePositions();
             render();
@@ -229,7 +229,12 @@ window.addEventListener("load", () => {
             moveRow(row, rows.indexOf(row) + Number(button.dataset.linkMove));
         });
         formset.addEventListener("input", event => {
-            if (event.target.matches('[name$="-title"], [name$="-visible"], [name$="-DELETE"]')) render();
+            if (event.target.matches('[name$="-title"]')) {
+                const row = event.target.closest(".form-group");
+                const index = rows.indexOf(row);
+                const summary = outline.children[index]?.querySelector(".schema-outline__summary");
+                if (summary) summary.textContent = event.target.value || "Без названия";
+            }
         });
         formset.addEventListener("change", event => {
             if (event.target.matches('[name$="-visible"], [name$="-DELETE"]')) render();

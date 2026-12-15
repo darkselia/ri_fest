@@ -41,14 +41,12 @@ document.addEventListener("DOMContentLoaded", function init() {
         }));
     };
     const button = (label, icon, action) => {
-        const el = document.querySelector("[data-page-button]").content.firstElementChild.cloneNode(true);
-        el.type = "button";
+        const el = window.schemaControls.button(document.querySelector("[data-page-button]"), label, action);
         el.setAttribute("aria-label", label);
         el.title = label;
         if (icon) {
             window.schemaControls.icon(el, label, icon);
-        } else el.querySelector("[data-button-label]").textContent = label;
-        el.addEventListener("click", action);
+        }
         return el;
     };
     const blockCard = document.querySelector("[data-block-card]");
@@ -69,7 +67,7 @@ document.addEventListener("DOMContentLoaded", function init() {
         const from = Number(index);
         if (!Number.isInteger(from) || !Number.isInteger(position)) return;
         if (from < 0 || from >= blocks.length || position < 0 || position >= blocks.length || from === position) return;
-        blocks.splice(position, 0, blocks.splice(from, 1)[0]);
+        window.schemaControls.moveItem(blocks, from, position);
         selected = blocks[position];
         save();
         requestAnimationFrame(render);

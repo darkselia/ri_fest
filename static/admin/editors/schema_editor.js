@@ -116,12 +116,7 @@
         };
         if (JSON.stringify(rows) !== originalRows) sync();
         const button = (label, action, disabled = false) => {
-            const el = root.querySelector("[data-editor-button]").content.firstElementChild.cloneNode(true);
-            el.querySelector("[data-button-label]").textContent = label;
-            el.type = "button";
-            el.disabled = !editable || disabled;
-            el.addEventListener("click", action);
-            return el;
+            return window.schemaControls.button(root.querySelector("[data-editor-button]"), label, action, !editable || disabled);
         };
         let confirmation = null;
         const countIn = count => `${count} ${count % 10 === 1 && count % 100 !== 11 ? "анкете" : "анкетах"}`;
@@ -248,7 +243,7 @@
             const refusal = list.findIndex(item => item.is_opt_out);
             if (refusal >= 0) position = Math.min(position, refusal - 1);
             if (position < 0) return;
-            list.splice(position, 0, list.splice(from, 1)[0]);
+            window.schemaControls.moveItem(list, from, position);
             sync();
             requestAnimationFrame(render);
         };
@@ -269,7 +264,7 @@
                 const from = list.indexOf(object);
                 const to = from + (event.key === "ArrowUp" ? -1 : 1);
                 if (to < 0 || to >= list.length || list[to].is_opt_out || object.is_opt_out) return;
-                list.splice(to, 0, list.splice(from, 1)[0]);
+                window.schemaControls.moveItem(list, from, to);
                 sync();
                 render();
                 (desktop.matches ? outline : container).querySelector(`[data-editor-id="${identity(object)}"] [data-drag-handle]`)?.focus();
