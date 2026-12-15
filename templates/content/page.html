@@ -26,6 +26,9 @@
             </section>
         {% endfor %}
     </div>
+{% endblock %}
+{% block extra_js %}
+    {{ block.super }}
     {% if not preview %}
         <script src="{% static 'site/content_tables.js' %}" defer></script>
     {% endif %}
