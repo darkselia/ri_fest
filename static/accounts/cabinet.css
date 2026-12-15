@@ -2,7 +2,8 @@
     color: var(--color-muted);
 }
 
-.notification-preferences__section {
+.notification-preferences__section,
+.profile-editor > :is(.profile-editor__column, .profile-editor__email, .profile-editor__password, .profile-editor__theme, .profile-editor__delete) {
     display: grid;
     grid-template-columns: minmax(210px, 28%) minmax(0, 1fr);
     gap: 24px;
@@ -95,24 +96,6 @@
     margin-top: 24px;
 }
 
-.notification-preferences__form > div {
-    display: grid;
-    gap: 14px;
-    margin-bottom: 20px;
-}
-
-.notification-preferences__form label {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.notification-preferences__form input[type=checkbox] {
-    width: 17px;
-    height: 17px;
-    accent-color: var(--color-accent);
-}
-
 .account-shell {
     font-family: "Segoe UI", sans-serif;
     font-size: 15px;
@@ -182,10 +165,6 @@
     gap: 8px;
 }
 
-.account-heading__actions:empty {
-    display: none;
-}
-
 .account-navigation {
     display: flex;
     gap: 5px;
@@ -206,19 +185,15 @@
     border-bottom-color: var(--color-surface);
     border-radius: 10px 10px 0 0;
     margin-bottom: -1px;
+    position: relative;
+    z-index: 1;
 }
 
 .account-workspace {
     min-width: 0;
     border: 1px solid var(--color-border);
-    border-top: 1px solid var(--color-border);
     border-radius: 0 0 12px 12px;
     background: var(--color-surface);
-}
-
-.account-navigation a[aria-current=page] {
-    position: relative;
-    z-index: 1;
 }
 
 .account-surface {
@@ -235,13 +210,8 @@
     gap: 0;
 }
 
-.profile-editor > :is(.profile-editor__column, .profile-editor__email, .profile-editor__password, .profile-editor__delete) {
-    display: grid;
-    grid-template-columns: minmax(210px, 28%) minmax(0, 1fr);
-    gap: 24px;
+.profile-editor > :is(.profile-editor__column, .profile-editor__email, .profile-editor__password, .profile-editor__theme, .profile-editor__delete) {
     min-width: 0;
-    padding: 20px 0;
-    border-bottom: 1px solid var(--color-border);
     overflow-wrap: anywhere;
 }
 
@@ -373,11 +343,6 @@
     margin: 0;
 }
 
-/* Интервал задаёт следующий блок, поэтому отступы не складываются. */
-.profile-editor p {
-    margin: 6px 0 12px;
-}
-
 .profile-editor .account-form {
     gap: 12px 14px;
     margin-top: 12px;
@@ -413,7 +378,7 @@
         gap: 12px;
     }
 
-    .profile-editor > :is(.profile-editor__column, .profile-editor__email, .profile-editor__password, .profile-editor__delete) {
+    .profile-editor > :is(.profile-editor__column, .profile-editor__email, .profile-editor__password, .profile-editor__theme, .profile-editor__delete) {
         grid-template-columns: minmax(0, 1fr);
         gap: 12px;
     }

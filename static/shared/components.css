@@ -129,7 +129,7 @@
 /* Публичные поля не переопределяют одноимённые элементы Unfold. */
 .site-page .account-field {
     display: grid;
-    gap: 0;
+    gap: 10px;
     min-width: 0;
 }
 
