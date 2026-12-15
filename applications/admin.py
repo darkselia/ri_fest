@@ -808,7 +808,6 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 "festival_select": festival_widget.render("festival", selected),
                 "media": self.media + festival_widget.media,
                 "money_width": money_width,
-                "base_width": 340 + 3 * money_width,
                 "table_width": 340
                 + 3 * money_width
                 + sum(field.answer_width for field in columns if field.is_active),

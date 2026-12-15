@@ -200,10 +200,6 @@ h2 {
     flex-shrink: 0;
 }
 
-.site-nav__user form {
-    margin: 0;
-}
-
 .site-main {
     display: grid;
     align-items: center;

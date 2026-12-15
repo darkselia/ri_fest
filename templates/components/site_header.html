@@ -4,7 +4,7 @@
            href="{% url 'home' %}"
            aria-label="{{ content_site_name|default:'РИ-фест' }} — главная">
             {% include "components/site_logo.html" %}
-            <span {% if site_settings.logo_id %} class="site-nav__brand-name" {% endif %}>
+            <span>
                 {{ content_site_name|default:"РИ-фест" }}
                 <span class="site-nav__accent" aria-hidden="true">.</span>
             </span>

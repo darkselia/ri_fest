@@ -10,7 +10,7 @@
     <div class="content-page__body">
         <h1>{{ version.title }}</h1>
         {% for block in blocks %}
-            <section class="content-block content-block--{{ block.kind }}{% if block.kind == 'festival' %} festival-poster{% endif %}">
+            <section class="content-block content-block--{{ block.kind }}">
                 {% if block.title and block.kind != "festival" %}<h2>{{ block.title }}</h2>{% endif %}
                 {% if block.kind == "text" %}
                     {% include "content/blocks/text.html" %}
