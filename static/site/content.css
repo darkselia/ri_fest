@@ -99,6 +99,10 @@
     max-width: 100%;
 }
 
+.festival-poster__apply {
+    margin-top: 12px;
+}
+
 .festival-poster__text > :first-child {
     margin: 0 0 12px;
     font-size: 20px;
@@ -113,16 +117,6 @@
 
 .festival-poster__text :is(p, div):has(a) {
     margin: 0;
-}
-
-.festival-poster__text :is(p, div):has(a) a:first-of-type {
-    display: inline-block;
-    margin-right: 28px;
-    padding: 14px 28px;
-    border-radius: 10px;
-    background: var(--color-accent);
-    color: var(--color-white);
-    text-decoration: none;
 }
 
 .festival-poster__facts {
@@ -427,7 +421,4 @@
         padding-left: 16px;
     }
 
-    .festival-poster__text :is(p, div):has(a) a:first-of-type {
-        margin: 0 16px 10px 0;
-    }
 }

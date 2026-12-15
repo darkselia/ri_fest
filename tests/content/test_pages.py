@@ -299,6 +299,18 @@ def test_festival_poster_content_and_image_follow_publication_and_visibility(
     stable_url = reverse("content_file", args=[asset.pk])
     assert client.get(file_url).status_code == 200
     assert stable_url in html and client.get(stable_url).status_code == 200
+    block.text = (
+        '<p>Описание</p><p><a href="/info/map/">Карта</a> '
+        '<a href="/account/applications/new/">Заполнить анкету</a> '
+        '<a href="/info/rules/">Правила участия</a></p>'
+    )
+    block.save(update_fields=["text"])
+    html = client.get(reverse("content_page", args=["poster"])).content.decode()
+    assert html.count("Заполнить анкету") == 2
+    assert f"{reverse('applications:new')}?festival={festival.pk}" in html
+    assert 'href="/info/map/"' in html and 'href="/info/rules/"' in html
+    block.refresh_from_db()
+    assert 'href="/account/applications/new/"' in block.text
     festival.status = "draft"
     festival.save(update_fields=["status"])
     assert client.get(file_url).status_code == 404

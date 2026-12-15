@@ -12,6 +12,8 @@
            aria-label="Активных анкет: {{ block.application_count }}"><strong aria-hidden="true">{{ block.application_count }}</strong><span aria-hidden="true">анкет</span></p>
     </div>
     {% if block.rendered_text %}<div class="festival-poster__text">{{ block.rendered_text }}</div>{% endif %}
+    <a class="button festival-poster__apply"
+       href="{% url 'applications:new' %}?festival={{ block.festival_id }}">Заполнить анкету</a>
 </div>
 {% if block.file_id %}
     <div class="festival-poster__art">
