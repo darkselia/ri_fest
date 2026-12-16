@@ -8,6 +8,7 @@ import pytest
 from django.contrib.auth.models import Group, Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import Client
 from django.urls import reverse
 
@@ -64,6 +65,27 @@ def test_storage_audit_preserves_library_files_and_reports_old_orphans(
     assert asset.file.name not in output.getvalue()
     assert "recent.pdf" not in output.getvalue()
     assert orphan.exists() and asset.file.storage.exists(asset.file.name)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("missing_root", [False, True])
+def test_storage_audit_detects_missing_files_without_modifying_records(
+    settings, tmp_path, missing_root
+):
+    root = tmp_path / "library"
+    settings.MEDIA_ROOT = root
+    if not missing_root:
+        root.mkdir()
+    asset = ContentFile.objects.create(
+        name="missing", original_name="missing.pdf", file="missing.pdf"
+    )
+    output = StringIO()
+    with pytest.raises(CommandError, match="без физического файла"):
+        call_command("audit_content_storage", stdout=output)
+    assert "Отсутствует файл: missing.pdf" in output.getvalue()
+    assert "Отсутствующих файлов: 1" in output.getvalue()
+    assert ContentFile.objects.filter(pk=asset.pk, file="missing.pdf").exists()
+    assert root.exists() == (not missing_root)
 
 
 @pytest.mark.django_db

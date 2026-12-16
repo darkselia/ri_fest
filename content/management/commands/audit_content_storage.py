@@ -7,7 +7,7 @@ from content.models import ContentFile
 
 
 class Command(BaseCommand):
-    help = "Найти файлы без записи в библиотеке, ничего не удаляя."
+    help = "Найти лишние и отсутствующие файлы библиотеки, ничего не удаляя."
 
     def add_arguments(self, parser):
         parser.add_argument("--min-age-hours", type=int, default=1)
@@ -19,6 +19,7 @@ class Command(BaseCommand):
         cutoff = timezone.now() - timedelta(hours=hours)
         storage = ContentFile._meta.get_field("file").storage
         names = set(ContentFile.objects.values_list("file", flat=True))
+        missing = sorted(name for name in names if not name or not storage.exists(name))
         pending = [""] if storage.exists("") else []
         orphans = []
         while pending:
@@ -43,3 +44,8 @@ class Command(BaseCommand):
         self.stdout.write(
             f"Файлов без записи: {len(orphans)}. Удаление не выполнялось."
         )
+        for name in missing:
+            self.stdout.write(f"Отсутствует файл: {name or '(пустое имя)'}.")
+        self.stdout.write(f"Отсутствующих файлов: {len(missing)}.")
+        if missing:
+            raise CommandError("В библиотеке есть записи без физического файла.")
