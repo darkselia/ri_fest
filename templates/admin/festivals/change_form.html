@@ -6,6 +6,7 @@
 {% endblock %}
 {% block nav-global-side %}{% endblock %}
 {% block form_top %}
+    {{ adminform.form.metadata_revision }}
     <span hidden
           data-publication-url="{{ publication_readiness_url }}"
           data-festival-id="{{ original.pk|default:'0' }}"></span>
