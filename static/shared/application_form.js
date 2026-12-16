@@ -79,9 +79,12 @@ window.initApplicationForm = (document) => {
             if (target) target.textContent = money(subtotal);
             total += subtotal;
         });
-        output.textContent = money(total);
+        const unavailable = !!form.querySelector("[data-fee-error]");
+        output.textContent = unavailable ? "Недоступно" : money(total);
         const result = balance?.querySelector("[data-balance-result]");
         if (result) {
+            result.hidden = unavailable;
+            if (unavailable) return;
             const paid = BigInt(balance.dataset.paidKopecks || "0");
             result.dataset.balanceState = total > paid ? "due" : paid > total ? "overpaid" : "settled";
             balance.querySelector("[data-balance-paid]").textContent = money(paid);

@@ -1,5 +1,5 @@
 <div class="festival-poster__content">
-    <p class="festival-poster__status">{{ block.festival_status }}</p>
+    <p class="festival-poster__status{% if block.festival_archived %} festival-poster__status--archived{% elif block.festival_running %} festival-poster__status--running{% endif %}">{{ block.festival_status }}</p>
     <h2>{{ block.title|default:block.festival.name }}</h2>
     <div class="festival-poster__facts">
         <div class="festival-poster__details">
@@ -8,12 +8,18 @@
             {% if block.description %}<p><span class="festival-poster__icon festival-poster__icon--location"
                                                aria-hidden="true"></span><span>{{ block.description }}</span></p>{% endif %}
         </div>
-        <p class="festival-poster__count"
-           aria-label="Активных анкет: {{ block.application_count }}"><strong aria-hidden="true">{{ block.application_count }}</strong><span aria-hidden="true">анкет</span></p>
+        {% if block.festival_archived %}
+            <p class="festival-poster__count">Фестиваль прошёл с {{ block.application_count }} участниками</p>
+        {% else %}
+            <p class="festival-poster__count"
+               aria-label="Активных анкет: {{ block.application_count }}"><strong aria-hidden="true">{{ block.application_count }}</strong><span aria-hidden="true">анкет</span></p>
+        {% endif %}
     </div>
+    {% if block.can_apply %}
+        <a class="button festival-poster__apply"
+           href="{% url 'applications:new' %}?festival={{ block.festival_id }}">Заполнить анкету</a>
+    {% endif %}
     {% if block.rendered_text %}<div class="festival-poster__text">{{ block.rendered_text }}</div>{% endif %}
-    <a class="button festival-poster__apply"
-       href="{% url 'applications:new' %}?festival={{ block.festival_id }}">Заполнить анкету</a>
 </div>
 {% if block.file_id %}
     <div class="festival-poster__art">

@@ -13,7 +13,7 @@ from django.db.models.deletion import ProtectedError
 from django.urls import reverse
 from django.utils import timezone
 
-from applications.models import Application
+from applications.models import Application, FormField
 from content.blocks import serialize_blocks, validate_blocks
 from content.models import ContentFile, Page, PageBlock, PageVersion
 from content.views import page_view
@@ -272,6 +272,7 @@ def test_festival_poster_content_and_image_follow_publication_and_visibility(
         start_date=today + timedelta(days=1),
         end_date=today + timedelta(days=2),
     )
+    FormField.objects.create(festival=festival, field_type="text", label="Имя")
     asset = ContentFile.objects.create(
         name="Афиша",
         original_name="poster.png",
@@ -570,11 +571,13 @@ def test_festival_card_displays_only_active_count_and_hides_drafts(client, organ
     assert response.status_code == 302
     url = reverse("content_page", args=["event-card"])
     assert "Активных анкет: 1" in client.get(url).content.decode()
+    Application.objects.create(owner=organizer, festival=festival, status="archived")
     festival.status = "archived"
     festival.save(update_fields=["status"])
     html = client.get(url).content.decode()
     assert "Фестиваль завершён" in html
-    assert "Активных анкет: 0" in html
+    assert "Фестиваль прошёл с 1 участниками" in html
+    assert "Заполнить анкету" not in html
     festival.status = "draft"
     festival.save(update_fields=["status"])
     assert "Тест фестиваля" not in client.get(url).content.decode()
@@ -616,7 +619,7 @@ def test_festival_card_uses_effective_archive_and_preserves_other_blocks(
     )
     html = client.get(url).content.decode()
     assert "Фестиваль завершён" in html
-    assert "Активных анкет: 0" in html
+    assert "Фестиваль прошёл с 0 участниками" in html
     assert (
         Application.objects.get(owner=organizer, festival=festival).status == "active"
     )
@@ -626,6 +629,38 @@ def test_festival_card_uses_effective_archive_and_preserves_other_blocks(
     html = client.get(url).content.decode()
     assert "Проверочный фестиваль" not in html
     assert "Другое содержимое" in html
+
+
+@pytest.mark.django_db
+def test_festival_card_application_link_follows_availability(client, organizer):
+    today = timezone.localdate()
+    festival = Festival.objects.create(
+        team=OrganizerTeam.objects.get(is_site=True),
+        name="Фестиваль",
+        status="open",
+        published_at=timezone.now(),
+        start_date=today + timedelta(days=10),
+        end_date=today + timedelta(days=11),
+    )
+    page = Page.objects.create(slug="available", published_slug="available")
+    version = PageVersion.objects.create(page=page, state="published", title="Афиша")
+    PageBlock.objects.create(
+        version=version, position=0, kind="festival", festival=festival
+    )
+    url = reverse("content_page", args=[page.slug])
+    assert "Заполнить анкету" not in client.get(url).content.decode()
+    FormField.objects.create(festival=festival, field_type="text", label="Имя")
+    for user in (None, organizer):
+        if user:
+            client.force_login(user)
+        html = client.get(url).content.decode()
+        assert f"?festival={festival.pk}" in html
+        assert "Заполнить анкету" in html
+    festival.start_date = today
+    festival.save(update_fields=["start_date"])
+    html = client.get(url).content.decode()
+    assert "Заполнить анкету" not in html
+    assert "festival-poster__status--running" in html
 
 
 @pytest.mark.django_db

@@ -491,6 +491,24 @@ def test_invalid_price_configuration_is_rejected_before_writes(
     assert not festival.form_fields.exists()
 
 
+def test_preview_unavailable_total_for_incomplete_fee(client, actor):
+    client.force_login(actor)
+    rows = [
+        element("datefee", "Взнос", fee_periods=[{"ends_on": None, "amount": "500"}]),
+        element("datefee", "Второй взнос", fee_periods=[]),
+    ]
+    response = client.post(
+        reverse("admin:festivals_schema_preview"),
+        json.dumps({"schema": rows, "answers": {}}),
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    html = response.json()["html"]
+    assert "data-fee-error" in html
+    assert ">Недоступно</output>" in html
+    assert "Проверено сервером" not in html
+
+
 def test_preview_required_optional_and_server_subtotal(client, festival, actor):
     client.force_login(actor)
     rows = [

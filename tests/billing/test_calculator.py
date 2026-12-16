@@ -288,6 +288,11 @@ def test_incomplete_draft_keeps_history_without_inventing_a_balance(priced, clie
     response = client.get(reverse("applications:detail", args=[application.pk]))
     assert response.status_code == 200 and "Недоступно" in response.text
     assert "Переплата" not in response.text
+    application.status = "active"
+    application.save(update_fields=["status"])
+    response = client.get(reverse("accounts:home"))
+    assert 'application-row__balance--unavailable">Баланс недоступен' in response.text
+    assert "Полностью оплачено" not in response.text
 
 
 def test_registry_fee_filter_and_financial_filters(priced, client, django_user_model):

@@ -10,6 +10,7 @@ from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_safe
 
 from applications.models import Application
+from applications.services import can_submit_application
 from festivals.access import visible_festivals
 from festivals.models import Festival
 from festivals.services import get_effective_status
@@ -86,13 +87,17 @@ def prepare_blocks(blocks, user, *, table_cache=None, preview=False):
                 block.festival_status = "Открыт приём анкет"
             else:
                 block.festival_status = Festival.Status(status).label
-            block.application_count = (
-                0
-                if status == Festival.Status.ARCHIVED
-                else Application.objects.filter(
-                    festival=block.festival, status=Application.Status.ACTIVE
-                ).count()
-            )
+            block.festival_archived = status == Festival.Status.ARCHIVED
+            block.festival_running = status == Festival.Status.RUNNING
+            block.can_apply = can_submit_application(block.festival)
+            block.application_count = Application.objects.filter(
+                festival=block.festival,
+                status=(
+                    Application.Status.ARCHIVED
+                    if block.festival_archived
+                    else Application.Status.ACTIVE
+                ),
+            ).count()
         prepared.append(block)
     return prepared
 

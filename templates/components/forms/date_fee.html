@@ -1,6 +1,7 @@
 <section class="application-field application-date-fee"
          data-fee-field="{{ entry.row.id }}"
          aria-label="{{ entry.row.label }}"
+         {% if entry.fee_error %}data-fee-error{% endif %}
          {% if entry.fee %}data-date-fee-kopecks="{{ entry.fee.kopecks }}"{% endif %}>
     <h3>{{ entry.row.label }}</h3>
     {% if entry.row.help_text %}

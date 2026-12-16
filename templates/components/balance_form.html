@@ -48,8 +48,8 @@
         {% endif %}
     </dl>
     <p class="application-total"><span>{% if show_balance %}Стоимость участия{% else %}Предварительная стоимость{% endif %}</span><output data-application-total
-                                                                                                                                          data-fixed-kopecks="{{ hidden_kopecks|default:0 }}">{{ service_total|floatformat:"2g" }} ₽</output></p>
-    {% if show_balance %}
+                                                                                                                                          data-fixed-kopecks="{{ hidden_kopecks|default:0 }}">{% if financial_unavailable %}Недоступно{% else %}{{ service_total|floatformat:"2g" }} ₽{% endif %}</output></p>
+    {% if show_balance and not financial_unavailable %}
         {% include "components/financial_balance.html" with paid=balance_paid balance=balance only %}
     {% endif %}
 </div>

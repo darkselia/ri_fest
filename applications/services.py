@@ -180,12 +180,8 @@ def application_form_context(form, application=None):
         "balance_overpaid": overpaid,
         "balance": balance_presentation(due, overpaid),
         "financial_unavailable": bool(
-            application
-            and application.festival.status == "draft"
-            and any(entry.get("fee_error") for entry in form.entries)
-        )
-        if form is not None
-        else False,
+            form is not None and any(entry.get("fee_error") for entry in form.entries)
+        ),
         "show_balance": bool(
             application
             and application.pk
@@ -718,6 +714,12 @@ def schema_errors(festival, *, rows=None):
     from .schema import export_schema, readiness
 
     return readiness(export_schema(festival) if rows is None else rows)
+
+
+def can_submit_application(festival):
+    return get_effective_status(festival) == Festival.Status.OPEN and not schema_errors(
+        festival
+    )
 
 
 def assert_form_ready(festival, *, rows=None):

@@ -613,7 +613,10 @@ class FestivalAdmin(ModelAdmin):
                 rows, data=data.get("answers"), public=True, timezone_name=timezone_name
             )
             totals = None
-            if form.is_bound and form.is_valid():
+            financial_unavailable = any(
+                entry.get("fee_error") for entry in form.entries
+            )
+            if form.is_bound and form.is_valid() and not financial_unavailable:
                 totals = calculate_rows(
                     rows, form.service_selections(), require_complete=True
                 )
@@ -629,6 +632,7 @@ class FestivalAdmin(ModelAdmin):
                             "preview_form": form,
                             "readiness_errors": readiness(rows),
                             "totals": totals,
+                            "financial_unavailable": financial_unavailable,
                         },
                         request=request,
                     )

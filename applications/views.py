@@ -25,6 +25,7 @@ from .services import (
     ApplicationAlreadyCreated,
     application_form,
     application_form_context,
+    can_submit_application,
     delete_application,
     save_application,
     schema_errors,
@@ -43,8 +44,7 @@ def available_festivals(user):
             "form_fields__fee_periods",
         )
         .order_by("start_date", "pk")
-        if get_effective_status(festival) == Festival.Status.OPEN
-        and not schema_errors(festival)
+        if can_submit_application(festival)
     ]
 
 

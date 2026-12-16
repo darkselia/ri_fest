@@ -274,6 +274,11 @@
     background: var(--color-info-bg);
 }
 
+.application-row__balance--unavailable {
+    color: var(--color-warning-text);
+    background: var(--color-warning-bg);
+}
+
 @media (width < 640px) {
     .application-heading .application-add__text {
         display: none;
