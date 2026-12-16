@@ -18,7 +18,7 @@ services:
       - sh
       - -ec
       - |
-        python manage.py collectstatic --noinput
+        python manage.py collectstatic --clear --noinput
         exec gunicorn ri_fest.wsgi:application --bind 0.0.0.0:8081 --workers 2
     ports:
       - "127.0.0.1:${PROD_WEB_PORT:-8081}:8081"

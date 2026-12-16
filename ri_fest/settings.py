@@ -361,7 +361,7 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = Path("/var/lib/ri-fest/static")
-STATICFILES_DIRS = [BASE_DIR / "static", ("brand", BASE_DIR / "assets")]
+STATICFILES_DIRS = [BASE_DIR / "static"]
 MEDIA_ROOT = env.str("CONTENT_MEDIA_ROOT", default="/var/lib/ri-fest/content")
 
 DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="no-reply@example.invalid")
