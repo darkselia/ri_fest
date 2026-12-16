@@ -998,31 +998,40 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
     @method_decorator(csrf_protect)
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
         if request.method == "POST":
-            table_cache = request.__dict__.setdefault("_content_table_cache", {})
-            submitted_blocks = []
-            if request.POST.get("blocks"):
-                try:
-                    submitted_blocks = validate_blocks(
-                        request.POST["blocks"], table_cache=table_cache
-                    )
-                except ValidationError:
-                    pass  # The form reports validation errors normally.
             current = (
                 get_object_or_404(Page, pk=object_id) if object_id is not None else None
             )
-            if (
-                "_publish" in request.POST
-                and not request.POST.get("blocks")
-                and current
+            if not (
+                self.has_change_permission(request, current)
+                if current is not None
+                else self.has_add_permission(request)
             ):
-                draft = current.versions.filter(state=PageVersion.State.DRAFT).first()
-                if draft:
+                raise PermissionDenied
+            table_cache = request.__dict__.setdefault("_content_table_cache", {})
+            submitted_blocks = []
+            if not (
+                current
+                and any(
+                    key in request.POST for key in ("_discard_changes", "_unpublish")
+                )
+            ):
+                value = request.POST.get("blocks", "").strip()
+                if not value and current:
+                    draft = current.versions.filter(
+                        state=PageVersion.State.DRAFT
+                    ).first()
+                    value = serialize_blocks(draft)
+                if value:
                     try:
                         submitted_blocks = validate_blocks(
-                            serialize_blocks(draft), table_cache=table_cache
+                            value,
+                            table_cache=table_cache,
+                            authorize=lambda blocks: self.require_block_permissions(
+                                request, blocks
+                            ),
                         )
                     except ValidationError:
-                        pass
+                        pass  # The form reports validation errors normally.
             request._prepared_content_tables = {}
             if "_publish" in request.POST:
                 for file_id in {
@@ -1064,23 +1073,7 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
                     "_discard_changes" in request.POST or "_unpublish" in request.POST
                 ):
                     return self.change_publication(request, page)
-                if not request.user.has_perm("content.view_contentfile") and any(
-                    block["file_id"] for block in submitted_blocks
-                ):
-                    raise PermissionDenied
-                if request.POST.get("blocks"):
-                    festival_ids = {
-                        block["festival_id"]
-                        for block in submitted_blocks
-                        if block["festival_id"]
-                    }
-                    allowed_ids = (
-                        managed_festivals(request.user)
-                        .filter(pk__in=festival_ids)
-                        .values_list("pk", flat=True)
-                    )
-                    if festival_ids - set(allowed_ids):
-                        raise PermissionDenied
+                self.require_block_permissions(request, submitted_blocks)
                 return super().changeform_view(
                     request,
                     object_id,
@@ -1160,7 +1153,25 @@ class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
         self.message_user(request, message)
         return redirect("admin:content_page_change", page.pk)
 
+    @staticmethod
+    def require_block_permissions(request, blocks):
+        if any(block["file_id"] for block in blocks) and not request.user.has_perm(
+            "content.view_contentfile"
+        ):
+            raise PermissionDenied
+        festival_ids = {
+            block["festival_id"] for block in blocks if block["festival_id"]
+        }
+        allowed_ids = (
+            managed_festivals(request.user)
+            .filter(pk__in=festival_ids)
+            .values_list("pk", flat=True)
+        )
+        if festival_ids - set(allowed_ids):
+            raise PermissionDenied
+
     def save_model(self, request, obj, form, change):
+        self.require_block_permissions(request, form.cleaned_data["blocks"])
         obj.revision += 1
         if "_publish" in request.POST and not obj.is_home:
             obj.published_slug = obj.slug

@@ -1,8 +1,9 @@
 from datetime import date, datetime, timezone
 
 import pytest
-from django.contrib.auth.models import Group, Permission
+from django.contrib.auth.models import Group
 
+from accounts.admin import organizer_permissions
 from applications.models import Application, FormField
 from festivals.models import Festival, OrganizerTeam
 
@@ -20,11 +21,7 @@ def billing_case(django_user_model, monkeypatch):
         "billing-organizer@example.invalid", PASSWORD, is_staff=True
     )
     group, _ = Group.objects.get_or_create(name="Организаторы РИ-фест")
-    group.permissions.add(
-        *Permission.objects.filter(
-            content_type__app_label__in=("applications", "festivals")
-        )
-    )
+    group.permissions.set(organizer_permissions(OrganizerTeam.objects.get(group=group)))
     organizer.groups.add(group)
     festival = Festival.objects.create(
         team=OrganizerTeam.objects.get(is_site=True),

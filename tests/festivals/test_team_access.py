@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.admin import organizer_permissions
 from applications.models import Application
 from applications.services import save_organizer_application
 from billing.services import change_paid_amount
@@ -22,11 +23,8 @@ def teams(db, django_user_model):
     team_a = OrganizerTeam.objects.create(group=Group.objects.create(name="Команда А"))
     team_b = OrganizerTeam.objects.create(group=Group.objects.create(name="Команда Б"))
     test = OrganizerTeam.objects.get(is_test=True)
-    permissions = Permission.objects.filter(
-        content_type__app_label__in=["applications", "festivals"]
-    )
     for team in (team_a, team_b, test):
-        team.group.permissions.add(*permissions)
+        team.group.permissions.set(organizer_permissions(team))
     organizer = django_user_model.objects.create_user(
         "team-a@example.invalid", is_staff=True
     )

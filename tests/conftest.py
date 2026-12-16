@@ -18,19 +18,18 @@ def restore_postgres_organizer_teams(request):
     if not request.node.get_closest_marker("postgres"):
         return
     request.getfixturevalue("transactional_db")
-    from django.contrib.auth.models import Group, Permission
+    from django.contrib.auth.models import Group
 
+    from accounts.admin import organizer_permissions
     from festivals.models import OrganizerTeam
 
-    group, _ = Group.objects.get_or_create(name="Организаторы РИ-фест")
-    OrganizerTeam.objects.get_or_create(group=group, defaults={"is_site": True})
-    group.permissions.add(
-        *Permission.objects.filter(
-            content_type__app_label__in=("festivals", "applications", "content")
-        )
-    )
-    group, _ = Group.objects.get_or_create(name="Тестовая")
-    OrganizerTeam.objects.get_or_create(group=group, defaults={"is_test": True})
+    for name, flags in (
+        ("Организаторы РИ-фест", {"is_site": True}),
+        ("Тестовая", {"is_test": True}),
+    ):
+        group, _ = Group.objects.get_or_create(name=name)
+        team, _ = OrganizerTeam.objects.get_or_create(group=group, defaults=flags)
+        group.permissions.set(organizer_permissions(team))
 
 
 @pytest.fixture(autouse=True)
