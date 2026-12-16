@@ -161,6 +161,12 @@ def test_save_archive_dialog_preserves_changes_and_rechecks_snapshot(
     url = reverse("admin:festivals_festival_save_dialog", args=[draft.pk])
     data = {
         "name": "Новое название",
+        "metadata_revision": client.get(
+            reverse("admin:festivals_festival_change", args=[draft.pk])
+        )
+        .context["adminform"]
+        .form["metadata_revision"]
+        .value(),
         "start_date": "2029-01-01",
         "end_date": "2029-01-02",
         "timezone": "UTC",

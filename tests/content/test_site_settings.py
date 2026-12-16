@@ -40,6 +40,12 @@ def test_link_is_deleted_when_settings_are_saved(client, admin_user):
     footer = list(SiteLink.objects.filter(placement="footer"))
     data = {
         "name": "Сохранено",
+        "settings_revision": client.get(
+            reverse("admin:content_sitesettings_change", args=[1])
+        )
+        .context["adminform"]
+        .form["settings_revision"]
+        .value(),
         "_save": "1",
         "header_links-TOTAL_FORMS": "1",
         "header_links-INITIAL_FORMS": "1",
@@ -179,7 +185,7 @@ def test_settings_editor_without_file_permission_cannot_select_files(
     client, django_user_model, settings, tmp_path
 ):
     settings.MEDIA_ROOT = tmp_path
-    ContentFile.objects.create(
+    image = ContentFile.objects.create(
         name="private.png",
         original_name="private.png",
         file=SimpleUploadedFile("private.png", b"png"),
@@ -203,6 +209,30 @@ def test_settings_editor_without_file_permission_cannot_select_files(
     assert response.status_code == 200
     assert "private.png" not in response.content.decode()
     assert "Скрытый черновик" not in response.content.decode()
+    from tests.content.test_settings_revision import settings_payload
+
+    data = settings_payload(client)
+    index = int(data["header_links-TOTAL_FORMS"])
+    data.update(
+        {
+            "name": "Разрешённое изменение",
+            "logo": image.pk,
+            "header_links-TOTAL_FORMS": index + 1,
+            f"header_links-{index}-title": "Ссылка",
+            f"header_links-{index}-page": page.pk,
+            f"header_links-{index}-url": "/allowed/",
+            f"header_links-{index}-position": index,
+        }
+    )
+    assert (
+        client.post(
+            reverse("admin:content_sitesettings_change", args=[1]), data
+        ).status_code
+        == 302
+    )
+    site = SiteSettings.objects.get(pk=1)
+    assert site.name == "Разрешённое изменение" and site.logo_id is None
+    assert not SiteLink.objects.filter(page=page).exists()
 
 
 @pytest.mark.django_db
@@ -212,6 +242,12 @@ def test_settings_save_both_link_groups(client, admin_user):
     existing = list(SiteLink.objects.filter(placement="footer"))
     data = {
         "name": "Новое имя",
+        "settings_revision": client.get(
+            reverse("admin:content_sitesettings_change", args=[1])
+        )
+        .context["adminform"]
+        .form["settings_revision"]
+        .value(),
         "_save": "1",
         "header_links-TOTAL_FORMS": "1",
         "header_links-INITIAL_FORMS": "0",

@@ -1,6 +1,26 @@
+import hashlib
+import json
+
 from django.db import models
 
 from .storage import PrivateContentStorage, content_file_path
+
+
+def settings_revision(settings):
+    data = [
+        settings.pk,
+        settings.name,
+        settings.logo_id,
+        settings.favicon_id,
+        list(
+            settings.links.order_by("pk").values_list(
+                "pk", "placement", "title", "page_id", "url", "position", "visible"
+            )
+        )
+        if settings.pk
+        else [],
+    ]
+    return hashlib.sha256(json.dumps(data).encode()).hexdigest()
 
 
 class ContentFile(models.Model):

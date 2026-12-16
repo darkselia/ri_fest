@@ -11,7 +11,13 @@ from applications.forms import NativeDateInput
 from applications.schema import export_schema, hiding_state, schema_revision
 
 from .models import Festival, OrganizerTeam
-from .services import EDITABLE_FIELDS, _schema_update, festival_action_preview
+from .services import (
+    EDITABLE_FIELDS,
+    _schema_update,
+    check_metadata_revision,
+    festival_action_preview,
+    metadata_revision,
+)
 
 
 class FestivalActionDialogForm(BaseDialogForm):
@@ -94,6 +100,7 @@ def timezone_choices(current):
 
 
 class FestivalForm(forms.ModelForm):
+    metadata_revision = forms.CharField(required=False, widget=forms.HiddenInput)
     schema = forms.JSONField(required=False, widget=forms.HiddenInput)
     schema_revision = forms.CharField(required=False, widget=forms.HiddenInput)
     schema_hiding = forms.JSONField(required=False, widget=forms.HiddenInput)
@@ -132,6 +139,7 @@ class FestivalForm(forms.ModelForm):
                             self.data["team"] = str(team_ids[0])
         self.fields["timezone"].choices = timezone_choices(self.instance.timezone)
         self.initial.setdefault("timezone", self.instance.timezone)
+        self.initial.setdefault("metadata_revision", metadata_revision(self.instance))
         self.initial.setdefault("schema", export_schema(self.instance))
         self.initial.setdefault("schema_revision", schema_revision(self.instance))
         self.initial.setdefault("schema_hiding", hiding_state(self.instance))
@@ -142,6 +150,11 @@ class FestivalForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
+        if self.instance.pk:
+            try:
+                check_metadata_revision(self.instance, data.get("metadata_revision"))
+            except ValidationError as error:
+                self.add_error(None, error)
         if self.instance.status != Festival.Status.DRAFT:
             for name in ("start_date", "end_date"):
                 if name in data and data[name] is None:
@@ -165,6 +178,10 @@ class FestivalForm(forms.ModelForm):
         }
         if "team" in self.cleaned_data and self.cleaned_data["team"]:
             changes["team_id"] = self.cleaned_data["team"].pk
+        if self.instance.pk:
+            changes["_metadata_revision"] = self.cleaned_data.get(
+                "metadata_revision", ""
+            )
         if self.cleaned_data.get("schema") is not None:
             changes.update(
                 _schema=self.cleaned_data["schema"],

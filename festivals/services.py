@@ -27,6 +27,24 @@ class FestivalActionConflict(ValidationError):
     pass
 
 
+def metadata_revision(festival):
+    data = [
+        festival.pk,
+        *[getattr(festival, field) for field in EDITABLE_FIELDS],
+        festival.team_id,
+        festival.status,
+        festival.published_at,
+    ]
+    return hashlib.sha256(json.dumps(data, cls=DjangoJSONEncoder).encode()).hexdigest()
+
+
+def check_metadata_revision(festival, revision):
+    if revision != metadata_revision(festival):
+        raise FestivalActionConflict(
+            "Данные фестиваля изменились. Обновите страницу перед сохранением; введённые данные сохранены в форме."
+        )
+
+
 def moment(at=None):
     value = at if at is not None else timezone.now()
     if timezone.is_naive(value):
@@ -100,10 +118,13 @@ def _candidate(festival, changes):
         "_schema",
         "_schema_revision",
         "_schema_hiding",
+        "_metadata_revision",
         "team_id",
     }:
         raise ValidationError("Переданы недоступные для редактирования поля.")
     candidate = copy(festival)
+    if "_metadata_revision" in changes:
+        check_metadata_revision(festival, changes["_metadata_revision"])
     for field, value in changes.items():
         if field in (*EDITABLE_FIELDS, "team_id"):
             setattr(candidate, field, value)

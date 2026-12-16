@@ -51,6 +51,7 @@ from .models import (
     PageVersion,
     SiteLink,
     SiteSettings,
+    settings_revision,
 )
 from .storage import delete_content_file
 from .table_cache import (
@@ -512,6 +513,8 @@ class SiteImageSelectWidget(UnfoldAdminSelect2Widget):
 
 
 class SiteSettingsForm(forms.ModelForm):
+    settings_revision = forms.CharField(required=False, widget=forms.HiddenInput)
+
     class Meta:
         model = SiteSettings
         fields = ("name", "logo", "favicon")
@@ -527,6 +530,7 @@ class SiteSettingsForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.initial.setdefault("settings_revision", settings_revision(self.instance))
         image_filter = Q()
         for extension in IMAGE_EXTENSIONS:
             image_filter |= Q(original_name__iendswith=extension)
@@ -536,6 +540,13 @@ class SiteSettingsForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
+        if self.instance.pk and data.get("settings_revision") != settings_revision(
+            self.instance
+        ):
+            self.add_error(
+                None,
+                "Настройки сайта или ссылки изменились. Обновите страницу перед сохранением; введённые данные сохранены в форме.",
+            )
         for field in ("logo", "favicon"):
             asset = data.get(field)
             if (
@@ -657,6 +668,18 @@ class SiteSettingsAdmin(SiteContentPermissionMixin, ModelAdmin):
     fieldsets = (("Основные настройки", {"fields": ("name", "logo", "favicon")}),)
     inlines = (HeaderLinkInline, FooterLinkInline)
     save_on_top = False
+
+    @method_decorator(csrf_protect)
+    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
+        # Keep settings, both link formsets and their revision in one snapshot.
+        with transaction.atomic():
+            SiteSettings.objects.select_for_update().filter(pk=1).first()
+            response = super().changeform_view(
+                request, object_id, form_url, extra_context
+            )
+            if hasattr(response, "render"):
+                response.render()
+            return response
 
     class Media:
         css = {"all": ("admin/editors/editor.css", "admin/editors/site_settings.css")}

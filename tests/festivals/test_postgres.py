@@ -14,6 +14,7 @@ from festivals.services import (
     archive_festival,
     delete_festival,
     festival_action_preview,
+    metadata_revision,
     publish_festival,
     save_festival,
     sync_festival_states,
@@ -51,6 +52,34 @@ def race(operations):
 
 def actor(django_user_model):
     return django_user_model.objects.create_superuser("pg-admin@example.invalid")
+
+
+def test_competing_metadata_saves_reject_old_revision(django_user_model):
+    user = actor(django_user_model)
+    festival = draft("Две вкладки")
+    revision = metadata_revision(festival)
+    results = race(
+        [
+            lambda: save_festival(
+                festival.pk,
+                actor=user,
+                at=NOW,
+                changes={"name": "Первая вкладка", "_metadata_revision": revision},
+            ),
+            lambda: save_festival(
+                festival.pk,
+                actor=user,
+                at=NOW,
+                changes={"timezone": "UTC", "_metadata_revision": revision},
+            ),
+        ]
+    )
+    assert sorted(results) == ["ok", "rejected"]
+    festival.refresh_from_db()
+    assert (festival.name, festival.timezone) in [
+        ("Первая вкладка", "Asia/Krasnoyarsk"),
+        ("Две вкладки", "UTC"),
+    ]
 
 
 def draft(name):

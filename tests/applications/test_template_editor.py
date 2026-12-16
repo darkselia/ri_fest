@@ -22,7 +22,7 @@ from applications.schema import (
     schema_revision,
 )
 from festivals.models import Festival, OrganizerTeam
-from festivals.services import save_festival
+from festivals.services import metadata_revision, save_festival
 
 pytestmark = pytest.mark.django_db
 NOW = datetime(2030, 1, 1, tzinfo=timezone.utc)
@@ -109,6 +109,7 @@ def save_rows(festival, actor, rows):
 def post_data(festival, rows):
     return {
         **metadata(festival),
+        "metadata_revision": metadata_revision(Festival.objects.get(pk=festival.pk)),
         "schema": json.dumps(rows),
         "schema_revision": schema_revision(festival),
         "_save": "1",
@@ -705,7 +706,14 @@ def test_readiness_preserves_schema_when_it_is_not_submitted(client, festival, a
     client.force_login(actor)
     response = client.post(
         reverse("admin:festivals_publication_readiness"),
-        json.dumps({**metadata(festival), "festival_id": festival.pk}, default=str),
+        json.dumps(
+            {
+                **metadata(festival),
+                "festival_id": festival.pk,
+                "metadata_revision": metadata_revision(festival),
+            },
+            default=str,
+        ),
         content_type="application/json",
     )
     assert response.json() == {"ready": True, "errors": []}

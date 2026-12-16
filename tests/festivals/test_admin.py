@@ -13,6 +13,7 @@ from applications.models import FormField
 from festivals.models import Festival, OrganizerTeam
 from festivals.services import (
     festival_action_preview,
+    metadata_revision,
     publish_festival,
     sync_festival_states,
     unpublish_festival,
@@ -88,6 +89,9 @@ def test_admin_publish_search_filter_and_no_delete(client, organizer, draft, now
         change_url,
         {
             "name": "Новое название",
+            "metadata_revision": response.context["adminform"]
+            .form["metadata_revision"]
+            .value(),
             "start_date": "2030-01-28",
             "end_date": "2030-01-31",
             "timezone": "Asia/Krasnoyarsk",
@@ -258,10 +262,12 @@ def test_date_archival_requires_confirmation_and_preserves_pending_values(
     client.force_login(organizer)
     url = reverse("admin:festivals_festival_change", args=[draft.pk])
     before = Festival.objects.values().get(pk=draft.pk)
+    revision = client.get(url).context["adminform"].form["metadata_revision"].value()
     response = client.post(
         url,
         {
             "name": "Новое название",
+            "metadata_revision": revision,
             "start_date": "2029-01-01",
             "end_date": "2029-01-02",
             "timezone": "UTC",
@@ -451,6 +457,7 @@ def test_publish_invalid_form_keeps_values(client, organizer, draft, now, create
         url,
         {
             "name": "Исправленное название",
+            "metadata_revision": metadata_revision(draft),
             "start_date": "2030-02-10",
             "end_date": "2030-01-01",
             "timezone": "UTC",
@@ -483,6 +490,7 @@ def test_publish_business_error_keeps_draft(client, organizer, draft, now, confl
         reverse("admin:festivals_festival_change", args=[draft.pk]),
         {
             "name": draft.name,
+            "metadata_revision": metadata_revision(draft),
             "start_date": "2030-01-28" if conflict else "",
             "end_date": "2030-01-31" if conflict else "",
             "timezone": "UTC",
@@ -515,6 +523,7 @@ def test_publish_csrf_and_permission(
     )
     data = {
         "name": "Не должно сохраниться",
+        "metadata_revision": metadata_revision(draft),
         "start_date": "2030-01-28",
         "end_date": "2030-01-31",
         "timezone": "UTC",
@@ -612,6 +621,9 @@ def test_failed_first_publication_saves_one_draft(client, organizer, now, reason
     # Retry from the redirected card, rather than creating another festival.
     FormField.objects.create(festival=festival, label="Имя", field_type="text")
     data.update(start_date="2030-01-28", end_date="2030-01-31")
+    data["metadata_revision"] = (
+        response.context["adminform"].form["metadata_revision"].value()
+    )
     response = client.post(change_url, data)
     assert response.status_code == 302
     assert Festival.objects.count() == count
@@ -627,6 +639,10 @@ def test_save_draft_and_republish_keep_first_publication(client, organizer, draf
     url = reverse("admin:festivals_festival_change", args=[draft.pk])
     data = {
         "name": "Сохранённый черновик",
+        "metadata_revision": client.get(url)
+        .context["adminform"]
+        .form["metadata_revision"]
+        .value(),
         "start_date": "2030-01-28",
         "end_date": "2030-01-31",
         "timezone": "Asia/Krasnoyarsk",
@@ -639,6 +655,9 @@ def test_save_draft_and_republish_keep_first_publication(client, organizer, draf
     assert draft.published_at == published.published_at
     data.pop("_save")
     data["_publish"] = "1"
+    data["metadata_revision"] = (
+        client.get(url).context["adminform"].form["metadata_revision"].value()
+    )
     assert client.post(url, data).status_code == 302
     draft.refresh_from_db()
     assert draft.status == "open"
@@ -698,6 +717,7 @@ def test_existing_timezone_is_preserved(client, organizer, draft, now, zone, lab
         {
             "name": draft.name,
             "timezone": zone,
+            "metadata_revision": form["metadata_revision"].value(),
             "start_date": "2030-01-28",
             "end_date": "2030-01-31",
         },

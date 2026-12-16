@@ -364,9 +364,11 @@ def test_legacy_publication_returns_to_draft_with_confirmation(festival, actor):
 
 def festival_payload(festival, rows):
     from applications.schema import schema_revision
+    from festivals.services import metadata_revision
 
     return {
         "name": festival.name,
+        "metadata_revision": metadata_revision(Festival.objects.get(pk=festival.pk)),
         "start_date": "2030-01-28",
         "end_date": "2030-01-31",
         "timezone": "Asia/Krasnoyarsk",
