@@ -1,4 +1,5 @@
 from datetime import date
+from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -21,6 +22,7 @@ from .forms import TemplatePreviewForm, display_date
 from .models import Application
 from .schema import export_schema, schema_revision
 from .services import (
+    ApplicationAlreadyCreated,
     application_form,
     application_form_context,
     delete_application,
@@ -212,6 +214,47 @@ def own_application(user, pk):
     )
 
 
+def submitted_answer_text(data, snapshot):
+    rows = (
+        {
+            f"field_{row['id']}": row
+            for row in snapshot["rows"]
+            if row["field_type"] not in ("info", "datefee")
+        }
+        if snapshot
+        else {}
+    )
+    names = [
+        *rows,
+        *(
+            name
+            for name in data
+            if name.startswith("field_") and name[6:].isdecimal() and name not in rows
+        ),
+    ]
+    answers = []
+    for name in names:
+        row = rows.get(name, {})
+        values = data.getlist(name)
+        if row.get("field_type") == "boolean":
+            values = ["Да" if values else "Нет"]
+        elif row.get("field_type") in ("single", "multi", "service", "service1"):
+            choices = {
+                str(option["id"]): option["label"]
+                + (
+                    f" — {display_date(option['service_date'])}"
+                    if option.get("service_date")
+                    else ""
+                )
+                for option in [*row["options"], *row["services"]]
+            }
+            values = [choices.get(value, value) for value in values]
+        answers.append(
+            f"{row.get('label', name)}\n" + ("\n".join(values) or "Не заполнено")
+        )
+    return "\n\n".join(answers)
+
+
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
@@ -220,21 +263,30 @@ def edit_application(request, pk=None):
     festivals = [] if application else available_festivals(request.user)
     festival = application.festival if application else None
     snapshot = None
+    recovery_snapshot = None
     snapshot_token = request.POST.get("form_snapshot", "")
     if request.method == "POST":
         try:
-            candidate = signing.loads(
-                snapshot_token,
-                salt="applications.form",
-                max_age=3600 if pk is None else None,
-            )
+            expired = False
+            try:
+                candidate = signing.loads(
+                    snapshot_token,
+                    salt="applications.form",
+                    max_age=3600 if pk is None else None,
+                )
+            except signing.SignatureExpired:
+                # Expired snapshots may label input, but never authorize saving.
+                candidate = signing.loads(snapshot_token, salt="applications.form")
+                expired = True
             if (
                 candidate["actor"] == request.user.pk
                 and str(candidate["festival"]) == request.POST.get("festival")
                 and candidate.get("application") == pk
                 and (pk is None or isinstance(candidate.get("updated_at"), str))
             ):
-                snapshot = candidate
+                recovery_snapshot = candidate
+                if not expired:
+                    snapshot = candidate
         except (signing.BadSignature, KeyError, TypeError):
             pass
     if festival is None:
@@ -271,6 +323,9 @@ def edit_application(request, pk=None):
         if request.method == "POST":
             context["error"] = (
                 "Выбранный фестиваль недоступен. Выберите фестиваль с открытым приёмом."
+            )
+            context["recovery_text"] = submitted_answer_text(
+                request.POST, recovery_snapshot
             )
         return render(
             request,
@@ -318,9 +373,13 @@ def edit_application(request, pk=None):
             )
             if action not in allowed_actions or posted_festival != str(festival.pk):
                 raise ValidationError("Недопустимое действие или фестиваль.")
-            if pk is not None and snapshot is None:
+            if snapshot is None or (pk is None and not snapshot.get("creation_id")):
                 raise ValidationError(
-                    "Версию анкеты не удалось подтвердить. Откройте актуальную анкету в новой вкладке и перенесите нужные изменения."
+                    "Версию формы не удалось подтвердить. Откройте актуальную форму в новой вкладке и перенесите нужные изменения."
+                )
+            if revision != snapshot["revision"]:
+                raise ValidationError(
+                    "Версия вопросов не соответствует открытой форме. Откройте актуальную форму в новой вкладке и перенесите нужные ответы."
                 )
             application, form = save_application(
                 actor=request.user,
@@ -330,6 +389,7 @@ def edit_application(request, pk=None):
                 submit=action == "submit",
                 revision=revision,
                 expected_updated_at=snapshot["updated_at"] if pk is not None else None,
+                creation_id=snapshot["creation_id"] if pk is None else None,
             )
             if form.is_valid():
                 messages.success(
@@ -345,6 +405,11 @@ def edit_application(request, pk=None):
                 return redirect("applications:edit", pk=application.pk)
             if form.non_field_errors():
                 status = 409
+        except ApplicationAlreadyCreated as result:
+            messages.info(
+                request, "Эта форма уже сохранена. Открыта созданная ранее анкета."
+            )
+            return redirect("applications:edit", pk=result.application_id)
         except (PermissionDenied, ValidationError) as error:
             form = (
                 TemplatePreviewForm(
@@ -354,9 +419,7 @@ def edit_application(request, pk=None):
                     require_complete=False,
                     timezone_name=festival.timezone,
                 )
-                if pk is None
-                and snapshot is not None
-                and get_effective_status(festival) != "open"
+                if snapshot is not None and get_effective_status(festival) != "open"
                 else application_form(festival, application, data=data)
             )
             form.is_valid()
@@ -374,15 +437,17 @@ def edit_application(request, pk=None):
         entry for entry in form.entries if entry.get("field") and entry["field"].errors
     ]
     context.update(form=form, preview_form=form)
+    if status == 409:
+        context["recovery_text"] = submitted_answer_text(
+            request.POST, recovery_snapshot
+        )
     displayed_revision = (
         snapshot["revision"]
-        if pk is None
-        and snapshot is not None
-        and get_effective_status(festival) != "open"
+        if request.method == "POST" and snapshot is not None
         else schema_revision(festival, rows=request_rows)
     )
     context["schema_revision"] = displayed_revision
-    if request.method == "POST" and pk is not None:
+    if request.method == "POST":
         # Keep the submitted version tied to the rejected input, even on retry.
         context["form_snapshot"] = snapshot_token if snapshot is not None else ""
     else:
@@ -391,6 +456,7 @@ def edit_application(request, pk=None):
                 "actor": request.user.pk,
                 "festival": festival.pk,
                 "application": pk,
+                "creation_id": str(uuid4()) if pk is None else None,
                 "updated_at": application.updated_at.isoformat() if pk else None,
                 "rows": [entry["row"] for entry in form.entries],
                 "revision": displayed_revision,

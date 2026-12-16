@@ -10,8 +10,10 @@ def test_migration_preserves_group_membership_and_existing_festival():
     previous = [
         target
         for target in latest
-        if target[0] not in ("festivals", "accounts", "notifications")
+        if target[0] not in ("applications", "festivals", "accounts", "notifications")
     ] + [
+        # ApplicationCreation depends on the team migration being tested.
+        ("applications", "0018_info_rich_text"),
         ("festivals", "0007_remove_festival_theme"),
         ("accounts", "0005_user_hide_archived_festivals"),
     ]

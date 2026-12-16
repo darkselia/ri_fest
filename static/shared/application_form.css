@@ -15,6 +15,10 @@
     margin: 0 0 12px;
 }
 
+.application-recovery {
+    margin: 24px 0;
+}
+
 .application-form {
     --form-surface: var(--color-surface);
     --form-ink: var(--color-text);
@@ -84,6 +88,10 @@
     height: 78px;
     min-height: 78px;
     resize: vertical;
+}
+
+.application-recovery textarea {
+    height: 240px;
 }
 
 .application-form input[type=checkbox],

@@ -305,6 +305,15 @@ class Application(models.Model):
             return super().save(*args, **kwargs)
 
 
+class ApplicationCreation(models.Model):
+    key = models.UUIDField(primary_key=True, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    festival = models.ForeignKey("festivals.Festival", on_delete=models.CASCADE)
+    application = models.OneToOneField(
+        Application, null=True, on_delete=models.SET_NULL
+    )
+
+
 class ApplicationAnswer(models.Model):
     application = models.ForeignKey(
         Application, on_delete=models.CASCADE, related_name="answers"

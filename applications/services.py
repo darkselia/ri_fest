@@ -1,4 +1,5 @@
 from decimal import Decimal
+from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -12,11 +13,18 @@ from .forms import display_date
 from .models import (
     Application,
     ApplicationAnswer,
+    ApplicationCreation,
     ApplicationServiceSelection,
     FormField,
 )
 
 CHOICE_TYPES = (FormField.Type.SINGLE, FormField.Type.MULTI)
+
+
+class ApplicationAlreadyCreated(Exception):
+    def __init__(self, application_id):
+        self.application_id = application_id
+        super().__init__("Анкета уже создана.")
 
 
 def used_option_ids(field):
@@ -208,6 +216,7 @@ def save_application(
     submit=False,
     revision=None,
     expected_updated_at=None,
+    creation_id=None,
 ):
     return _save_application(
         actor=actor,
@@ -219,6 +228,7 @@ def save_application(
         revision=revision,
         expected_updated_at=expected_updated_at,
         edit_active=True,
+        creation_id=creation_id,
     )
 
 
@@ -315,8 +325,21 @@ def _save_application(
     owner_id=None,
     expected_updated_at=None,
     restoring=False,
+    creation_id=None,
 ):
     from .schema import export_schema, schema_revision
+
+    if creation_id is not None:
+        if application_id is not None or organizer:
+            raise ValidationError(
+                "Идентификатор создания применим только к новой анкете."
+            )
+        try:
+            creation_id = UUID(str(creation_id))
+        except (ValueError, TypeError, AttributeError):
+            raise ValidationError(
+                "Некорректный идентификатор создания анкеты."
+            ) from None
 
     if application_id is not None:
         if festival_id is not None:
@@ -381,6 +404,21 @@ def _save_application(
                 from festivals.access import require_visibility
 
                 require_visibility(current, festival)
+        if creation_id is not None and current is not None:
+            # The festival lock serializes attempts from the same signed form.
+            receipt = ApplicationCreation.objects.filter(pk=creation_id).first()
+            if receipt is not None:
+                if receipt.owner_id != current.pk or receipt.festival_id != festival.pk:
+                    raise PermissionDenied
+                if receipt.application_id is None:
+                    raise ValidationError(
+                        "Созданная этой формой анкета уже удалена. Откройте новую форму."
+                    )
+                if not Application.objects.filter(
+                    pk=receipt.application_id, owner=current
+                ).exists():
+                    raise PermissionDenied
+                raise ApplicationAlreadyCreated(receipt.application_id)
         application = (
             Application.objects.select_for_update().get(
                 pk=application_id, festival=festival
@@ -515,6 +553,13 @@ def _save_application(
                 event_type,
                 [locked_users[pk] for pk in recipient_ids if pk in locked_users],
                 changes=changes,
+            )
+        if creation_id is not None:
+            ApplicationCreation.objects.create(
+                key=creation_id,
+                owner=current,
+                festival=festival,
+                application=application,
             )
         return application, form
 

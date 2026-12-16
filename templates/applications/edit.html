@@ -14,6 +14,22 @@
     {% if error %}
         {% include "components/notice.html" with text=error style="form" error=True only %}
     {% endif %}
+    {% if recovery_text %}
+        <section class="application-card application-form application-recovery"
+                 aria-labelledby="recovery-heading">
+            <h3 id="recovery-heading">Ваши введённые ответы</h3>
+            <p id="recovery-help">Эту попытку сохранения отклонили. Скопируйте нужные ответы, откройте актуальную страницу анкеты в новой вкладке и перенесите их в подходящие вопросы. Вопросы и услуги могли измениться.</p>
+            <label for="recovery-answers">Ответы из отправленной формы</label>
+            <textarea id="recovery-answers"
+                      readonly
+                      aria-describedby="recovery-help">{{ recovery_text }}</textarea>
+            <p>
+                <a href="{% if application.pk %}{% url 'applications:edit' application.pk %}{% else %}{% url 'applications:new' %}{% endif %}"
+                   target="_blank"
+                   rel="noopener">Открыть актуальную страницу анкеты в новой вкладке</a>
+            </p>
+        </section>
+    {% endif %}
     {% if not application.pk %}
         {% if festivals %}
             <form method="get" class="application-selector" data-auto-select>
