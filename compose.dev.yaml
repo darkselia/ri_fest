@@ -21,16 +21,16 @@ services:
 
   db:
     ports:
-      - "${DEV_DB_PORT:-5432}:5432"
+      - "${DEV_BIND_HOST:-127.0.0.1}:${DEV_DB_PORT:-5432}:5432"
 
   redis:
     ports:
-      - "${DEV_REDIS_PORT:-6379}:6379"
+      - "${DEV_BIND_HOST:-127.0.0.1}:${DEV_REDIS_PORT:-6379}:6379"
 
   mailpit:
     ports:
-      - "${DEV_MAILPIT_WEB_PORT:-8025}:8025"
-      - "${DEV_MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${DEV_BIND_HOST:-127.0.0.1}:${DEV_MAILPIT_WEB_PORT:-8025}:8025"
+      - "${DEV_BIND_HOST:-127.0.0.1}:${DEV_MAILPIT_SMTP_PORT:-1025}:1025"
 
   migrate:
     <<: *dev
@@ -44,7 +44,7 @@ services:
         read_only: true
       - content_data:${CONTENT_MEDIA_ROOT:-/var/lib/ri-fest/content}
     ports:
-      - "${DEV_WEB_PORT:-8081}:8081"
+      - "${DEV_BIND_HOST:-127.0.0.1}:${DEV_WEB_PORT:-8081}:8081"
     command: ["python", "manage.py", "runserver", "0.0.0.0:8081"]
 
   worker:
