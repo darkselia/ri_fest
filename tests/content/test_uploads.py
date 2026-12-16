@@ -346,6 +346,19 @@ def test_file_delete_dialog_uses_django_permissions_and_protection(
     assert "Защищённая связь" in blocked.content.decode()
     client.post(url, {"_form_submitted": "on"})
     assert ContentFile.objects.filter(pk=asset.pk).exists()
+    ordinary_url = reverse("admin:content_contentfile_delete", args=[asset.pk])
+    for missing, protected in ((set(), ["Защищённая связь"]), ({"страница"}, [])):
+        monkeypatch.setattr(
+            model_admin,
+            "get_deleted_objects",
+            lambda objects, request: ([], {}, missing, protected),
+        )
+        html = client.get(ordinary_url).content.decode()
+        assert "Назад к файлам" in html
+        assert reverse("admin:content_contentfile_changelist") in html
+        assert "Да, удалить" not in html
+        client.post(ordinary_url, {"post": "yes"})
+        assert ContentFile.objects.filter(pk=asset.pk).exists()
     monkeypatch.setattr(model_admin, "get_deleted_objects", original)
     response = client.post(url, {"_form_submitted": "on"})
     assert response["HX-Redirect"]

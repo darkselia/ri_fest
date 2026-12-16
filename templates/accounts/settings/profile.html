@@ -16,8 +16,13 @@
                     {% else %}
                         {% include "components/forms/account_fields.html" %}
                     {% endif %}
-                    <button type="submit" class="button">{% if account_tab == "profile" %}Сохранить имя{% else %}
-                        {{ submit_label }}{% endif %}</button>
+                    <button type="submit" class="button">
+                        {% if account_tab == "profile" %}
+                            Сохранить имя
+                        {% else %}
+                            {{ submit_label }}
+                        {% endif %}
+                    </button>
                 </form>
             </div>
         </div>
@@ -43,10 +48,13 @@
                     {% if user.pending_email %}
                         <div class="email-change-pending">
                             <p class="field-help">Ожидает подтверждения: <strong>{{ user.pending_email }}</strong></p>
-                            <p class="field-help">Новый email станет адресом для входа после подтверждения. Пока
-                                используйте прежний адрес: {{ user.email }}.</p>
+                            <p class="field-help">
+                                Новый email станет адресом для входа после подтверждения. Пока
+                                используйте прежний адрес: {{ user.email }}.
+                            </p>
                             {% if not email_verification_required %}
-                                <p class="field-help">Чтобы применить новый адрес сразу без подтверждения, заново
+                                <p class="field-help">
+                                    Чтобы применить новый адрес сразу без подтверждения, заново
                                     сохраните его в форме «Изменить email».</p>{% endif %}
                             <div class="email-change-pending__actions">
                                 <form method="post"
@@ -65,11 +73,15 @@
                     <details class="email-change"{% if email_change_form.is_bound %} open{% endif %}>
                         <summary>Изменить email</summary>
                         {% if email_verification_required %}
-                            <p class="field-help">Новый адрес станет логином после подтверждения. До этого прежний email
-                                продолжит работать.</p>
+                            <p class="field-help">
+                                Новый адрес станет логином после подтверждения. До этого прежний email
+                                продолжит работать.
+                            </p>
                         {% else %}
-                            <p class="field-help">Новый адрес сразу станет логином. Подтверждение почты
-                                необязательно.</p>
+                            <p class="field-help">
+                                Новый адрес сразу станет логином. Подтверждение почты
+                                необязательно.
+                            </p>
                         {% endif %}
                         <form method="post"
                               action="{% url 'accounts:email_change' %}"

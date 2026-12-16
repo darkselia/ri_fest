@@ -1,4 +1,5 @@
 {% extends "admin/confirmation.html" %}
+{% load unfold %}
 {% block content %}
     {% with file_delete_confirmation=True %}{{ block.super }}{% endwith %}
 {% endblock %}
@@ -27,7 +28,14 @@
     {% endif %}
 {% endblock %}
 {% block confirmation_form %}
-    {% if not perms_lacking and not protected %}{{ block.super }}{% endif %}
+    {% if perms_lacking or protected %}
+        {% url 'admin:content_contentfile_changelist' as file_list_url %}
+        <div class="p-4 pt-0">
+            {% component "unfold/components/button.html" with href=file_list_url variant="default" %}Назад к файлам{% endcomponent %}
+        </div>
+    {% else %}
+        {{ block.super }}
+    {% endif %}
 {% endblock %}
 {% block confirmation_fields %}
     <input type="hidden" name="post" value="yes">
