@@ -3,6 +3,30 @@ window.schemaControls = {
     moveItem(list, from, to) {
         list.splice(to, 0, list.splice(from, 1)[0]);
     },
+    async request(url, options, read) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 30000);
+        try {
+            const response = await fetch(url, {
+                ...options,
+                signal: controller.signal
+            });
+            return await read(response);
+        } catch (error) {
+            if (controller.signal.aborted) throw new Error("Запрос занял слишком много времени. Повторите попытку.");
+            if (error instanceof TypeError) throw new Error("Не удалось выполнить запрос. Проверьте соединение и повторите попытку.");
+            throw error;
+        } finally {
+            clearTimeout(timer);
+        }
+    },
+    previewTheme(dialog) {
+        const select = dialog.querySelector("[data-preview-theme]");
+        const frame = dialog.querySelector("iframe");
+        const apply = () => frame.contentDocument?.documentElement.classList.toggle("dark", select.value === "dark");
+        select.addEventListener("change", apply);
+        frame.addEventListener("load", apply);
+    },
     button(template, label, action, disabled = false) {
         const button = template.content.firstElementChild.cloneNode(true);
         button.querySelector("[data-button-label]").textContent = label;
@@ -23,15 +47,39 @@ window.schemaControls = {
         }
         return "";
     },
-    guardArray(field, root, resume, editable = true) {
-        const isArray = value => {
+    validObject(value) {
+        return value !== null && typeof value === "object" && !Array.isArray(value);
+    },
+    validFields(item, fields, types) {
+        return fields.every(name => item[name] === undefined || types.includes(typeof item[name]));
+    },
+    validBlocks(blocks) {
+        return blocks.every(block => this.validObject(block) && typeof block.kind === "string" &&
+            this.validFields(block, ["title", "text", "description"], ["string"]) &&
+            this.validFields(block, ["visible"], ["boolean"]) && ["file_id", "festival_id", "image_height"].every(name => block[name] == null || ["string", "number"].includes(typeof block[name])));
+    },
+    validSchema(rows) {
+        const validNested = item => this.validObject(item) &&
+            this.validFields(item, ["label"], ["string"]) &&
+            this.validFields(item, ["is_active", "is_opt_out"], ["boolean"]) &&
+            this.validFields(item, ["price", "amount"], ["string", "number"]) &&
+            (item.id == null || ["string", "number"].includes(typeof item.id)) && ["ends_on", "service_date"].every(name => item[name] == null || typeof item[name] === "string");
+        return rows.every(row => this.validObject(row) && typeof row.field_type === "string" &&
+            this.validFields(row, ["label", "help_text"], ["string"]) &&
+            this.validFields(row, ["is_active", "is_required", "in_application_name"], ["boolean"]) &&
+            (row.id == null || ["string", "number"].includes(typeof row.id)) && ["options", "services", "fee_periods"].every(name => row[name] === undefined ||
+                (Array.isArray(row[name]) && row[name].every(validNested))));
+    },
+    guardArray(field, root, resume, editable = true, validate = () => true) {
+        const validData = value => {
             try {
-                return Array.isArray(JSON.parse(value || "[]"));
+                const data = JSON.parse(value || "[]");
+                return Array.isArray(data) && validate(data);
             } catch {
                 return false;
             }
         };
-        if (isArray(field.value)) return true;
+        if (validData(field.value)) return true;
 
         const content = root.querySelector(":scope > div");
         const notice = document.createElement("div");
@@ -39,7 +87,7 @@ window.schemaControls = {
         const message = document.createElement("p");
         message.className = "schema-notice schema-notice--error";
         message.setAttribute("role", "alert");
-        message.textContent = "Не удалось открыть данные редактора: они повреждены или имеют неверный формат. Сохранение заблокировано. Скопируйте исходные данные и обратитесь к администратору. После исправления данные должны быть массивом JSON; пустой массив [] заменит все элементы после сохранения.";
+        message.textContent = "Не удалось открыть данные редактора: они повреждены или имеют неверный формат. Сохранение заблокировано. Скопируйте исходные данные и обратитесь к администратору. Исправьте структуру массива JSON; пустой массив [] заменит все элементы после сохранения.";
         const label = document.createElement("label");
         label.className = "schema-control";
         label.textContent = "Исходные данные";
@@ -63,8 +111,8 @@ window.schemaControls = {
             restore.className = "mt-4 border border-base-200 dark:border-base-700 rounded-default px-3 py-2";
             restore.textContent = "Применить исправленные данные";
             restore.addEventListener("click", () => {
-                if (!source.value || !isArray(source.value)) {
-                    message.textContent = "Данные по-прежнему имеют неверный формат. Укажите корректный массив JSON; пустой массив [] заменит все элементы после сохранения.";
+                if (!source.value || !validData(source.value)) {
+                    message.textContent = "Данные по-прежнему имеют неверный формат. Исправьте структуру массива JSON; пустой массив [] заменит все элементы после сохранения.";
                     return;
                 }
                 field.value = source.value;

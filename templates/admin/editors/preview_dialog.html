@@ -3,6 +3,15 @@
         aria-label="{{ title }}">
     <div class="schema-preview-dialog__header">
         <strong>{{ title }}</strong>
+        <label class="schema-preview-dialog__theme">
+            <span>Тема</span>
+            <select data-preview-theme
+                    aria-label="Тема предпросмотра"
+                    class="border border-base-200 bg-white dark:bg-base-900 dark:border-base-700 rounded-default px-3 py-2 text-important">
+                <option value="light">Светлая</option>
+                <option value="dark">Тёмная</option>
+            </select>
+        </label>
         <button type="button"
                 class="button button__outlined"
                 data-preview-close

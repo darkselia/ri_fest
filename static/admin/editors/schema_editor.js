@@ -2,13 +2,14 @@
     "use strict";
     const init = () => {
         const root = document.getElementById("schema-editor");
-        if (root && !window.schemaControls.guardArray(root.querySelector('[name="schema"]'), root, init, root.dataset.editable === "true")) return;
+        if (root && !window.schemaControls.guardArray(root.querySelector('[name="schema"]'), root, init, root.dataset.editable === "true", rows => window.schemaControls.validSchema(rows))) return;
         const publish = document.querySelector("[data-publish]");
         const publication = document.querySelector("[data-publication-url]");
         const festivalForm = document.getElementById("festival_form");
         let checkVersion = 0;
         let timer;
         const reasons = document.getElementById("publish-reasons");
+        const retryPublication = document.querySelector("[data-publication-retry]");
         const setPublishDisabled = disabled => {
             if (!publish) return;
             publish.disabled = disabled;
@@ -21,6 +22,7 @@
             const current = ++checkVersion;
             if (!publish || !publication) return;
             setPublishDisabled(true);
+            if (retryPublication) retryPublication.hidden = true;
             const sizeError = window.schemaControls.sizeError(festivalForm);
             if (sizeError) {
                 reasons.textContent = sizeError + " Введённые данные остались в редакторе.";
@@ -31,7 +33,7 @@
             payload.festival_id = Number(publication.dataset.festivalId) || null;
             try {
                 payload.schema = JSON.parse(payload.schema || "null");
-                const response = await fetch(publication.dataset.publicationUrl, {
+                const data = await window.schemaControls.request(publication.dataset.publicationUrl, {
                     method: "POST",
                     credentials: "same-origin",
                     headers: {
@@ -39,24 +41,30 @@
                         "X-CSRFToken": payload.csrfmiddlewaretoken
                     },
                     body: JSON.stringify(payload)
+                }, async response => {
+                    if (!response.ok || response.redirected) throw new Error();
+                    return response.json();
                 });
-                if (!response.ok || response.redirected) throw new Error();
-                const data = await response.json();
                 if (current !== checkVersion) return;
                 setPublishDisabled(!data.ready);
                 reasons.textContent = data.errors.join("; ");
             } catch {
-                if (current === checkVersion) reasons.textContent = "Не удалось проверить готовность. Сохраните черновик и обновите страницу.";
+                if (current === checkVersion) {
+                    reasons.textContent = "Не удалось проверить готовность. Повторите проверку или сохраните черновик.";
+                    if (retryPublication) retryPublication.hidden = false;
+                }
             }
         };
         const scheduleCheck = () => {
             if (!publish) return;
             ++checkVersion;
             setPublishDisabled(true);
+            if (retryPublication) retryPublication.hidden = true;
             reasons.textContent = "Проверяем готовность публикации…";
             clearTimeout(timer);
             timer = setTimeout(checkPublication, 350);
         };
+        retryPublication?.addEventListener("click", checkPublication);
         festivalForm?.addEventListener("input", event => {
             if (!event.target.closest(".schema-preview-dialog")) scheduleCheck();
         });
@@ -72,6 +80,7 @@
         const desktop = window.schemaControls.desktop;
         const dialog = document.getElementById("schema-preview-dialog");
         const previewFrame = dialog.querySelector("iframe");
+        window.schemaControls.previewTheme(dialog);
         const hidingInput = root.querySelector('[name="schema_hiding"]');
         let hiding = {
             counts: {},
@@ -602,14 +611,15 @@
             const trigger = event.currentTarget;
             trigger.disabled = true;
             try {
-                const response = await fetch(root.dataset.sourceUrl.replace("/0/", `/${source}/`), {
+                const data = await window.schemaControls.request(root.dataset.sourceUrl.replace("/0/", `/${source}/`), {
                     credentials: "same-origin",
                     headers: {
                         Accept: "application/json"
                     }
+                }, response => {
+                    if (!response.ok) throw new Error("Шаблон недоступен. Текущие изменения сохранены в редакторе.");
+                    return response.json();
                 });
-                if (!response.ok) throw new Error("Шаблон недоступен. Текущие изменения сохранены в редакторе.");
-                const data = await response.json();
                 rows.push(...data.schema.map(row => normalize(independent(row))));
                 sync();
                 render();
@@ -647,7 +657,7 @@
                 if (new TextEncoder().encode(JSON.stringify(payload)).length > 2000000) {
                     throw new Error("Данные предпросмотра слишком большие. Сократите содержимое и повторите попытку.");
                 }
-                const response = await fetch(root.dataset.previewUrl, {
+                const data = await window.schemaControls.request(root.dataset.previewUrl, {
                     method: "POST",
                     credentials: "same-origin",
                     headers: {
@@ -655,12 +665,14 @@
                         "X-CSRFToken": document.querySelector('[name="csrfmiddlewaretoken"]').value
                     },
                     body: JSON.stringify(payload)
+                }, async response => {
+                    if (response.redirected) throw new Error("Сессия завершилась. Сохраните введённые данные и войдите заново.");
+                    if (response.status === 413) throw new Error("Данные слишком большие для сервера. Сократите содержимое и повторите предпросмотр.");
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.error || "Предпросмотр недоступен.");
+                    return data;
                 });
-                if (response.redirected) throw new Error("Сессия завершилась. Сохраните введённые данные и войдите заново.");
-                if (response.status === 413) throw new Error("Данные слишком большие для сервера. Сократите содержимое и повторите предпросмотр.");
-                const data = await response.json();
                 if (previewVersion !== requestPreviewVersion || !dialog.open) return;
-                if (!response.ok) throw new Error(data.error || "Предпросмотр недоступен.");
                 if (version !== requestVersion) {
                     showMessage(previewMessage, "Данные изменены. Повторите предпросмотр или проверку.");
                     return;

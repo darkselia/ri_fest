@@ -18,6 +18,10 @@
             {% endfor %}
         </span>
         </span>
+        <button type="button"
+                class="button button__outlined"
+                data-publication-retry
+                hidden>Повторить проверку</button>
     {% endif %}
     {% if festival_is_draft %}
         {% component "unfold/components/button.html" with submit=1 form="festival_form" name="_save" value="1" variant="default" %}

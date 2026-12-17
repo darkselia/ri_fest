@@ -3,7 +3,7 @@ document.addEventListener("DOMContentLoaded", function init() {
     const outline = document.querySelector("[data-block-outline]");
     const editor = document.querySelector("[data-block-editor]");
     if (!field || !outline || !editor) return;
-    if (!window.schemaControls.guardArray(field, document.getElementById("content-editor"), init)) return;
+    if (!window.schemaControls.guardArray(field, document.getElementById("content-editor"), init, true, blocks => window.schemaControls.validBlocks(blocks))) return;
     const fileOptions = document.getElementById("block-file-options").content.querySelector("select");
     const festivalOptions = document.getElementById("block-festival-options").content.querySelector("select");
     const blocks = JSON.parse(field.value || "[]");
@@ -19,6 +19,16 @@ document.addEventListener("DOMContentLoaded", function init() {
         file: "Файл",
         table: "Таблица",
         festival: "Фестиваль"
+    };
+    const formats = document.getElementById("content-editor").dataset;
+    const imageExtensions = new Set(formats.imageFormats.split(",").map(value => value.trim().toLowerCase()));
+    const tableExtensions = new Set(formats.tableFormats.split(",").map(value => value.trim().toLowerCase()));
+    const fileCompatible = (option, kind) => {
+        const extensions = ["image", "festival"].includes(kind) ? imageExtensions : kind === "table" ? tableExtensions : null;
+        if (!extensions) return true;
+        const filename = (option.dataset.filename || "").toLowerCase();
+        const dot = filename.lastIndexOf(".");
+        return dot >= 0 && extensions.has(filename.slice(dot));
     };
     const uploads = new Map();
     const uploadNotice = document.querySelector("[data-page-upload-notice]");
@@ -158,6 +168,10 @@ document.addEventListener("DOMContentLoaded", function init() {
         kind.addEventListener("change", () => {
             cancelUpload(block);
             block.kind = kind.value;
+            if (block.file_id && ["image", "file", "table", "festival"].includes(block.kind)) {
+                const option = [...fileOptions.options].find(item => item.value === String(block.file_id));
+                if (!option || !fileCompatible(option, block.kind)) block.file_id = "";
+            }
             save();
             render();
         });
@@ -192,22 +206,13 @@ document.addEventListener("DOMContentLoaded", function init() {
             if (block.kind !== "festival") fileSelect.setAttribute("aria-required", "true");
             if (block.kind === "festival") fileLabel.textContent = "Изображение афиши (необязательно)";
             card.querySelector("[data-file-select]").replaceWith(fileSelect);
-            if (["image", "festival"].includes(block.kind)) {
-                [...fileSelect.options].forEach(option => {
-                    if (option.value && !/\.(png|jpe?g|webp|gif)$/i.test(option.dataset.filename || "")) option.remove();
-                });
-                fileSelect.value = block.file_id ?? "";
-            }
-            if (block.kind === "table") {
-                [...fileSelect.options].forEach(option => {
-                    if (option.value && !/\.(xlsx|csv)$/i.test(option.dataset.filename || "")) option.remove();
-                });
-            }
+            [...fileSelect.options].forEach(option => {
+                if (option.value && !fileCompatible(option, block.kind)) option.remove();
+            });
             fileSelect.value = block.file_id ?? "";
             const uploadUrl = document.querySelector("[data-content-upload-url]")?.dataset.contentUploadUrl;
             if (uploadUrl) {
                 const upload = card.querySelector("[data-upload]");
-                const formats = document.getElementById("content-editor").dataset;
                 if (["image", "festival"].includes(block.kind)) upload.accept = formats.imageFormats;
                 if (block.kind === "table") upload.accept = formats.tableFormats;
                 const uploadButton = button("Загрузить с устройства", "upload_file", () => upload.click());
@@ -340,19 +345,20 @@ document.addEventListener("DOMContentLoaded", function init() {
         trigger.disabled = true;
         source.disabled = true;
         try {
-            const response = await fetch(url, {
+            const data = await window.schemaControls.request(url, {
                 credentials: "same-origin"
+            }, response => {
+                if (!response.ok) throw new Error();
+                return response.json();
             });
-            if (!response.ok) throw new Error();
-            const data = await response.json();
             if (blocks.length + data.blocks.length > 200) throw new Error();
             blocks.push(...data.blocks);
             selected = data.blocks[0] ?? selected;
             if (selected) expanded.add(selected);
             save();
             render();
-        } catch (_) {
-            window.alert("Не удалось скопировать блоки. Проверьте доступ и количество блоков.");
+        } catch (error) {
+            window.alert(error.message || "Не удалось скопировать блоки. Проверьте доступ и количество блоков.");
         } finally {
             trigger.disabled = false;
             source.disabled = false;
@@ -360,6 +366,7 @@ document.addEventListener("DOMContentLoaded", function init() {
     });
     const preview = document.querySelector("[data-page-preview]");
     const dialog = document.getElementById("page-preview");
+    window.schemaControls.previewTheme(dialog);
     dialog.querySelector("iframe").addEventListener("load", event => {
         const doc = event.currentTarget.contentDocument;
         window.initContentTables(doc);
@@ -387,22 +394,21 @@ document.addEventListener("DOMContentLoaded", function init() {
         const payload = new FormData(document.getElementById("page_form"));
         payload.set("blocks", JSON.stringify(blocks));
         try {
-            const response = await fetch(document.querySelector("[data-page-preview-url]").dataset.pagePreviewUrl, {
+            const html = await window.schemaControls.request(document.querySelector("[data-page-preview-url]").dataset.pagePreviewUrl, {
                 method: "POST",
                 body: payload,
                 credentials: "same-origin"
+            }, async response => {
+                const html = response.status === 413 ? "Данные слишком большие для сервера. Сократите содержимое и повторите предпросмотр." : await response.text();
+                if (!response.ok) throw new Error(html);
+                return html;
             });
-            const html = response.status === 413 ? "Данные слишком большие для сервера. Сократите содержимое и повторите предпросмотр." : await response.text();
             if (requestVersion !== previewVersion || (wasOpen && !dialog.open)) return;
-            if (!response.ok) {
-                window.alert(html);
-                return;
-            }
             dialog.querySelector("iframe").srcdoc = html;
             if (!dialog.open) dialog.showModal();
-        } catch (_) {
+        } catch (error) {
             if (requestVersion !== previewVersion || (wasOpen && !dialog.open)) return;
-            window.alert("Не удалось открыть предпросмотр. Проверьте соединение.");
+            window.alert(error.message || "Не удалось открыть предпросмотр. Проверьте соединение.");
         }
     });
     dialog.querySelector("[data-preview-close]").onclick = () => {

@@ -134,11 +134,19 @@
 
 .schema-preview-dialog__header {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 12px;
     padding: 12px 16px;
     border-bottom: 1px solid var(--color-border);
+}
+
+.schema-preview-dialog__theme {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
 }
 
 .schema-preview-dialog__header button {
