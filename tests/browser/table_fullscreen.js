@@ -8,7 +8,7 @@ async page => {
     check(await tabs.count() >= 3, 'Need at least three sheets');
     const requests = [];
     page.on('request', request => {
-        if (new URL(request.url()).pathname.startsWith('/info/table/')) requests.push(request.url());
+        if (/^\/info\/files\/\d+\/sheets\/\d+\/$/.test(new URL(request.url()).pathname)) requests.push(request.url());
     });
     await tabs.nth(1).click();
     await table.locator('[data-table-sheet]').nth(1).locator('table').waitFor();

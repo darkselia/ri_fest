@@ -10,7 +10,14 @@ from django.views.decorators.http import require_http_methods, require_POST
 from django.views.generic import RedirectView
 from django.views.i18n import JavaScriptCatalog
 
-from content.views import content_file, page_file, page_view, site_image, table_sheet
+from content.views import (
+    content_file,
+    file_table_sheet,
+    page_file,
+    page_view,
+    site_image,
+    table_sheet,
+)
 
 
 class AdminJavaScriptCatalog(JavaScriptCatalog):
@@ -80,6 +87,11 @@ urlpatterns = [
     path("", page_view, name="home"),
     path("site-image/<str:kind>/", site_image, name="site_image"),
     path("info/files/<int:file_id>/", content_file, name="content_file"),
+    path(
+        "info/files/<int:file_id>/sheets/<int:position>/",
+        file_table_sheet,
+        name="content_file_table_sheet",
+    ),
     path(
         "info/table/<int:page_id>/<int:block_id>/<int:position>/",
         table_sheet,

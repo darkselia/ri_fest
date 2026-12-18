@@ -56,12 +56,8 @@ def prepare_blocks(blocks, user, *, table_cache=None, preview=False):
                             )
                             if preview
                             else reverse(
-                                "content_table_sheet",
-                                args=[
-                                    block.version.page_id,
-                                    block.pk,
-                                    sheet["position"],
-                                ],
+                                "content_file_table_sheet",
+                                args=[block.file_id, sheet["position"]],
                             )
                         ),
                     }
@@ -149,6 +145,32 @@ def page_view(request, slug=None):
         "content/page.html",
         {"version": version, "blocks": prepare_blocks(blocks, request.user)},
     )
+
+
+@require_safe
+def file_table_sheet(request, file_id, position):
+    blocks = PageBlock.objects.filter(
+        file_id=file_id,
+        kind=PageBlock.Kind.TABLE,
+        visible=True,
+        version__state=PageVersion.State.PUBLISHED,
+    ).filter(
+        Q(version__page__is_home=True) | Q(version__page__published_slug__isnull=False)
+    )
+    if not request.user.is_authenticated:
+        if not blocks.filter(version__login_required=False).exists():
+            if blocks.exists():
+                return redirect_to_login(request.get_full_path())
+            raise Http404
+    elif not blocks.exists():
+        raise Http404
+    sheet = get_object_or_404(
+        ContentTableSheet,
+        file_id=file_id,
+        version=TABLE_RENDER_VERSION,
+        position=position,
+    )
+    return table_sheet_response(sheet)
 
 
 @require_safe

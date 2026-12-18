@@ -395,7 +395,7 @@ def test_publication_prepares_sheets_and_protects_lazy_loading(
     assert ContentTableSheet.objects.filter(file=table_file).count() == 2
     page = Page.objects.get(slug="lazy-table")
     block = page.versions.get(state="published").blocks.get()
-    sheet_url = reverse("content_table_sheet", args=[page.pk, block.pk, 1])
+    sheet_url = reverse("content_file_table_sheet", args=[table_file.pk, 1])
     client.logout()
     with patch(
         "content.tables.read_table", side_effect=AssertionError("unexpected parse")
@@ -403,6 +403,7 @@ def test_publication_prepares_sheets_and_protects_lazy_loading(
         response = client.get(reverse("content_page", args=[page.slug]))
         assert response.status_code == 200
         html = response.content.decode()
+        assert sheet_url in html
         assert "Первый" in html and "Второй" in html
         assert "&lt;script&gt;" in html and "<script>alert(1)</script>" not in html
         assert "Текст</td>" not in html
@@ -425,6 +426,76 @@ def test_publication_prepares_sheets_and_protects_lazy_loading(
     page.versions.filter(state="draft").delete()
     published.save(update_fields=["state"])
     assert client.get(sheet_url).status_code == 404
+
+
+@pytest.mark.django_db
+def test_table_sheet_link_survives_republication_and_requires_visible_access(
+    client, admin_user, table_file
+):
+    client.force_login(admin_user)
+    blocks = json.dumps([{"kind": "table", "file_id": table_file.pk}])
+    response = client.post(
+        reverse("admin:content_page_add"),
+        {"slug": "stable-table", "title": "Таблица", "blocks": blocks, "_publish": "1"},
+    )
+    assert response.status_code == 302
+    page = Page.objects.get(slug="stable-table")
+    old_block = page.versions.get(state="published").blocks.get()
+    url = reverse("content_file_table_sheet", args=[table_file.pk, 1])
+    client.logout()
+    assert url in client.get(reverse("content_page", args=[page.slug])).content.decode()
+    assert client.get(url).status_code == 200
+
+    client.force_login(admin_user)
+    response = client.post(
+        reverse("admin:content_page_change", args=[page.pk]),
+        {
+            "slug": page.slug,
+            "title": "Таблица",
+            "blocks": blocks,
+            "version_revision": page.revision,
+            "_publish": "1",
+        },
+    )
+    assert response.status_code == 302
+    page.refresh_from_db()
+    published = page.versions.get(state="published")
+    block = published.blocks.get()
+    assert block.pk != old_block.pk
+    client.logout()
+    assert url in client.get(reverse("content_page", args=[page.slug])).content.decode()
+    assert "Текст" in client.get(url).content.decode()
+
+    published.login_required = True
+    published.save(update_fields=["login_required"])
+    assert client.get(url).status_code == 302
+    client.force_login(admin_user)
+    assert client.get(url).status_code == 200
+    assert client.post(url).status_code == 405
+    assert (
+        client.get(
+            reverse("content_file_table_sheet", args=[table_file.pk, 99])
+        ).status_code
+        == 404
+    )
+    block.visible = False
+    block.save(update_fields=["visible"])
+    assert client.get(url).status_code == 404
+    block.visible = True
+    block.save(update_fields=["visible"])
+    page.published_slug = None
+    page.save(update_fields=["published_slug"])
+    assert client.get(url).status_code == 404
+    other = Page.objects.create(slug="other-table", published_slug="other-table")
+    version = PageVersion.objects.create(page=other, state="published", title="Другая")
+    other_block = PageBlock.objects.create(
+        version=version, kind="table", file=table_file, position=0
+    )
+    client.logout()
+    assert client.get(url).status_code == 200
+    other_block.visible = False
+    other_block.save(update_fields=["visible"])
+    assert client.get(url).status_code == 404
 
 
 @pytest.mark.django_db

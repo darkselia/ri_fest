@@ -5,7 +5,7 @@ async page => {
     };
     const requests = [];
     page.on('request', request => {
-        if (new URL(request.url()).pathname.startsWith('/info/table/')) requests.push(request.url());
+        if (/^\/info\/files\/\d+\/sheets\/\d+\/$/.test(new URL(request.url()).pathname)) requests.push(request.url());
     });
     await page.reload();
     const table = page.locator('[data-table]').first();

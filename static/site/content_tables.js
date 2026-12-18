@@ -64,7 +64,7 @@ window.initContentTables = document => document.querySelectorAll("[data-table]")
     const buttons = [...tabs.querySelectorAll("[data-table-tab]")];
     const sheets = [...table.querySelectorAll("[data-table-sheet]")];
     const pending = new WeakSet();
-    const select = index => {
+    const select = async index => {
         buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
         sheets.forEach((sheet, i) => {
             sheet.hidden = i !== index;
@@ -75,29 +75,46 @@ window.initContentTables = document => document.querySelectorAll("[data-table]")
         pending.add(sheet);
         content.setAttribute("role", "status");
         content.textContent = "Загрузка листа…";
-        fetch(sheet.dataset.tableUrl, {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 30000);
+        let unavailable = false;
+        let serverError = false;
+        try {
+            const response = await fetch(sheet.dataset.tableUrl, {
                 credentials: "same-origin",
-                redirect: "error"
-            })
-            .then(response => {
-                if (!response.ok) throw new Error("load failed");
-                return response.text();
-            })
-            .then(html => {
-                content.innerHTML = html;
-                content.removeAttribute("role");
-                delete sheet.dataset.tableUrl;
-            })
-            .catch(() => {
-                content.textContent = "Не удалось загрузить лист. ";
+                signal: controller.signal
+            });
+            unavailable = response.redirected || [401, 403, 404].includes(response.status);
+            serverError = !response.ok && !unavailable;
+            if (unavailable || !response.ok) throw new Error("load failed");
+            content.innerHTML = await response.text();
+            content.removeAttribute("role");
+            delete sheet.dataset.tableUrl;
+        } catch (_) {
+            const inPreview = document.defaultView.frameElement?.hasAttribute("data-preview-frame");
+            if (unavailable) {
+                content.textContent = inPreview ?
+                    "Лист недоступен. Закройте и снова откройте предпросмотр или войдите заново. " :
+                    "Лист недоступен. Обновите страницу или войдите заново. ";
+            } else if (controller.signal.aborted) {
+                content.textContent = "Загрузка листа заняла слишком много времени. Проверьте соединение. ";
+            } else {
+                content.textContent = serverError ?
+                    "Не удалось загрузить лист. Попробуйте ещё раз. " :
+                    "Не удалось загрузить лист. Проверьте соединение. ";
+            }
+            if (!unavailable || !inPreview) {
                 const retry = document.createElement("button");
                 retry.type = "button";
                 retry.className = "button button__outlined";
-                retry.textContent = "Повторить";
-                retry.addEventListener("click", () => select(index));
+                retry.textContent = unavailable ? "Обновить страницу" : "Повторить";
+                retry.addEventListener("click", () => unavailable ? document.defaultView.location.reload() : select(index));
                 content.append(retry);
-            })
-            .finally(() => pending.delete(sheet));
+            }
+        } finally {
+            clearTimeout(timer);
+            pending.delete(sheet);
+        }
     };
     buttons.forEach((button, index) => button.addEventListener("click", () => select(index)));
     select(0);
