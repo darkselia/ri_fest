@@ -1,4 +1,5 @@
 from datetime import date
+from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
 from django.contrib import messages
@@ -9,6 +10,8 @@ from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import Resolver404, resolve, reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
@@ -31,6 +34,50 @@ from .services import (
     schema_errors,
     withdraw_application,
 )
+
+
+def application_return_url(request, fallback=None):
+    fallback = fallback or reverse("accounts:home")
+    target = request.GET.get("return_to") or request.POST.get("return_to", "")
+    if not target and request.method == "GET":
+        referrer = request.headers.get("Referer", "")
+        if url_has_allowed_host_and_scheme(
+            referrer,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure(),
+        ):
+            parts = urlsplit(referrer)
+            target = parts.path + ("?" + parts.query if parts.query else "")
+    if (
+        not target.startswith("/")
+        or len(target) > 2048
+        or not url_has_allowed_host_and_scheme(target, allowed_hosts=set())
+    ):
+        return fallback
+    try:
+        path = urlsplit(target).path
+        match = resolve(path)
+    except (Resolver404, ValueError):
+        return fallback
+    if path == request.path or match.view_name not in {
+        "home",
+        "content_page",
+        "accounts:home",
+        "accounts:profile",
+        "notifications:preferences",
+        "applications:detail",
+        "applications:edit",
+    }:
+        return fallback
+    return target
+
+
+def application_redirect(request, name, **kwargs):
+    target = reverse(name, kwargs=kwargs)
+    back_url = application_return_url(request)
+    if back_url != reverse("accounts:home"):
+        target += "?" + urlencode({"return_to": back_url})
+    return redirect(target)
 
 
 def available_festivals(user):
@@ -315,6 +362,7 @@ def edit_application(request, pk=None):
                 )
     context = {
         "account_tab": "applications",
+        "back_url": application_return_url(request),
         "application": application,
         "festivals": festivals,
         "festival": festival,
@@ -342,7 +390,7 @@ def edit_application(request, pk=None):
     if application:
         context.update(state)
     if request.method == "GET" and application and not state["can_edit"]:
-        return redirect("applications:detail", pk=pk)
+        return application_redirect(request, "applications:detail", pk=pk)
     form = (
         application_form(festival, application, schema_rows=request_rows)
         if request.method == "GET"
@@ -364,6 +412,7 @@ def edit_application(request, pk=None):
         action = data.pop("action", [""])[0]
         revision = data.pop("schema_revision", [""])[0]
         data.pop("form_snapshot", None)
+        data.pop("return_to", None)
         posted_festival = data.pop("festival", [str(festival.pk)])[0]
         try:
             allowed_actions = (
@@ -402,14 +451,18 @@ def edit_application(request, pk=None):
                 )
                 if action == "submit":
                     return redirect("accounts:home")
-                return redirect("applications:edit", pk=application.pk)
+                return application_redirect(
+                    request, "applications:edit", pk=application.pk
+                )
             if form.non_field_errors():
                 status = 409
         except ApplicationAlreadyCreated as result:
             messages.info(
                 request, "Эта форма уже сохранена. Открыта созданная ранее анкета."
             )
-            return redirect("applications:edit", pk=result.application_id)
+            return application_redirect(
+                request, "applications:edit", pk=result.application_id
+            )
         except (PermissionDenied, ValidationError) as error:
             form = (
                 TemplatePreviewForm(
@@ -475,6 +528,7 @@ def detail(request, pk):
     rows = export_schema(application.festival)
     context = {
         "account_tab": "applications",
+        "back_url": application_return_url(request),
         **application_context(application, schema_rows=rows),
     }
     answers = {answer.field_id: answer.value for answer in application.answers.all()}
@@ -559,7 +613,13 @@ def delete(request, pk):
 @require_http_methods(["GET", "POST"])
 def withdraw(request, pk):
     application = own_application(request.user, pk)
-    context = {"account_tab": "applications", **application_context(application)}
+    context = {
+        "account_tab": "applications",
+        "back_url": application_return_url(
+            request, fallback=reverse("applications:detail", kwargs={"pk": pk})
+        ),
+        **application_context(application),
+    }
     if not context["can_withdraw"]:
         raise PermissionDenied(
             "Отозвать можно только активную анкету при открытом приёме."

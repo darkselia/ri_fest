@@ -36,10 +36,10 @@
     {% include "components/financial_summary.html" %}
     <div class="application-actions">
         {% if can_edit %}<a class="button"
-                            href="{% url 'applications:edit' application.pk %}">Открыть для
+                            href="{% url 'applications:edit' application.pk %}?return_to={{ request.get_full_path|urlencode }}">Открыть для
             редактирования</a>{% endif %}
     {% if can_withdraw %}<a class="button button__outlined"
-                            href="{% url 'applications:withdraw' application.pk %}">Отозвать анкету</a>{% endif %}
+                            href="{% url 'applications:withdraw' application.pk %}?return_to={{ request.get_full_path|urlencode }}">Отозвать анкету</a>{% endif %}
     {% if is_draft %}<a class="application-delete"
                         href="{% url 'applications:delete' application.pk %}">Удалить черновик</a>{% endif %}
     </div>

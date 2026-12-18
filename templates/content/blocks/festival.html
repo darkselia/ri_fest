@@ -1,5 +1,13 @@
 <div class="festival-poster__content">
-    <p class="festival-poster__status{% if block.festival_archived %} festival-poster__status--archived{% elif block.festival_running %} festival-poster__status--running{% endif %}">{{ block.festival_status }}</p>
+    <div class="festival-poster__status">
+        {% if block.festival_archived %}
+            {% include "components/status_badge.html" with label=block.festival_status variant="neutral" only %}
+        {% elif block.festival_running %}
+            {% include "components/status_badge.html" with label=block.festival_status variant="info" only %}
+        {% else %}
+            {% include "components/status_badge.html" with label=block.festival_status variant="success" only %}
+        {% endif %}
+    </div>
     <h2>{{ block.title|default:block.festival.name }}</h2>
     <div class="festival-poster__facts">
         <div class="festival-poster__details">
@@ -17,7 +25,7 @@
     </div>
     {% if block.can_apply %}
         <a class="button festival-poster__apply"
-           href="{% url 'applications:new' %}?festival={{ block.festival_id }}">Заполнить анкету</a>
+           href="{% url 'applications:new' %}?festival={{ block.festival_id }}&amp;return_to={{ request.get_full_path|urlencode }}">Заполнить анкету</a>
     {% endif %}
     {% if block.rendered_text %}<div class="festival-poster__text">{{ block.rendered_text }}</div>{% endif %}
 </div>

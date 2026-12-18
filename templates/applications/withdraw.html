@@ -9,9 +9,9 @@
     {% endif %}
     <form method="post" class="application-actions">
         {% csrf_token %}
+        <input type="hidden" name="return_to" value="{{ back_url }}">
         <input type="hidden" name="confirmation" value="{{ confirmation }}">
         {% include "components/button.html" with label="Отозвать анкету" only %}
-        <a class="button button__outlined"
-           href="{% url 'applications:detail' application.pk %}">Отмена</a>
+        <a class="button button__outlined" href="{{ back_url }}">Отмена</a>
     </form>
 {% endblock %}

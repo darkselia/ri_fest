@@ -1,17 +1,22 @@
 {% extends "layouts/cabinet.html" %}
 {% load static %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet"
-                                            href="{% static 'applications/applications.css' %}">{% endblock %}
+{% block extra_css %}{{ block.super }}
+    <link rel="stylesheet" href="{% static 'applications/applications.css' %}">
+{% endblock %}
 {% block account_content %}
     <div class="application-heading">
         <nav class="application-filters" aria-label="Статус анкет">
-            <a href="?tab=all"{% if tab == 'all' %} aria-current="page"{% endif %}>Все · {{ application_counts.all }}</a>
-            <a href="?tab=drafts"{% if tab == 'drafts' %} aria-current="page"{% endif %}>Черновики · {{ application_counts.drafts }}</a>
-            <a href="?tab=submitted"{% if tab == 'submitted' %} aria-current="page"{% endif %}>Отправленные · {{ application_counts.submitted }}</a>
-            <a href="?tab=archive"{% if tab == 'archive' %} aria-current="page"{% endif %}>Архив · {{ application_counts.archive }}</a>
+            <a href="?tab=all"{% if tab == 'all' %} aria-current="page"{% endif %}>Все
+            · {{ application_counts.all }}</a>
+            <a href="?tab=drafts"{% if tab == 'drafts' %} aria-current="page"{% endif %}>Черновики
+            · {{ application_counts.drafts }}</a>
+            <a href="?tab=submitted"{% if tab == 'submitted' %} aria-current="page"{% endif %}>Отправленные
+            · {{ application_counts.submitted }}</a>
+            <a href="?tab=archive"{% if tab == 'archive' %} aria-current="page"{% endif %}>Архив
+            · {{ application_counts.archive }}</a>
         </nav>
         <a class="button"
-           href="{% url 'applications:new' %}"
+           href="{% url 'applications:new' %}?return_to={{ request.get_full_path|urlencode }}"
            aria-label="Добавить анкету"
            title="Добавить анкету"><span aria-hidden="true">＋</span><span class="application-add__text">Добавить</span></a>
     </div>
@@ -21,51 +26,78 @@
                 <div class="application-row__heading">
                     {% include "components/application_status.html" with label=card.status_label status=card.application.status archived=card.archived only %}
                     <h3><a class="application-row__title"
-                           href="{% if card.can_edit %}{% url 'applications:edit' card.application.pk %}{% else %}{% url 'applications:detail' card.application.pk %}{% endif %}">{{ card.festival.name }} <small>{{ card.application.display_name }}</small></a></h3>
-                </div>
-                {% if card.needs_attention %}<p class="application-row__attention"
-                                                role="status">{{ card.attention_message }}</p>{% endif %}
-                {% if card.financial_totals %}
-                    <div class="application-row__finance"
-                         aria-label="{% if card.application.status == 'withdrawn' %}Оплата{% else %}Стоимость и оплата{% endif %}">
-                        {% if card.application.status != "withdrawn" %}<span>Стоимость <strong>{% if card.financial_totals.unavailable %}Недоступно{% else %}{{ card.financial_totals.total|floatformat:"2g" }} ₽{% endif %}</strong></span>{% endif %}
-                        <span>Внесено <strong>{{ card.financial_totals.paid|floatformat:"2g" }} ₽</strong></span>
-                        {% if card.application.status != "withdrawn" %}<strong class="application-row__balance{% if card.financial_totals.unavailable %} application-row__balance--unavailable{% elif card.financial_totals.balance.state == 'due' %} application-row__balance--due{% elif card.financial_totals.balance.state == 'overpaid' %} application-row__balance--overpaid{% endif %}">{% if card.financial_totals.unavailable %}Баланс недоступен{% else %}{{ card.financial_totals.balance.label }}{% if card.financial_totals.balance.amount_display %} {{ card.financial_totals.balance.amount_display }}{% endif %}{% endif %}</strong>{% endif %}
-                    </div>
-                {% elif card.draft_total != None %}
-                    <div class="application-row__finance">
-                        <span>Предварительная стоимость <strong>{{ card.draft_total|floatformat:"2g" }} ₽</strong></span>
-                    </div>
-                {% endif %}
-                <div class="application-actions">
-                    {% if card.is_draft %}
-                        <a class="button button__outlined"
-                           data-application-delete
-                           aria-label="Удалить: {{ card.application.display_name }}"
-                           title="Удалить черновик"
-                           href="{% url 'applications:delete' card.application.pk %}">
-                            <span class="application-row__delete-icon" aria-hidden="true"></span>
-                        </a>
-                    {% endif %}
-                </div>
-            </article>
-        {% empty %}
-            <div class="account-empty">
-                <img src="{% static 'img/ticket.svg' %}"
-                     alt=""
-                     width="96"
-                     height="72"
-                     aria-hidden="true">
-                <div>{% if tab == "all" %}<h3>Пока нет анкет</h3><p>Добавьте анкету, чтобы записаться на фестиваль. Её можно сохранить и заполнить позже.</p>{% elif tab == "drafts" %}<h3>Пока нет черновиков</h3><p>Добавьте анкету: её можно сохранить и заполнить позже.</p>{% elif tab == "submitted" %}<h3>Пока нет отправленных анкет</h3><p>Здесь появятся анкеты после отправки на фестиваль.</p>{% else %}<h3>Архив пока пуст</h3><p>Здесь будут ваши анкеты завершённых фестивалей.</p>{% endif %}</div>
+                           href="
+                               {% if card.can_edit %}{% url 'applications:edit' card.application.pk %}{% else %}{% url 'applications:detail' card.application.pk %}{% endif %}?return_to={{ request.get_full_path|urlencode }}">{{ card.festival.name }}
+                        <small>{{ card.application.display_name }}</small></a>
+                </h3>
             </div>
-        {% endfor %}
+            {% if card.needs_attention %}<p class="application-row__attention"
+                                            role="status">{{ card.attention_message }}</p>{% endif %}
+            {% if card.financial_totals %}
+                <div class="application-row__finance"
+                     aria-label="{% if card.application.status == 'withdrawn' %}Оплата{% else %}Стоимость и оплата{% endif %}">
+                    {% if card.application.status != "withdrawn" %}
+                        <span>Стоимость <strong>{% if card.financial_totals.unavailable %}Недоступно
+                    {% else %}{{ card.financial_totals.total|floatformat:"2g" }}
+                        ₽{% endif %}</strong></span>{% endif %}
+            <span>Внесено <strong>{{ card.financial_totals.paid|floatformat:"2g" }} ₽</strong></span>
+            {% if card.application.status != "withdrawn" %}
+                <div class="status-badge application-row__balance{% if card.financial_totals.balance.state == 'due' %} status-badge--error{% elif card.financial_totals.balance.state == 'overpaid' %} status-badge--info{% endif %}">{% if card.financial_totals.unavailable %}Баланс недоступен
+            {% else %}{{ card.financial_totals.balance.label }}
+                {% if card.financial_totals.balance.amount_display %}
+                    {{ card.financial_totals.balance.amount_display }}
+                {% endif %}
+            {% endif %}
+            </div>
+        {% endif %}
     </div>
-    <p class="application-list__help">Черновики сохраняются до отправки и видны только вам. При открытом приёме активную анкету можно изменить или отозвать. Архивные и отозванные анкеты находятся в разделе «Архив» и доступны для просмотра.</p>
-    {% if page_obj.has_other_pages %}
-        <nav class="application-actions" aria-label="Страницы анкет">
-            {% if page_obj.has_previous %}<a href="?tab={{ tab }}&amp;page={{ page_obj.previous_page_number }}">Предыдущая</a>{% endif %}
-            <span>Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
-            {% if page_obj.has_next %}<a href="?tab={{ tab }}&amp;page={{ page_obj.next_page_number }}">Следующая</a>{% endif %}
-        </nav>
+{% elif card.draft_total != None %}
+    <div class="application-row__finance">
+        <span>Предварительная стоимость <strong>{{ card.draft_total|floatformat:"2g" }} ₽</strong></span>
+    </div>
+{% endif %}
+<div class="application-actions">
+    {% if card.is_draft %}
+        <a class="button button__outlined"
+           data-application-delete
+           aria-label="Удалить: {{ card.application.display_name }}"
+           title="Удалить черновик"
+           href="{% url 'applications:delete' card.application.pk %}">
+            <span class="application-row__delete-icon" aria-hidden="true"></span>
+        </a>
     {% endif %}
+</div>
+</article>
+{% empty %}
+<div class="account-empty">
+    <img src="{% static 'img/ticket.svg' %}"
+         alt=""
+         width="96"
+         height="72"
+         aria-hidden="true">
+    <div>{% if tab == "all" %}<h3>Пока нет анкет</h3>
+        <p>
+            Добавьте анкету, чтобы записаться на фестиваль. Её можно сохранить и заполнить
+            позже.</p>{% elif tab == "drafts" %}<h3>Пока нет черновиков</h3>
+        <p>Добавьте анкету: её можно сохранить и заполнить позже.</p>{% elif tab == "submitted" %}
+        <h3>Пока нет отправленных анкет</h3>
+        <p>Здесь появятся анкеты после отправки на фестиваль.</p>{% else %}<h3>Архив пока пуст</h3>
+        <p>Здесь будут ваши анкеты завершённых фестивалей.</p>{% endif %}</div>
+</div>
+{% endfor %}
+</div>
+<p class="application-list__help">
+    Черновики сохраняются до отправки и видны только вам. При открытом приёме активную
+    анкету можно изменить или отозвать. Архивные и отозванные анкеты находятся в разделе «Архив» и доступны для
+    просмотра.
+</p>
+{% if page_obj.has_other_pages %}
+    <nav class="application-actions" aria-label="Страницы анкет">
+        {% if page_obj.has_previous %}
+            <a href="?tab={{ tab }}&amp;page={{ page_obj.previous_page_number }}">Предыдущая</a>{% endif %}
+        <span>Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+            <a href="?tab={{ tab }}&amp;page={{ page_obj.next_page_number }}">Следующая</a>{% endif %}
+    </nav>
+{% endif %}
 {% endblock %}

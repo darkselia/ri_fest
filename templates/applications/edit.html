@@ -33,6 +33,7 @@
     {% if not application.pk %}
         {% if festivals %}
             <form method="get" class="application-selector" data-auto-select>
+                <input type="hidden" name="return_to" value="{{ back_url }}">
                 <label for="festival">Фестиваль</label>
                 <select name="festival" id="festival" required>
                     <option value="">Выберите фестиваль</option>
@@ -56,6 +57,7 @@
         «Отозвать анкету».{% endif %}</p>
     <form method="post" class="application-form" data-application-form>
         {% csrf_token %}
+        <input type="hidden" name="return_to" value="{{ back_url }}">
         <input type="hidden" name="festival" value="{{ festival.pk }}">
         <input type="hidden" name="schema_revision" value="{{ schema_revision }}">
         <input type="hidden" name="form_snapshot" value="{{ form_snapshot }}">
@@ -80,7 +82,7 @@
                     Сохранить
                 </button>
                 <a class="button button__outlined"
-                   href="{% url 'applications:withdraw' application.pk %}">Отозвать анкету</a>
+                   href="{% url 'applications:withdraw' application.pk %}?return_to={{ request.get_full_path|urlencode }}">Отозвать анкету</a>
             {% else %}
                 <button type="submit" name="action" value="submit" class="button">
                     Отправить анкету
