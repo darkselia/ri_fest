@@ -576,6 +576,7 @@ def test_festival_card_displays_only_active_count_and_hides_drafts(client, organ
     festival.save(update_fields=["status"])
     html = client.get(url).content.decode()
     assert "Фестиваль завершён" in html
+    assert "status-badge--neutral" in html
     assert "Фестиваль прошёл с 1 участниками" in html
     assert "Заполнить анкету" not in html
     festival.status = "draft"
@@ -660,7 +661,7 @@ def test_festival_card_application_link_follows_availability(client, organizer):
     festival.save(update_fields=["start_date"])
     html = client.get(url).content.decode()
     assert "Заполнить анкету" not in html
-    assert "festival-poster__status--running" in html
+    assert "status-badge--info" in html
 
 
 @pytest.mark.django_db

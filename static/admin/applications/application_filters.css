@@ -26,34 +26,23 @@
 }
 
 .application-filter-group .admin-filter-choice > summary {
-    display: flex;
     align-items: flex-start;
     gap: 8px;
     padding: 10px 0;
     font-weight: 650;
-    cursor: pointer;
     overflow-wrap: anywhere;
-    list-style: none;
-}
-
-.application-filter-group summary::-webkit-details-marker {
-    display: none;
 }
 
 .application-filter-group .admin-filter-choice > summary::before {
-    content: "";
-    flex: none;
     width: 7px;
     height: 7px;
     margin: 5px 2px 0 1px;
-    border-right: 1.5px solid currentColor;
-    border-bottom: 1.5px solid currentColor;
-    transform: rotate(-45deg);
+    border-right-width: 1.5px;
+    border-bottom-width: 1.5px;
 }
 
 .application-filter-group .admin-filter-choice[open] > summary::before {
     margin-top: 3px;
-    transform: rotate(45deg);
 }
 
 .application-filter-group__name {

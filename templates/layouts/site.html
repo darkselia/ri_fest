@@ -13,10 +13,7 @@
         {% else %}
             <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
         {% endif %}
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap"
-              rel="stylesheet">
+        {# Токены → базовая оболочка → общие компоненты → стили конкретной страницы. #}
         <link rel="stylesheet" href="{% static 'shared/theme.css' %}">
         <link rel="stylesheet" href="{% static 'site/site.css' %}">
         <link rel="stylesheet" href="{% static 'shared/components.css' %}">

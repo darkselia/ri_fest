@@ -1,10 +1,10 @@
 .site-nav__accent {
-    color: var(--color-accent);
+    color: var(--color-accent-foreground);
 }
 
 :root {
     color-scheme: light;
-    font-family: "Manrope", "Segoe UI", system-ui, sans-serif;
+    font-family: "Segoe UI", system-ui, sans-serif;
     color: var(--color-text);
     background: var(--color-background);
     font-size: 16px;
@@ -48,7 +48,7 @@ a {
 a:focus-visible,
 button:focus-visible,
 summary:focus-visible {
-    outline: 3px solid var(--color-accent);
+    outline: 3px solid var(--color-focus-ring);
     outline-offset: 5px;
 }
 
@@ -238,7 +238,7 @@ h2 {
 }
 
 .site-footer__accent {
-    color: var(--color-accent);
+    color: var(--color-accent-foreground);
 }
 
 .site-footer__description {
@@ -277,7 +277,7 @@ h2 {
 }
 
 .site-footer__links a:hover {
-    color: var(--color-accent);
+    color: var(--color-accent-foreground);
 }
 
 .skip-link {

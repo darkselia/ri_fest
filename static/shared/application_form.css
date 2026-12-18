@@ -308,8 +308,6 @@
 .application-preview {
     background: var(--color-surface);
     padding: 16px;
-    font: 15px/1.5 "Segoe UI", sans-serif;
-    -webkit-font-smoothing: auto;
 }
 
 .application-preview main {

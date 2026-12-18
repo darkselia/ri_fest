@@ -27,29 +27,13 @@
 }
 
 .admin-disclosure__summary {
-    display: flex;
     align-items: center;
     gap: 12px;
-    cursor: pointer;
-    list-style: none;
-}
-
-.admin-disclosure__summary::-webkit-details-marker {
-    display: none;
 }
 
 .admin-disclosure__summary::before {
-    content: "";
     width: 8px;
     height: 8px;
-    border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    transform: rotate(-45deg);
-    flex-shrink: 0;
-}
-
-.admin-disclosure[open] > .admin-disclosure__summary::before {
-    transform: rotate(45deg);
 }
 
 .admin-disclosure__summary:focus-visible {

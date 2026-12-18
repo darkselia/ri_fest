@@ -1,7 +1,7 @@
 {% extends "layouts/cabinet.html" %}
 {% block account_content %}
     <div{% if account_tab == 'profile' %} class="profile-editor"{% endif %}>
-        <div class="profile-editor__column">
+        <div class="profile-editor__column{% if account_tab == 'profile' %} account-section{% endif %}">
             {% if account_tab == "profile" %}<h2>Как к вам обращаться</h2>{% endif %}
             <div class="profile-editor__content">
                 {% if description %}
@@ -27,7 +27,7 @@
             </div>
         </div>
         {% if account_tab == "profile" %}
-            <aside class="profile-editor__email" aria-labelledby="account-email-title">
+            <aside class="account-section" aria-labelledby="account-email-title">
                 <h2 id="account-email-title">Электронная почта</h2>
                 <div class="profile-editor__content">
                     <div class="profile-editor__identity">
@@ -93,19 +93,29 @@
                     </details>
                 </div>
             </aside>
-            <section class="profile-editor__theme" aria-labelledby="account-theme-title">
+            <section class="account-section" aria-labelledby="account-theme-title">
                 <h2 id="account-theme-title">Оформление</h2>
                 <div class="profile-editor__content account-field">
                     <label for="site-theme">Тема сайта</label>
-                    <select id="site-theme" data-site-theme>
+                    <select id="site-theme"
+                            data-site-theme
+                            aria-describedby="site-theme-help site-theme-nojs"
+                            disabled>
                         <option value="light">Светлая</option>
                         <option value="dark">Тёмная</option>
                     </select>
-                    <p class="field-help">Выбор сохраняется в этом браузере.</p>
+                    <p id="site-theme-help"
+                       class="field-help"
+                       data-site-theme-help
+                       role="status"
+                       hidden></p>
+                    <noscript>
+                        <p id="site-theme-nojs"
+                           class="field-help">Для смены темы нужен JavaScript.</p>
+                    </noscript>
                 </div>
             </section>
-            <section class="profile-editor__password"
-                     aria-labelledby="account-password-title">
+            <section class="account-section" aria-labelledby="account-password-title">
                 <h2 id="account-password-title">Пароль</h2>
                 <div class="profile-editor__content">
                     <details{% if password_form.is_bound %} open{% endif %}>
@@ -120,7 +130,7 @@
                     </details>
                 </div>
             </section>
-            <section class="profile-editor__delete">
+            <section class="account-section profile-editor__delete">
                 <h2>Удаление аккаунта</h2>
                 <div class="profile-editor__delete-content">
                     <p class="profile-editor__description">Удаление необходимо подтвердить текущим паролем.</p>

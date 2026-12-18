@@ -18,8 +18,8 @@
     margin-bottom: 48px;
 }
 
-.content-block--text > p > a {
-    color: var(--color-accent);
+.content-block--text a {
+    color: var(--color-accent-foreground);
     font-weight: 700;
 }
 
@@ -75,24 +75,7 @@
 }
 
 .festival-poster__status {
-    display: inline-block;
     margin-bottom: 18px;
-    padding: 4px 14px;
-    border-radius: 20px;
-    background: var(--color-success-bg);
-    color: var(--color-success-text);
-    font-size: 13px;
-    font-weight: 700;
-}
-
-.festival-poster__status--archived {
-    background: var(--color-border);
-    color: var(--color-text);
-}
-
-.festival-poster__status--running {
-    background: var(--color-info-bg);
-    color: var(--color-info-text);
 }
 
 .festival-poster__content h2 {
@@ -339,7 +322,7 @@
 .content-file__icon {
     position: relative;
     flex: 0 0 52px;
-    color: var(--color-accent);
+    color: var(--color-accent-foreground);
 }
 
 .content-file__icon::before {

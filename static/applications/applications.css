@@ -28,6 +28,7 @@
 }
 
 .application-heading {
+    flex-wrap: wrap;
     justify-content: space-between;
     margin: 0 0 18px;
 }
@@ -250,34 +251,14 @@
     gap: 6px 16px;
     font-variant-numeric: tabular-nums;
     margin-top: 12px;
+    font-size: 14px;
 }
 
 .application-row__balance {
     margin-inline-start: auto;
-    padding: 2px 8px;
-    border-radius: 5px;
-    color: var(--color-success-text);
-    background: var(--color-success-bg);
+    font-size: 14px;
 }
 
-.application-row__finance strong {
-    white-space: nowrap;
-}
-
-.application-row__balance--due {
-    color: var(--color-error-text);
-    background: var(--color-error-bg);
-}
-
-.application-row__balance--overpaid {
-    color: var(--color-info-text);
-    background: var(--color-info-bg);
-}
-
-.application-row__balance--unavailable {
-    color: var(--color-warning-text);
-    background: var(--color-warning-bg);
-}
 
 @media (width < 640px) {
     .application-heading .application-add__text {
@@ -308,9 +289,5 @@
 
     .application-card {
         padding: 12px;
-    }
-
-    .application-row__balance {
-        margin-inline-start: 0;
     }
 }

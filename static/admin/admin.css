@@ -1,3 +1,30 @@
+/* Общий механизм раскрывающихся секций и фильтров Admin. */
+.admin-disclosure__summary,
+.application-filter-group .admin-filter-choice > summary {
+    display: flex;
+    cursor: pointer;
+    list-style: none;
+}
+
+.admin-disclosure__summary::-webkit-details-marker,
+.application-filter-group summary::-webkit-details-marker {
+    display: none;
+}
+
+.admin-disclosure__summary::before,
+.application-filter-group .admin-filter-choice > summary::before {
+    content: "";
+    flex-shrink: 0;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+}
+
+.admin-disclosure[open] > .admin-disclosure__summary::before,
+.application-filter-group .admin-filter-choice[open] > summary::before {
+    transform: rotate(45deg);
+}
+
 /* Переведённые подписи шире исходных английских: каждой нужен свой ряд. */
 div:has(> a[x-on\:click^="switchTheme"]) {
     display: grid;

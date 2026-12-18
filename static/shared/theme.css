@@ -4,6 +4,8 @@ html:root {
     --color-accent-bg: #fbe8e4;
     --color-accent-hover: color-mix(in srgb, var(--color-accent), black 14%);
     --color-accent-text: #991b16;
+    --color-accent-foreground: var(--color-accent);
+    --color-focus-ring: var(--color-accent);
     --color-secondary: #f8b02a;
     --color-secondary-bg: #fff0c2;
     --color-secondary-text: #684a0c;
@@ -98,6 +100,8 @@ html:root {
     --color-warning-text: #ffe39a;
     --color-accent-bg: #492724;
     --color-accent-text: #e1958d;
+    --color-accent-foreground: var(--color-accent-text);
+    --color-focus-ring: #ffc3b8;
     --color-secondary-bg: #3b3018;
     --color-secondary-text: #ffe39a;
     --color-black-bg: #302d29;

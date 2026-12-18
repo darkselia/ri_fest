@@ -3,7 +3,7 @@
 }
 
 .home-hero__accent {
-    color: var(--color-accent);
+    color: var(--color-accent-foreground);
 }
 
 .home-hero {

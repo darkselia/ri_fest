@@ -3,7 +3,7 @@
 }
 
 .auth-layout__accent {
-    color: var(--color-accent);
+    color: var(--color-accent-foreground);
 }
 
 .auth-page .site-main {
@@ -77,19 +77,9 @@
     max-width: 100%;
 }
 
+/* Крупные поля входа и регистрации дополняют общие поля сайта. */
 .auth-page .account-field {
     gap: 7px;
-}
-
-.auth-page .account-field label {
-    font-size: 14px;
-    font-weight: 700;
-}
-
-.auth-page .account-field input {
-    min-height: 48px;
-    padding: 10px 14px;
-    font-size: 16px;
 }
 
 .auth-page .account-form .button {
