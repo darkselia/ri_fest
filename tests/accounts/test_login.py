@@ -1,3 +1,5 @@
+from urllib.parse import urlencode
+
 import pytest
 from django.contrib.auth.models import Group
 from django.test import Client
@@ -94,6 +96,17 @@ def test_login_destination_cannot_be_overridden_for_member(client, member, next_
         {**login_data(), "next": next_url},
     )
     assert response.url == reverse("accounts:home")
+
+
+def test_login_from_poster_preserves_festival_and_return_url(client, member):
+    query = urlencode({"festival": 17, "return_to": "/info/afisha/?tab=events"})
+    destination = f"{reverse('applications:new')}?{query}"
+    login_page = client.get(destination, follow=True)
+    response = client.post(
+        login_page.redirect_chain[-1][0],
+        login_data(member.email),
+    )
+    assert response.url == destination
 
 
 def test_admin_login_uses_shared_form(client):

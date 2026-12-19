@@ -54,8 +54,9 @@ class AccountLoginView(RateLimitedMixin, LoginView):
 
     def get_success_url(self):
         destination = self.get_redirect_url()
-        if self.request.user.is_staff and urlsplit(destination).path.startswith(
-            reverse("admin:index")
+        path = urlsplit(destination).path
+        if path == reverse("applications:new") or (
+            self.request.user.is_staff and path.startswith(reverse("admin:index"))
         ):
             return destination
         return reverse("accounts:home")
