@@ -291,7 +291,7 @@ def test_incomplete_draft_keeps_history_without_inventing_a_balance(priced, clie
     application.status = "active"
     application.save(update_fields=["status"])
     response = client.get(reverse("accounts:home"))
-    assert 'application-row__balance--unavailable">Баланс недоступен' in response.text
+    assert 'status-badge application-row__balance">Баланс недоступен' in response.text
     assert "Полностью оплачено" not in response.text
 
 

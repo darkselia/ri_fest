@@ -269,8 +269,8 @@ def test_festival_poster_content_and_image_follow_publication_and_visibility(
         team=OrganizerTeam.objects.get(is_site=True),
         status="open",
         published_at=timezone.now(),
-        start_date=today + timedelta(days=1),
-        end_date=today + timedelta(days=2),
+        start_date=today + timedelta(days=10),
+        end_date=today + timedelta(days=11),
     )
     FormField.objects.create(festival=festival, field_type="text", label="Имя")
     asset = ContentFile.objects.create(
