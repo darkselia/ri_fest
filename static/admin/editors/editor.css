@@ -282,7 +282,8 @@
     }
 }
 
-.schema-outline .schema-hidden-note {
+.schema-outline .schema-hidden-note,
+.schema-option .schema-hidden-note {
     padding: 2px 8px;
     border: 1px solid var(--color-border);
     border-radius: 15px;

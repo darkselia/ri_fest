@@ -12,7 +12,7 @@ document.addEventListener("alpine:init", () => {
 
     window.theme = (...args) => {
         const state = unfoldTheme(...args);
-        // Unfold exposes these bindings through its Alpine theme factory.
+        // Use the 800px sidebar preference only while Unfold exposes both hooks.
         if (typeof state?.themeBindings?.["x-resize.window"] !== "function" ||
             typeof state.sidebarToggle !== "function") return state;
         let wasDesktop = desktop.matches;
