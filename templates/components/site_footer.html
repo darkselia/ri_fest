@@ -5,12 +5,10 @@
             <p class="site-footer__description{% if site_settings.logo_id %} site-footer__description--with-logo{% endif %}">Сибирский фестиваль ролевых игр</p>
         </div>
         <nav class="site-footer__links" aria-label="Ссылки футера">
-            {% for link in site_footer_links %}
-                {% if forloop.counter0|divisibleby:4 %}
-                    <div class="site-footer__column">
-                {% endif %}
-                <a href="{{ link.url }}"{% if link.external %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ link.title }}</a>
-                {% if forloop.counter|divisibleby:4 or forloop.last %}</div>{% endif %}
+            {% for column in site_footer_columns %}
+                <div class="site-footer__column">
+                    {% for link in column %}<a href="{{ link.url }}">{{ link.title }}</a>{% endfor %}
+                </div>
             {% endfor %}
         </nav>
     </div>

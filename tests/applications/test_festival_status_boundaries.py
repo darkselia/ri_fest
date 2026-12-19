@@ -96,7 +96,8 @@ def test_festival_status_is_consistent_at_calendar_boundaries(
     html = client.get(reverse("content_page", args=[page.slug])).content.decode()
     assert ("Фестиваль завершён" in html) == (expected == "archived")
     if expected == "archived":
-        assert f"Фестиваль прошёл с {1 if sync_first else 0} участниками" in html
+        archive_caption = "с 1 участником" if sync_first else "без участников"
+        assert f"Фестиваль прошёл {archive_caption}" in html
     else:
         assert "Активных анкет: 1" in html
     assert payment_allowed(application)

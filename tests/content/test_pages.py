@@ -547,7 +547,13 @@ def test_published_file_access_follows_page_and_file_is_protected(
 
 
 @pytest.mark.django_db
-def test_festival_card_displays_only_active_count_and_hides_drafts(client, organizer):
+@pytest.mark.parametrize(
+    ("count", "participant_word"),
+    [(1, "участником"), (2, "участниками"), (11, "участниками"), (21, "участником")],
+)
+def test_festival_card_displays_only_active_count_and_hides_drafts(
+    client, organizer, count, participant_word
+):
     today = timezone.now().date()
     festival = Festival.objects.create(
         team=OrganizerTeam.objects.get(is_site=True),
@@ -571,13 +577,18 @@ def test_festival_card_displays_only_active_count_and_hides_drafts(client, organ
     assert response.status_code == 302
     url = reverse("content_page", args=["event-card"])
     assert "Активных анкет: 1" in client.get(url).content.decode()
-    Application.objects.create(owner=organizer, festival=festival, status="archived")
+    Application.objects.bulk_create(
+        [
+            Application(owner=organizer, festival=festival, status="archived")
+            for _ in range(count)
+        ]
+    )
     festival.status = "archived"
     festival.save(update_fields=["status"])
     html = client.get(url).content.decode()
     assert "Фестиваль завершён" in html
     assert "status-badge--neutral" in html
-    assert "Фестиваль прошёл с 1 участниками" in html
+    assert f"Фестиваль прошёл с {count} {participant_word}" in html
     assert "Заполнить анкету" not in html
     festival.status = "draft"
     festival.save(update_fields=["status"])
@@ -620,7 +631,7 @@ def test_festival_card_uses_effective_archive_and_preserves_other_blocks(
     )
     html = client.get(url).content.decode()
     assert "Фестиваль завершён" in html
-    assert "Фестиваль прошёл с 0 участниками" in html
+    assert "Фестиваль прошёл без участников" in html
     assert (
         Application.objects.get(owner=organizer, festival=festival).status == "active"
     )

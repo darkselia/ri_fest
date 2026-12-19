@@ -93,6 +93,37 @@ def test_links_follow_publication_and_address(client):
 
 
 @pytest.mark.django_db
+def test_navigation_external_links_and_restricted_page(client, django_user_model):
+    site = SiteSettings.objects.get(pk=1)
+    page = Page.objects.create(slug="members", published_slug="members")
+    PageVersion.objects.create(
+        page=page, state="published", title="Участникам", login_required=True
+    )
+    for placement in ("header", "footer"):
+        SiteLink.objects.create(
+            settings=site,
+            placement=placement,
+            title="Внешний сайт",
+            url="https://example.invalid/",
+        )
+        SiteLink.objects.create(
+            settings=site, placement=placement, title="Закрытая страница", page=page
+        )
+    response = client.get(reverse("home"))
+    html = response.content.decode()
+    assert html.count('<a href="https://example.invalid/">Внешний сайт</a>') == 3
+    assert html.count('href="/info/members/"') == 3
+    assert client.get(reverse("content_page", args=["members"])).url == (
+        f"{reverse('accounts:login')}?next=/info/members/"
+    )
+    user = django_user_model.objects.create_user(
+        "member-nav@example.invalid", "password"
+    )
+    client.force_login(user)
+    assert client.get(reverse("content_page", args=["members"])).status_code == 200
+
+
+@pytest.mark.django_db
 def test_navigation_validation_and_order(client):
     for url in ("javascript:alert(1)", "//evil.example/", "/\\evil.example"):
         form = SiteLinkForm(data={"title": "Bad", "url": url, "position": 0})
@@ -117,6 +148,44 @@ def test_navigation_validation_and_order(client):
     )
     html = client.get(reverse("home")).content.decode()
     assert html.index("Первая ссылка") < html.index("Вторая ссылка")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "count,expected_sizes",
+    [
+        (0, []),
+        (1, [1]),
+        (5, [2, 2, 1]),
+        (9, [3, 3, 3]),
+        (16, [6, 5, 5]),
+        (17, [6, 6, 5]),
+    ],
+)
+def test_footer_links_are_balanced_and_keep_order(client, count, expected_sizes):
+    site = SiteSettings.objects.get(pk=1)
+    site.links.filter(placement="footer").delete()
+    SiteLink.objects.bulk_create(
+        [
+            SiteLink(
+                settings=site,
+                placement="footer",
+                title=f"Ссылка {i:02}",
+                url=f"/item-{i}/",
+                position=i,
+            )
+            for i in range(count)
+        ]
+    )
+    response = client.get(reverse("home"))
+    columns = response.context["site_footer_columns"]
+    assert [len(column) for column in columns] == expected_sizes
+    assert [link["title"] for column in columns for link in column] == [
+        f"Ссылка {i:02}" for i in range(count)
+    ]
+    assert response.content.decode().count('class="site-footer__column"') == len(
+        expected_sizes
+    )
 
 
 @pytest.mark.django_db

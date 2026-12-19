@@ -279,8 +279,4 @@ def test_account_sections_share_shell_navigation_and_community_links(
             ("https://t.me/+J_oZLtGqPu81OTE6", "Telegram-чат участников"),
             ("https://vk.me/join/AZQ1d9T6Byfbg2LPehxencDr", "VK-чат участников"),
         ):
-            assert (
-                f'href="{url}" target="_blank" rel="noopener noreferrer"'
-                in response.text
-            )
-            assert label in response.text
+            assert f'<a href="{url}">{label}</a>' in response.text

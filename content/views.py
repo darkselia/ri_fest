@@ -94,6 +94,13 @@ def prepare_blocks(blocks, user, *, table_cache=None, preview=False):
                     else Application.Status.ACTIVE
                 ),
             ).count()
+            if block.festival_archived:
+                count = block.application_count
+                block.participant_word = (
+                    "участником"
+                    if count % 10 == 1 and count % 100 != 11
+                    else "участниками"
+                )
         prepared.append(block)
     return prepared
 

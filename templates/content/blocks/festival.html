@@ -17,7 +17,13 @@
                                                aria-hidden="true"></span><span>{{ block.description }}</span></p>{% endif %}
         </div>
         {% if block.festival_archived %}
-            <p class="festival-poster__count">Фестиваль прошёл с {{ block.application_count }} участниками</p>
+            <p class="festival-poster__count">
+                {% if block.application_count %}
+                    Фестиваль прошёл с {{ block.application_count }} {{ block.participant_word }}
+                {% else %}
+                    Фестиваль прошёл без участников
+                {% endif %}
+            </p>
         {% else %}
             <p class="festival-poster__count"
                aria-label="Активных анкет: {{ block.application_count }}"><strong aria-hidden="true">{{ block.application_count }}</strong><span aria-hidden="true">анкет</span></p>

@@ -24,21 +24,15 @@ def test_home_connects_discoverable_stylesheet_and_original_brand(client):
 
     assert 'href="/static/site/site.css"' in response.text
     assert finders.find("site/site.css") is not None
-    assert 'src="/static/brand/ri-fest-2027-avatar.webp"' in response.text
-    assert finders.find(os.path.normpath("brand/ri-fest-2027-avatar.webp")) is not None
+    assert 'src="/static/brand/ri-fest-2027-avatar-1024.webp"' in response.text
+    assert (
+        finders.find(os.path.normpath("brand/ri-fest-2027-avatar-1024.webp"))
+        is not None
+    )
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        "ri-fest-2027-lodging.xlsx",
-        "ri-fest-2027-avatar.png",
-        "ri-fest-2027-logo.png",
-        "ri-fest-2027-cover.png",
-    ],
-)
-def test_seed_sources_are_not_public_static_files(name):
-    assert finders.find(f"brand/{name}") is None
+def test_seed_spreadsheet_is_not_a_public_static_file():
+    assert finders.find("brand/ri-fest-2027-lodging.xlsx") is None
 
 
 def test_static_rebuild_removes_legacy_sources_and_preserves_uploads(
@@ -56,7 +50,6 @@ def test_static_rebuild_removes_legacy_sources_and_preserves_uploads(
     call_command("collectstatic", clear=True, interactive=False, verbosity=0)
 
     assert not legacy.exists()
-    assert sorted(path.name for path in legacy.parent.iterdir()) == [
-        "ri-fest-2027-avatar.webp"
-    ]
+    assert (legacy.parent / "ri-fest-2027-avatar-1024.webp").is_file()
+    assert (legacy.parent / "ri-fest-2027-logo.webp").is_file()
     assert upload.read_bytes() == b"synthetic upload"

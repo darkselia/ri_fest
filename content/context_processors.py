@@ -17,7 +17,7 @@ def site_settings(request):
         return {
             "content_site_name": "РИ-фест",
             "site_header_links": [],
-            "site_footer_links": [],
+            "site_footer_columns": [],
         }
     published = PageVersion.objects.filter(
         page_id=OuterRef("page_id"), state=PageVersion.State.PUBLISHED
@@ -44,12 +44,21 @@ def site_settings(request):
             {
                 "title": link.title,
                 "url": url,
-                "external": url.startswith(("http://", "https://")),
             }
         )
+    footer = links["footer"]
+    column_count = min(3, len(footer))
+    columns = []
+    if column_count:
+        size, extra = divmod(len(footer), column_count)
+        start = 0
+        for index in range(column_count):
+            end = start + size + (index < extra)
+            columns.append(footer[start:end])
+            start = end
     return {
         "site_settings": settings,
         "content_site_name": settings.name,
         "site_header_links": links["header"],
-        "site_footer_links": links["footer"],
+        "site_footer_columns": columns,
     }
