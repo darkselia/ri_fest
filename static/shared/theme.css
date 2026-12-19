@@ -1,4 +1,4 @@
-/* Общая палитра.  */
+/* Общая палитра. Цвета писем в html:root задаются однократно в формате #RGB или #RRGGBB. */
 html:root {
     --color-accent: #c52117;
     --color-accent-bg: #fbe8e4;

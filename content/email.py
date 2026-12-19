@@ -47,7 +47,13 @@ def email_colors():
     css = (Path(settings.BASE_DIR) / "static/shared/theme.css").read_text(
         encoding="utf-8"
     )
-    light_theme = css.split(":root.dark", 1)[0]
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    light_themes = re.findall(r"(?<![\w.#:-])html:root\s*\{([^{}]*)\}", css)
+    if len(light_themes) != 1:
+        raise ValueError(
+            "Для писем требуется один блок html:root в static/shared/theme.css."
+        )
+    light_theme = light_themes[0]
     names = (
         "accent",
         "secondary",
@@ -64,15 +70,17 @@ def email_colors():
     )
     colors = {}
     for name in names:
-        match = re.search(
-            rf"--color-{name}:\s*(#(?:[0-9a-fA-F]{{8}}|[0-9a-fA-F]{{6}}|[0-9a-fA-F]{{4}}|[0-9a-fA-F]{{3}}))\s*;",
+        values = re.findall(
+            rf"(?<![\w-])--color-{re.escape(name)}\s*:\s*([^;{{}}]+)\s*;",
             light_theme,
         )
-        if match is None:
+        if len(values) != 1 or not re.fullmatch(
+            r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})", values[0].strip()
+        ):
             raise ValueError(
-                f"Для писем требуется HEX-цвет --color-{name} в светлой теме static/shared/theme.css."
+                f"Для писем требуется одно значение --color-{name} в формате #RGB или #RRGGBB в светлой теме static/shared/theme.css."
             )
-        colors[name.replace("-", "_")] = match.group(1)
+        colors[name.replace("-", "_")] = values[0].strip()
     return colors
 
 

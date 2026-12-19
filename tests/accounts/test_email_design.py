@@ -1,4 +1,5 @@
 import json
+import re
 from urllib.parse import urlencode
 from urllib.request import urlopen
 from uuid import uuid4
@@ -20,8 +21,6 @@ from content.models import ContentFile, SiteSettings
     "replacement", ["--color-accent-renamed:", "--color-accent: var(--other);"]
 )
 def test_email_colors_report_invalid_required_token(settings, tmp_path, replacement):
-    import re
-
     from content.email import email_colors
 
     source = (settings.BASE_DIR / "static/shared/theme.css").read_text(encoding="utf-8")
@@ -42,6 +41,71 @@ def test_email_colors_read_current_theme(settings):
 
     css = (settings.BASE_DIR / "static/shared/theme.css").read_text(encoding="utf-8")
     assert f"--color-accent: {email_colors()['accent']};" in css
+
+
+@pytest.mark.parametrize(
+    "replacement",
+    [
+        "/* --color-accent: #c52117; */ --color-accent: var(--other);",
+        "--color-accent: #c52117; --color-accent: #112233;",
+        "--color-accent: #12345678;",
+    ],
+)
+def test_email_colors_reject_ambiguous_or_unsupported_tokens(
+    settings, tmp_path, replacement
+):
+    from content.email import email_colors
+
+    source = (settings.BASE_DIR / "static/shared/theme.css").read_text(encoding="utf-8")
+    changed, count = re.subn(
+        r"--color-accent:\s*#[0-9a-fA-F]+\s*;", replacement, source, count=1
+    )
+    assert count == 1
+    path = tmp_path / "static/shared/theme.css"
+    path.parent.mkdir(parents=True)
+    path.write_text(changed, encoding="utf-8")
+    settings.BASE_DIR = tmp_path
+    with pytest.raises(ValueError, match="--color-accent"):
+        email_colors()
+
+
+def test_email_template_color_tokens_are_provided(settings):
+    from content.email import email_colors
+
+    templates = settings.BASE_DIR / "templates"
+    used = {
+        name
+        for folder in templates.rglob("emails")
+        if folder.is_dir()
+        for path in folder.rglob("*.html")
+        for name in re.findall(
+            r"\bcolors\.([a-zA-Z0-9_]+)", path.read_text(encoding="utf-8")
+        )
+    }
+    assert used
+    assert used <= email_colors().keys()
+
+
+@pytest.mark.django_db
+def test_email_renders_html_and_plain_text_with_shared_colors():
+    from content.email import email_colors, email_message
+
+    url = "https://example.invalid/confirm"
+    message = email_message(
+        "Подтверждение",
+        f"Откройте {url}",
+        "member@example.invalid",
+        title="Подтверждение",
+        url=url,
+        button="Подтвердить",
+        template="accounts/emails/verification.html",
+    )
+    html, content_type = message.alternatives[0]
+    assert content_type == "text/html"
+    assert url in message.body and url in html
+    assert email_colors()["accent"] in html
+    assert email_colors()["background"] in html
+    assert "{{" not in html
 
 
 @pytest.mark.django_db
