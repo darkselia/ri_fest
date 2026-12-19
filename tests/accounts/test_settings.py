@@ -8,6 +8,59 @@ OLD_PASSWORD = "synthetic-account-password-42"
 NEW_PASSWORD = "Changed-synthetic-password-73!"
 
 
+@pytest.mark.parametrize(
+    ("route", "data", "active", "field"),
+    [
+        (
+            "profile",
+            {"first_name": "А" * 151, "last_name": "Иванова"},
+            "form",
+            "first_name",
+        ),
+        (
+            "email_change",
+            {"new_email": "bad-email", "current_password": OLD_PASSWORD},
+            "email_change_form",
+            "new_email",
+        ),
+        (
+            "password_change",
+            {
+                "old_password": "wrong",
+                "new_password1": NEW_PASSWORD,
+                "new_password2": NEW_PASSWORD,
+            },
+            "password_form",
+            "old_password",
+        ),
+    ],
+)
+def test_profile_renders_all_sections_with_only_submitted_form_bound(
+    client, member, route, data, active, field
+):
+    client.force_login(member)
+    response = client.post(reverse(f"accounts:{route}"), data)
+    assert response.status_code == 200
+    assert response.context["account_tab"] == "profile"
+    for name in ("form", "email_change_form", "password_form"):
+        assert response.context[name].is_bound is (name == active)
+    assert field in response.context[active].errors
+    assert response.context[active][field].value() == data[field]
+    for heading in (
+        "Как к вам обращаться",
+        "Электронная почта",
+        "Оформление",
+        "Пароль",
+        "Удаление аккаунта",
+    ):
+        assert heading in response.text
+    assert ('<details class="email-change" open>' in response.text) is (
+        active == "email_change_form"
+    )
+    assert ("<details open>" in response.text) is (active == "password_form")
+    assert OLD_PASSWORD not in response.text and NEW_PASSWORD not in response.text
+
+
 @pytest.mark.parametrize("change", ["block", "delete", "email", "password"])
 def test_password_change_rechecks_concurrent_account_changes(
     client, member, monkeypatch, change

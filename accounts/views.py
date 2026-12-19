@@ -268,24 +268,37 @@ class AccountHomeView(LoginRequiredMixin, TemplateView):
         }
 
 
+def profile_forms(user, active_form, active_name):
+    return {
+        "form": active_form if active_name == "form" else ProfileForm(instance=user),
+        "email_change_form": active_form
+        if active_name == "email_change_form"
+        else EmailChangeForm(user=user),
+        "password_form": active_form
+        if active_name == "password_form"
+        else AccountPasswordChangeForm(user=user),
+        "email_verification_required": settings.EMAIL_VERIFICATION_REQUIRED,
+    }
+
+
 @method_decorator(never_cache, name="dispatch")
 class ProfileView(LoginRequiredMixin, FormView):
     form_class = ProfileForm
     template_name = "accounts/settings/profile.html"
     extra_context = {
         "title": "Личные данные",
-        "submit_label": "Сохранить изменения",
         "account_tab": "profile",
     }
+    active_form_name = "form"
 
     def get_form_kwargs(self):
         return {**super().get_form_kwargs(), "instance": self.request.user}
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["email_change_form"] = EmailChangeForm(user=self.request.user)
-        context["password_form"] = AccountPasswordChangeForm(user=self.request.user)
-        context["email_verification_required"] = settings.EMAIL_VERIFICATION_REQUIRED
+        context.update(
+            profile_forms(self.request.user, context["form"], self.active_form_name)
+        )
         return context
 
     def form_valid(self, form):
@@ -298,18 +311,13 @@ class ProfileView(LoginRequiredMixin, FormView):
 @method_decorator(sensitive_post_parameters("current_password"), name="dispatch")
 class EmailChangeView(ProfileView):
     form_class = EmailChangeForm
+    active_form_name = "email_change_form"
 
     def get(self, request, *args, **kwargs):
         return redirect("accounts:profile")
 
     def get_form_kwargs(self):
         return {**FormView.get_form_kwargs(self), "user": self.request.user}
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context["email_change_form"] = context["form"]
-        context["form"] = ProfileForm(instance=self.request.user)
-        return context
 
     def post(self, request, *args, **kwargs):
         response = rate_limit_response(request, "login", email=request.user.email)
@@ -475,11 +483,7 @@ class AccountPasswordChangeView(PasswordChangeView):
     form_class = AccountPasswordChangeForm
     template_name = "accounts/settings/profile.html"
     success_url = reverse_lazy("accounts:profile")
-    extra_context = {
-        "title": "Изменить пароль",
-        "submit_label": "Изменить пароль",
-        "account_tab": "password",
-    }
+    extra_context = ProfileView.extra_context
 
     @transaction.atomic
     def post(self, request, *args, **kwargs):
@@ -495,13 +499,9 @@ class AccountPasswordChangeView(PasswordChangeView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["password_form"] = context["form"]
-        context["form"] = ProfileForm(instance=self.request.user)
-        context["email_change_form"] = EmailChangeForm(user=self.request.user)
-        context["email_verification_required"] = settings.EMAIL_VERIFICATION_REQUIRED
-        context["account_tab"] = "profile"
-        context["title"] = "Личные данные"
-        context["submit_label"] = "Сохранить изменения"
+        context.update(
+            profile_forms(self.request.user, context["form"], "password_form")
+        )
         return context
 
     def form_valid(self, form):
