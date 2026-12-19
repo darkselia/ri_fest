@@ -8,8 +8,15 @@ from openpyxl import load_workbook
 
 from applications.answer_table import prepare_answer_table
 from applications.models import Application, ApplicationAnswer
+from tests.applications.test_answer_table import (
+    assert_complex_pagination_matches_archived_snapshots,
+)
 
 pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+
+
+def test_complex_pagination_with_archive_on_postgres(cabinet):
+    assert_complex_pagination_matches_archived_snapshots(cabinet)
 
 
 def test_database_pagination_preserves_rows_and_width_on_postgres(

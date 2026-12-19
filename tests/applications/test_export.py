@@ -1,5 +1,6 @@
 import re
 from io import BytesIO
+from unittest.mock import patch
 from urllib.parse import unquote
 
 import pytest
@@ -329,18 +330,25 @@ def test_streamed_export_rows_match_full_results_across_batches(cabinet):
             for index, app in enumerate(apps)
         ]
     )
-    params = QueryDict("status=all")
-    columns, rows, _, _ = prepare_answer_table(festival, params, include_hidden=True)
-    streamed_columns, streamed_rows, _, _ = prepare_answer_table(
-        festival, params, include_hidden=True, stream=True
-    )
-    assert not isinstance(streamed_rows, list)
-    assert [column.pk for column in columns] == [
-        column.pk for column in streamed_columns
-    ]
-    assert [(row["application"].pk, row["cells"]) for row in streamed_rows] == [
-        (row["application"].pk, row["cells"]) for row in rows
-    ]
+    for query in (
+        "status=all",
+        "status=all&q=Ответ",
+        f"status=all&q=Ответ&sort=field_{field.pk}",
+    ):
+        params = QueryDict(query)
+        columns, rows, _, _ = prepare_answer_table(
+            festival, params, include_hidden=True
+        )
+        streamed_columns, streamed_rows, _, _ = prepare_answer_table(
+            festival, params, include_hidden=True, stream=True
+        )
+        assert not isinstance(streamed_rows, list)
+        assert [column.pk for column in columns] == [
+            column.pk for column in streamed_columns
+        ]
+        assert [(row["application"].pk, row["cells"]) for row in streamed_rows] == [
+            (row["application"].pk, row["cells"]) for row in rows
+        ]
 
 
 def test_archive_export_and_fee_filter_use_snapshot(client, cabinet, django_user_model):
@@ -400,6 +408,20 @@ def test_archive_export_and_fee_filter_use_snapshot(client, cabinet, django_user
         -130,
         "Долг",
         "Архивная услуга",
+    ]
+    sorted_response = client.get(
+        url,
+        {
+            "festival": festival.pk,
+            "status": "archived",
+            "fee_status": f"{fee.pk}:yes",
+            "export": "filtered",
+            "column": ["fees", "balance", f"field_{service.pk}"],
+            "sort": "fees",
+        },
+    )
+    assert [cell.value for cell in sheet(sorted_response)[2]] == [
+        cell.value for cell in ws[2]
     ]
 
 
@@ -507,6 +529,14 @@ def test_export_rejects_unknown_modes_columns_and_unauthorized_staff(
         ).status_code
         == 400
     )
+    with patch("applications.admin.prepare_answer_table") as prepare:
+        assert (
+            client.get(
+                answer_url, {"festival": festival.pk, "export": "unknown"}
+            ).status_code
+            == 400
+        )
+        prepare.assert_not_called()
     assert client.get(registry_url, {"export": "unknown"}).status_code == 400
     assert (
         client.get(

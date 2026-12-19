@@ -1,3 +1,5 @@
+from io import BytesIO
+
 import pytest
 from django.contrib.auth.models import Group, Permission
 from django.core.paginator import Paginator
@@ -5,6 +7,8 @@ from django.db import connection
 from django.http import QueryDict
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
+from openpyxl import load_workbook
 
 from applications.answer_table import prepare_answer_table
 from applications.models import (
@@ -16,6 +20,7 @@ from applications.models import (
     FormOption,
     ServiceOption,
 )
+from billing.models import FeeLock
 from festivals.models import OrganizerTeam
 
 pytestmark = pytest.mark.django_db
@@ -54,6 +59,15 @@ def test_paginated_answer_table_matches_full_results(cabinet):
         "status=withdrawn",
         "balance=overpaid",
         "balance=due",
+        "q=ответ",
+        "q=ответ&p=2",
+        "q=ответ&p=0",
+        "q=ответ&p=999",
+        "q=ответ&p=bad",
+        f"answer_{option.field_id}={option.pk}",
+        "sort=paid",
+        "sort=-total,paid&p=2",
+        "sort=balance,-paid",
     ):
         params = QueryDict(query)
         columns, rows, selections, _ = prepare_answer_table(festival, params)
@@ -70,7 +84,7 @@ def test_paginated_answer_table_matches_full_results(cabinet):
         assert len(fast_rows) <= 10
 
 
-def test_complex_answer_table_search_and_sort_use_full_result_path(cabinet):
+def test_complex_answer_table_search_and_sort_are_paginated(cabinet):
     _, _, festival, _, service, option = cabinet
     fee = FormField.objects.create(
         festival=festival, field_type="datefee", label="Взнос"
@@ -83,7 +97,111 @@ def test_complex_answer_table_search_and_sort_use_full_result_path(cabinet):
         f"answer_{service.pk}={option.pk}",
     ):
         _, _, _, page = prepare_answer_table(festival, QueryDict(query), paginate=True)
-        assert page is None
+        assert page is not None and page.paginator.count == 0
+
+
+def assert_complex_pagination_matches_archived_snapshots(cabinet):
+    owner, other, festival, field, service, option = cabinet
+    festival.status = "archived"
+    festival.save(update_fields=["status"])
+    field.is_active = False
+    field.save(update_fields=["is_active"])
+    fee = FormField.objects.create(
+        festival=festival, field_type="datefee", label="Взнос"
+    )
+    FeePeriod.objects.create(field=fee, amount="100")
+    apps = Application.objects.bulk_create(
+        [
+            Application(
+                owner=owner if index % 2 else other,
+                festival=festival,
+                status="archived",
+                paid_amount=index * 10,
+                financial_snapshot_current=index % 2 == 0,
+                financial_snapshot={
+                    "total": str(3000 + index),
+                    "service_total": "3000",
+                    "services": [
+                        {
+                            "field_id": service.pk,
+                            "option_id": option.pk,
+                            "label": "Снимок услуги",
+                        }
+                    ],
+                    "fees": [
+                        {
+                            "field_id": fee.pk,
+                            "label": "Снимок взноса",
+                            "locked_at": "2030-01-01" if index % 4 == 0 else None,
+                        }
+                    ],
+                }
+                if index and index % 2 == 0
+                else {}
+                if index % 2 == 0
+                else None,
+            )
+            for index in range(26)
+        ]
+    )
+    ApplicationAnswer.objects.bulk_create(
+        [
+            ApplicationAnswer(application=app, field=field, value=f"Ответ {index:02d}")
+            for index, app in enumerate(apps)
+        ]
+    )
+    ApplicationServiceSelection.objects.bulk_create(
+        [
+            ApplicationServiceSelection(application=app, option=option)
+            for app in apps[1::2]
+        ]
+    )
+    FeeLock.objects.bulk_create(
+        [
+            FeeLock(application=app, field=fee, amount="100", locked_at=timezone.now())
+            for app in apps[1::4]
+        ]
+    )
+    queries = (
+        "status=archived&q=ответ",
+        f"status=archived&answer_{service.pk}={option.pk}",
+        f"status=archived&fee_status={fee.pk}:yes",
+        f"status=archived&sort=field_{field.pk}",
+        "status=archived&sort=fees",
+        f"status=archived&sort=-fees,field_{field.pk}",
+        "status=archived&sort=total",
+        "status=archived&sort=-total,paid",
+        "status=archived&sort=-balance",
+        "status=archived&sort=balance,-paid",
+    )
+    for query in queries:
+        _, expected_rows, _, _ = prepare_answer_table(festival, QueryDict(query))
+        expected = Paginator(expected_rows, 10)
+        for requested in ("1", "2", "999", "0"):
+            params = QueryDict(f"{query}&p={requested}")
+            _, rows, _, page = prepare_answer_table(festival, params, paginate=True)
+            actual = (
+                page if page is not None else Paginator(rows, 10).get_page(requested)
+            )
+            reference = expected.get_page(requested)
+            assert actual.paginator.count == expected.count
+            assert [(row["application"].pk, row["cells"]) for row in actual] == [
+                (row["application"].pk, row["cells"]) for row in reference
+            ]
+            for row, expected_row in zip(actual, reference, strict=True):
+                app, expected_app = row["application"], expected_row["application"]
+                assert (app.registry_total, app.paid_amount, app.registry_balance) == (
+                    expected_app.registry_total,
+                    expected_app.paid_amount,
+                    expected_app.registry_balance,
+                )
+                assert [lock.field_id for lock in app.fee_locks.all()] == [
+                    lock.field_id for lock in expected_app.fee_locks.all()
+                ]
+
+
+def test_complex_pagination_matches_archived_snapshots(cabinet):
+    assert_complex_pagination_matches_archived_snapshots(cabinet)
 
 
 def test_answer_table_filters_and_permissions(client, cabinet, django_user_model):
@@ -320,6 +438,71 @@ def test_answer_table_sorts_numbers_and_keeps_filter(
     assert client.get(url, params).status_code == 400
 
 
+def test_numeric_sort_distinguishes_empty_and_zero_across_pages_and_export(
+    client, cabinet, django_user_model
+):
+    owner, _, festival, _, _, _ = cabinet
+    question = FormField.objects.create(
+        festival=festival, field_type="number", label="Число"
+    )
+    apps = []
+    for value in (None, -2, 0, 3) * 3:
+        app = Application.objects.create(
+            owner=owner, festival=festival, status="active"
+        )
+        if value is not None:
+            ApplicationAnswer.objects.create(
+                application=app, field=question, value=value
+            )
+        apps.append((app.pk, value))
+    staff = django_user_model.objects.create_superuser(
+        "numeric-sort@example.invalid", "synthetic-password"
+    )
+    client.force_login(staff)
+    url = reverse("admin:applications_application_answers")
+    for descending in (False, True):
+        ordering = f"{'-' if descending else ''}field_{question.pk}"
+        expected = sorted(
+            reversed(apps),
+            key=lambda item: (item[1] is not None, item[1] or 0),
+            reverse=descending,
+        )
+        actual = []
+        for page in (1, 2):
+            response = client.get(
+                url, {"festival": festival.pk, "sort": ordering, "p": page}
+            )
+            actual.extend(row["application"].pk for row in response.context["page_obj"])
+        assert actual == [pk for pk, _ in expected]
+        composite = []
+        for page in (1, 2):
+            response = client.get(
+                url,
+                {"festival": festival.pk, "sort": f"owner,{ordering}", "p": page},
+            )
+            composite.extend(
+                row["application"].pk for row in response.context["page_obj"]
+            )
+        assert composite == actual
+        response = client.get(
+            url,
+            {
+                "festival": festival.pk,
+                "sort": ordering,
+                "export": "filtered",
+                "column": f"field_{question.pk}",
+            },
+        )
+        workbook = load_workbook(BytesIO(response.content), read_only=True)
+        try:
+            values = [row[-1] for row in list(workbook.active.values)[1:]]
+            assert values == [
+                str(value) if value is not None else None for _, value in expected
+            ]
+        finally:
+            workbook.close()
+
+
 def test_answer_table_search_and_all_statuses(client, cabinet, django_user_model):
     owner, other, festival, field, _, _ = cabinet
     staff = django_user_model.objects.create_superuser(
@@ -391,6 +574,11 @@ def test_answer_table_money_width_accounts_for_all_pages(
     second = client.get(url, {"festival": festival.pk, "p": 2})
     assert first.context["money_width"] > 100
     assert first.context["money_width"] == second.context["money_width"]
+    for extra in ({"q": "cabinet@example.invalid"}, {"sort": "paid"}):
+        first = client.get(url, {"festival": festival.pk, **extra})
+        second = client.get(url, {"festival": festival.pk, "p": 2, **extra})
+        assert first.context["money_width"] > 100
+        assert first.context["money_width"] == second.context["money_width"]
 
 
 def test_answer_table_empty_result_shows_reset_with_selected_festival(

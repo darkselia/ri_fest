@@ -485,6 +485,9 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
     def answers_view(self, request):
         if not self.has_view_or_change_permission(request):
             raise PermissionDenied
+        export_mode = request.GET.get("export", "")
+        if export_mode and export_mode not in ("all", "filtered"):
+            raise SuspiciousOperation("Неизвестный режим выгрузки.")
         festivals = selectable_festivals(request.user)
         selected = request.GET.get("festival", "")
         if selected and not selected.isdecimal():
@@ -505,7 +508,6 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 for item in festivals
             ],
         )
-        export_mode = request.GET.get("export", "")
         params = request.GET
         if export_mode == "all":
             params = request.GET.copy()
@@ -523,7 +525,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             else ([], [], {}, None)
         )
         if export_mode:
-            if export_mode not in ("all", "filtered") or not festival:
+            if not festival:
                 raise SuspiciousOperation("Неизвестный режим выгрузки.")
             allowed = {key for key, _ in FIXED_COLUMNS} | {
                 f"field_{field.pk}" for field in columns
@@ -649,7 +651,9 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 return "descending" if ordering[0].startswith("-") else "ascending"
             return ""
 
-        if database_page is not None:
+        if database_page is not None and hasattr(database_page, "money_values"):
+            money_values = database_page.money_values
+        elif database_page is not None:
             extrema = database_page.paginator.object_list.aggregate(
                 min_total=Min("registry_total"),
                 max_total=Max("registry_total"),

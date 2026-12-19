@@ -1,16 +1,50 @@
 """Prepare organizer answer rows and filters for a single festival."""
 
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import SuspiciousOperation
 from django.core.paginator import Paginator
+from django.db.models import F, Prefetch, prefetch_related_objects
 
 from billing.registry import annotate_registry
 from festivals.services import get_effective_status
 
 from .models import Application, ApplicationAnswer, ApplicationServiceSelection
+
+
+def paginate_filtered_rows(rows, requested_page):
+    try:
+        number = int(requested_page)
+    except (TypeError, ValueError):
+        number = 1
+    selected = []
+    last = deque(maxlen=10)
+    extrema = [None] * 6
+    count = 0
+    for count, row in enumerate(rows, start=1):
+        if number > 0 and (count - 1) // 10 + 1 == number:
+            selected.append(row)
+        last.append(row)
+        app = row["application"]
+        for index, value in enumerate(
+            (app.registry_total, app.paid_amount, app.registry_balance)
+        ):
+            if value is None:
+                continue
+            low, high = index * 2, index * 2 + 1
+            extrema[low] = value if extrema[low] is None else min(extrema[low], value)
+            extrema[high] = (
+                value if extrema[high] is None else max(extrema[high], value)
+            )
+    page = Paginator(range(count), 10).get_page(requested_page)
+    if page.number != number:
+        remaining = count - (page.number - 1) * 10
+        selected = list(last)[-remaining:] if remaining else []
+    page.object_list = selected
+    page.money_values = [value for value in extrema if value is not None]
+    return selected, page
 
 
 def prepare_answer_table(
@@ -140,14 +174,56 @@ def prepare_answer_table(
         raise SuspiciousOperation("Неизвестный столбец сортировки.")
     search = params.get("q", "").casefold().split()
     page = None
+    sql_ordering = (
+        paginate
+        and not stream
+        and ordering
+        and not (search or selections or fee_filters)
+        and all(key in ("total", "paid", "balance") for key in keys)
+    )
+    if sql_ordering:
+        columns_by_key = {
+            "total": "registry_total",
+            "paid": "paid_amount",
+            "balance": "registry_balance",
+        }
+        expressions = []
+        for item, key in zip(ordering, keys, strict=True):
+            expression = F(columns_by_key[key])
+            expressions.append(
+                expression.desc(nulls_last=True)
+                if item.startswith("-")
+                else expression.asc(nulls_last=True)
+            )
+        queryset = queryset.order_by(*expressions, "-updated_at", "-pk")
+    python_ordering = [] if sql_ordering else ordering
     if (
         paginate
         and not stream
-        and not (search or selections or fee_filters or ordering)
+        and not (search or selections or fee_filters or python_ordering)
     ):
         page = Paginator(queryset, 10).get_page(params.get("p"))
 
-    def build_rows(applications):
+    def fee_sort_value(snapshot, locked):
+        fees = (
+            snapshot.get("fees", [])
+            if snapshot
+            else [
+                {"label": field.label, "locked_at": field.pk in locked}
+                for field in fee_fields
+            ]
+        )
+        return tuple(
+            sorted(
+                (fee["label"].casefold(), bool(fee.get("locked_at"))) for fee in fees
+            )
+        )
+
+    def build_rows(applications, *, compact=False):
+        def release(app):
+            if compact:
+                del app.table_answers, app.table_services, app.table_locks
+
         for app in applications:
             snapshot = (
                 app.financial_snapshot
@@ -163,7 +239,10 @@ def prepare_answer_table(
                     if item.get("locked_at")
                 }
                 if snapshot
-                else {lock.field_id for lock in app.fee_locks.all()}
+                else {
+                    lock.field_id
+                    for lock in (app.table_locks if compact else app.fee_locks.all())
+                }
             )
             if any(
                 (f"{field.pk}:yes" in fee_filters) != (field.pk in locked)
@@ -171,8 +250,12 @@ def prepare_answer_table(
                 if (f"{field.pk}:yes" in fee_filters)
                 != (f"{field.pk}:no" in fee_filters)
             ):
+                release(app)
                 continue
-            answers = {answer.field_id: answer.value for answer in app.answers.all()}
+            answers = {
+                answer.field_id: answer.value
+                for answer in (app.table_answers if compact else app.answers.all())
+            }
             services = defaultdict(list)
             if archived and app.financial_snapshot_current and app.financial_snapshot:
                 for option in app.financial_snapshot.get("services", []):
@@ -180,7 +263,9 @@ def prepare_answer_table(
                         (str(option["option_id"]), option["label"])
                     )
             else:
-                for selection in app.service_selections.all():
+                for selection in (
+                    app.table_services if compact else app.service_selections.all()
+                ):
                     services[selection.option.field_id].append(
                         (str(selection.option_id), selection.option.label)
                     )
@@ -223,6 +308,7 @@ def prepare_answer_table(
                     matches = False
                 cells[field.pk] = display
             if not matches:
+                release(app)
                 continue
             if search:
                 owner = app.owner
@@ -236,14 +322,38 @@ def prepare_answer_table(
                     + " ".join(value for values in cells.values() for value in values)
                 )
                 if not all(term in searchable.casefold() for term in search):
+                    release(app)
                     continue
-            yield {"application": app, "cells": cells}
+            row = {"application": app, "cells": cells}
+            if compact and "fees" in keys:
+                row["fee_sort"] = fee_sort_value(snapshot, locked)
+            release(app)
+            yield row
 
-    if stream and not (search or selections or fee_filters or ordering):
+    if stream and not ordering:
         return columns, build_rows(queryset.iterator(chunk_size=200)), selections, None
-    rows = list(build_rows(page if page is not None else queryset))
+    compact = (paginate and page is None) or (stream and bool(ordering))
+    if compact:
+        compact_queryset = queryset.prefetch_related(None).prefetch_related(
+            Prefetch("answers", to_attr="table_answers"),
+            Prefetch(
+                "service_selections",
+                queryset=ApplicationServiceSelection.objects.select_related("option"),
+                to_attr="table_services",
+            ),
+            Prefetch("fee_locks", to_attr="table_locks"),
+        )
+        compact_rows = build_rows(
+            compact_queryset.iterator(chunk_size=500), compact=True
+        )
+        if python_ordering:
+            rows = list(compact_rows)
+        else:
+            rows, page = paginate_filtered_rows(compact_rows, params.get("p"))
+    else:
+        rows = list(build_rows(page if page is not None else queryset))
 
-    if ordering:
+    if python_ordering:
 
         def sort_value(row, key):
             app = row["application"]
@@ -260,35 +370,23 @@ def prepare_answer_table(
                     "balance": app.registry_balance,
                 }[key] or Decimal(0)
             if key == "fees":
+                if "fee_sort" in row:
+                    return row["fee_sort"]
                 locked_ids = {lock.field_id for lock in app.fee_locks.all()}
                 snapshot = (
                     app.financial_snapshot
                     if archived and app.financial_snapshot_current
                     else None
                 )
-                fees = (
-                    snapshot.get("fees", [])
-                    if snapshot
-                    else [
-                        {"label": field.label, "locked_at": field.pk in locked_ids}
-                        for field in app.festival.form_fields.all()
-                        if field.field_type == "datefee" and field.is_active
-                    ]
-                )
-                return tuple(
-                    sorted(
-                        (fee["label"].casefold(), bool(fee.get("locked_at")))
-                        for fee in fees
-                    )
-                )
+                return fee_sort_value(snapshot, locked_ids)
             field_id = int(key[6:])
             field = field_map[str(field_id)]
             values = row["cells"].get(field_id, [])
             if field.field_type == "number":
                 try:
-                    return Decimal(values[0]) if values else Decimal(0)
+                    return (1, Decimal(values[0])) if values else (0, Decimal(0))
                 except InvalidOperation:
-                    return Decimal(0)
+                    return (1, Decimal(0))
             if field.field_type == "date" and values:
                 try:
                     return date.fromisoformat(
@@ -298,7 +396,7 @@ def prepare_answer_table(
                     pass
             return ", ".join(values).casefold()
 
-        for item in reversed(ordering):
+        for item in reversed(python_ordering):
             key = item.lstrip("-")
             rows.sort(
                 key=lambda row: sort_value(row, key), reverse=item.startswith("-")
@@ -308,6 +406,33 @@ def prepare_answer_table(
                 rows.sort(
                     key=lambda row: getattr(row["application"], attribute) is None
                 )
+    if compact and stream:
+
+        def stream_sorted_rows():
+            for start in range(0, len(rows), 200):
+                batch = rows[start : start + 200]
+                rows[start : start + 200] = [None] * len(batch)
+                prefetch_related_objects(
+                    [row["application"] for row in batch],
+                    "answers",
+                    "service_selections__option__field",
+                    "fee_locks__field",
+                    "festival__form_fields",
+                )
+                yield from batch
+
+        return columns, stream_sorted_rows(), selections, None
+    if compact:
+        visible_rows = (
+            rows if page is not None else Paginator(rows, 10).get_page(params.get("p"))
+        )
+        prefetch_related_objects(
+            [row["application"] for row in visible_rows],
+            "answers",
+            "service_selections__option__field",
+            "fee_locks__field",
+            "festival__form_fields",
+        )
     if page is not None:
         page.object_list = rows
     return columns, rows, selections, page
