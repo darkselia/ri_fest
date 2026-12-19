@@ -48,11 +48,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 const current = new URL(window.location.href);
                 const params = new URLSearchParams();
-                for (const name of ["o", "ot"]) {
-                    for (const value of current.searchParams.getAll(name)) {
-                        params.append(name, value);
-                    }
-                }
                 if (festival.value) {
                     params.set(festival.name, festival.value);
                 }
