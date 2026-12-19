@@ -33,7 +33,7 @@ def test_home_connects_discoverable_stylesheet_and_original_brand(client):
     [
         "ri-fest-2027-lodging.xlsx",
         "ri-fest-2027-avatar.png",
-        "ri-fest-2027-avatar_smoll.png",
+        "ri-fest-2027-logo.png",
         "ri-fest-2027-cover.png",
     ],
 )
