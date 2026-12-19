@@ -59,6 +59,12 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     const update = () => {
         const visible = columns.filter(input => input.checked).map(input => input.dataset.columnToggle);
+        const table = root.querySelector(".answer-table__scroll");
+        const empty = root.querySelector("[data-answer-columns-empty]");
+        if (table && empty) {
+            table.hidden = visible.length === 0;
+            empty.hidden = visible.length !== 0;
+        }
         const results = root.querySelector(".answer-table__results");
         if (results) {
             const width = columns.filter(input => input.checked).reduce((sum, input) => sum + Number(input.dataset.columnWidth), 0);
