@@ -8,6 +8,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from applications.models import FeePeriod, FormField, FormOption, ServiceOption
+from content.formats import IMAGE_EXTENSIONS
 from content.models import (
     ContentFile,
     Page,
@@ -15,6 +16,7 @@ from content.models import (
     PageVersion,
     SiteLink,
     SiteSettings,
+    settings_revision,
 )
 from content.storage import delete_content_file
 from festivals.models import Festival, OrganizerTeam
@@ -288,11 +290,11 @@ PAGES = json.loads(r"""[
       {
         "kind": "festival",
         "title": "РИ-фест 2027: Первый ролевой",
-        "text": "<p>22-й Сибирский фестиваль ролевых игр</p><p><a href=\"/account/applications/new/\">Заполнить анкету</a> <a href=\"/info/rules/\">Правила участия</a></p>",
+        "text": "<p>22-й Сибирский фестиваль ролевых игр</p><p><a href=\"/info/rules/\">Правила участия</a></p>",
         "description": "Эко-кемпинг «Солнечный», Красноярск, ул. Лесная, 2",
         "visible": true,
         "image_height": null,
-        "asset": "ri-fest-2027-avatar.png"
+        "asset": "ri-fest-2027-logo.webp"
       },
       {
         "kind": "text",
@@ -452,6 +454,25 @@ class Command(BaseCommand):
         if not options["apply"] or options["dry_run"]:
             return
 
+        with transaction.atomic():
+            site = SiteSettings.objects.select_for_update().filter(pk=1).first()
+            approved_revision = settings_revision(site) if site else None
+        if site is not None:
+            self.stdout.write(
+                "Настройки сайта уже существуют. Будут заменены название, логотип, "
+                "иконка и все ссылки шапки и футера. Остальные файлы не удаляются."
+            )
+            try:
+                answer = input(
+                    "Введите «перезаписать», чтобы продолжить, или нажмите Enter для отмены всего наполнения: "
+                )
+            except (EOFError, KeyboardInterrupt):
+                raise CommandError(
+                    "Начальное наполнение отменено. Данные не изменены."
+                ) from None
+            if answer.strip().casefold() != "перезаписать":
+                raise CommandError("Начальное наполнение отменено. Данные не изменены.")
+
         saved_files = []
         try:
             with transaction.atomic():
@@ -459,6 +480,14 @@ class Command(BaseCommand):
                 if Festival.objects.filter(team=team).exists():
                     raise CommandError(
                         "У команды РИ-феста уже есть фестиваль. Начальное наполнение выполняется только один раз."
+                    )
+                site, created = SiteSettings.objects.select_for_update().get_or_create(
+                    pk=1, defaults={"name": "РИ-фест"}
+                )
+                if (None if created else settings_revision(site)) != approved_revision:
+                    raise CommandError(
+                        "Настройки сайта или ссылки изменились после начала запуска. "
+                        "Наполнение отменено; запустите команду заново и подтвердите актуальные настройки."
                     )
                 festival = Festival.objects.create(
                     team=team,
@@ -471,9 +500,14 @@ class Command(BaseCommand):
 
                 def get_asset(name):
                     if name not in assets:
-                        path = settings.BASE_DIR / "assets" / name
+                        directory = (
+                            "static/brand"
+                            if name.lower().endswith(tuple(IMAGE_EXTENSIONS))
+                            else "assets"
+                        )
+                        path = settings.BASE_DIR / directory / name
                         if not path.is_file():
-                            raise CommandError(f"Не найден файл в assets: {name}")
+                            raise CommandError(f"Не найден файл в {directory}: {name}")
                         asset = ContentFile(name=name, original_name=name)
                         with path.open("rb") as stream:
                             asset.file.save(name, File(stream), save=False)
@@ -523,45 +557,30 @@ class Command(BaseCommand):
                             version=draft, position=position, **block
                         )
 
-                site, created = SiteSettings.objects.get_or_create(
-                    pk=1, defaults={"name": "РИ-фест"}
-                )
-                default_links = {
-                    ("Группа ВКонтакте", "https://vk.ru/ri.fest"),
-                    ("Telegram-чат участников", "https://t.me/+J_oZLtGqPu81OTE6"),
-                    (
-                        "VK-чат участников",
-                        "https://vk.me/join/AZQ1d9T6Byfbg2LPehxencDr",
-                    ),
-                }
-                default_site = (
-                    not site.logo_id
-                    and not site.favicon_id
-                    and set(site.links.values_list("title", "url")) == default_links
-                )
-                if created or default_site:
-                    site.logo = site.favicon = get_asset("ri-fest-2027-avatar.png")
-                    site.save(update_fields=["logo", "favicon"])
-                    site.links.all().delete()
-                    for placement in ("header", "footer"):
-                        for position, (title, slug) in enumerate(NAVIGATION):
-                            SiteLink.objects.create(
-                                settings=site,
-                                placement=placement,
-                                title=title,
-                                page=pages[slug],
-                                position=position,
-                            )
-                    for position, (title, url) in enumerate(
-                        SOCIAL_LINKS, start=len(NAVIGATION)
-                    ):
+                site.name = "РИ-фест"
+                site.logo = get_asset("ri-fest-2027-logo.webp")
+                site.favicon = None
+                site.save(update_fields=["name", "logo", "favicon"])
+                site.links.all().delete()
+                for placement in ("header", "footer"):
+                    for position, (title, slug) in enumerate(NAVIGATION):
                         SiteLink.objects.create(
                             settings=site,
-                            placement="footer",
+                            placement=placement,
                             title=title,
-                            url=url,
+                            page=pages[slug],
                             position=position,
                         )
+                for position, (title, url) in enumerate(
+                    SOCIAL_LINKS, start=len(NAVIGATION)
+                ):
+                    SiteLink.objects.create(
+                        settings=site,
+                        placement="footer",
+                        title=title,
+                        url=url,
+                        position=position,
+                    )
         except Exception:
             for storage, name in saved_files:
                 delete_content_file(storage, name)
