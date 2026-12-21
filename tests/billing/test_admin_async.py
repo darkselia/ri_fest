@@ -81,6 +81,16 @@ def test_async_payment_does_not_hide_external_answer_change(
     )
     assert result.status_code == 409
     assert app.answers.get().value == "Ответ другого организатора"
+    repeated = client.post(
+        url,
+        {
+            "version": result.context["version"],
+            "_save": "1",
+            f"field_{field.pk}": "Устаревшая правка",
+        },
+    )
+    assert repeated.status_code == 409
+    assert app.answers.get().value == "Ответ другого организатора"
     app.refresh_from_db()
     assert app.paid_amount == Decimal("500.25")
 

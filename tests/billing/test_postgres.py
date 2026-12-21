@@ -4,8 +4,10 @@ from threading import Barrier, Event
 from uuid import uuid4
 
 import pytest
+from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, close_old_connections, connection, transaction
+from django.urls import reverse
 
 from applications.models import (
     Application,
@@ -88,6 +90,64 @@ def test_concurrent_replay_applies_operation_once(billing_case):
     app = billing_case[3]
     app.refresh_from_db()
     assert app.paid_amount == Decimal("500.10")
+    assert app.payment_audit.count() == PaymentOperation.objects.count() == 1
+
+
+def test_refresh_during_uncommitted_payment_keeps_safe_retry(client, billing_case):
+    actor, _, festival, app, _ = billing_case
+    client.force_login(actor)
+    url = reverse("admin:applications_application_change", args=[app.pk])
+    token = client.get(url).context["payment_version"]
+    operation_id = signing.loads(token, salt="billing.admin")["operation_id"]
+    written, release = Event(), Event()
+
+    def delayed_commit():
+        close_old_connections()
+        try:
+            with transaction.atomic():
+                change_paid_amount(
+                    festival_id=festival.pk,
+                    application_id=app.pk,
+                    actor=actor,
+                    action="add",
+                    amount="500",
+                    operation_id=operation_id,
+                )
+                written.set()
+                assert release.wait(timeout=15)
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(delayed_commit)
+        try:
+            assert written.wait(timeout=15)
+            response = client.get(
+                url,
+                {"payment_status": "1"},
+                HTTP_ACCEPT="application/json",
+                HTTP_X_PAYMENT_VERSION=token,
+            )
+            assert response.status_code == 200
+            assert response.json()["operation_status"] == "pending"
+            assert response.json()["payment_version"] == token
+        finally:
+            release.set()
+        future.result(timeout=15)
+    repeat = client.post(
+        url,
+        {
+            "action": "payment",
+            "payment_action": "add",
+            "amount": "500",
+            "payment_version": token,
+        },
+        HTTP_ACCEPT="application/json",
+    )
+    assert repeat.status_code == 200
+    assert "уже выполнена" in repeat.json()["message"]
+    app.refresh_from_db()
+    assert app.paid_amount == 500
     assert app.payment_audit.count() == PaymentOperation.objects.count() == 1
 
 

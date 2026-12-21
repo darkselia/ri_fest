@@ -172,6 +172,129 @@ def test_refresh_before_delayed_payment_keeps_operation_id(client, billing_case)
     )
 
 
+@pytest.mark.parametrize(
+    "action,confirmation",
+    [
+        ("add", "Прибавлено 100,00 ₽"),
+        ("subtract", "Вычтено 100,00 ₽"),
+        ("set", "Внесённая сумма установлена: 100,00 ₽"),
+    ],
+)
+def test_refresh_reports_the_specific_completed_operation(
+    client, billing_case, action, confirmation
+):
+    actor, _, _, application, _ = billing_case
+    Application.objects.filter(pk=application.pk).update(paid_amount=Decimal("1000"))
+    client.force_login(actor)
+    url = reverse("admin:applications_application_change", args=[application.pk])
+    token = client.get(url).context["payment_version"]
+    payload = {
+        "action": "payment",
+        "payment_action": action,
+        "amount": "100",
+        "payment_version": token,
+    }
+    initial = client.post(url, payload, **JSON)
+    assert initial.status_code == 200
+    assert confirmation in initial.json()["message"]
+    pay(billing_case, uuid4(), amount="20")
+    response = client.get(
+        url, {"payment_status": "1"}, HTTP_X_PAYMENT_VERSION=token, **JSON
+    )
+    assert response.status_code == 200
+    assert response.json()["operation_status"] == "completed"
+    assert response.json()["operation_action"] == action
+    assert response.json()["operation_amount"] == "100,00"
+    assert confirmation in response.json()["message"]
+    assert response.json()["payment_version"] != token
+    assert PaymentOperation.objects.count() == 2
+
+
+def test_refresh_pending_keeps_entire_signed_version_after_other_payment(
+    client, billing_case
+):
+    actor, _, _, application, _ = billing_case
+    client.force_login(actor)
+    url = reverse("admin:applications_application_change", args=[application.pk])
+    original = client.get(url).context["payment_version"]
+    pay(billing_case, uuid4())
+    response = client.get(
+        url, {"payment_status": "1"}, HTTP_X_PAYMENT_VERSION=original, **JSON
+    )
+    assert response.json()["operation_status"] == "pending"
+    assert response.json()["payment_version"] == original
+
+
+def test_refresh_rejects_invalid_and_foreign_signed_versions(
+    client, billing_case, django_user_model
+):
+    actor, _, festival, application, _ = billing_case
+    other_actor = django_user_model.objects.create_superuser(
+        "other-operation@example.invalid"
+    )
+    client.force_login(actor)
+    url = reverse("admin:applications_application_change", args=[application.pk])
+    version = client.get(url).context["payment_version"]
+    other_id = uuid4()
+    change_paid_amount(
+        festival_id=festival.pk,
+        application_id=application.pk,
+        actor=other_actor,
+        action="add",
+        amount="333",
+        operation_id=other_id,
+    )
+    snapshot = signing.loads(version, salt="billing.admin")
+    foreign = signing.dumps({**snapshot, "actor": other_actor.pk}, salt="billing.admin")
+    for token in ("invalid", foreign):
+        response = client.get(
+            url, {"payment_status": "1"}, HTTP_X_PAYMENT_VERSION=token, **JSON
+        )
+        assert response.status_code == 409
+        assert "operation_action" not in response.json()
+        assert "operation_amount" not in response.json()
+    same_actor_foreign_operation = signing.dumps(
+        {**snapshot, "operation_id": str(other_id)}, salt="billing.admin"
+    )
+    response = client.get(
+        url,
+        {"payment_status": "1"},
+        HTTP_X_PAYMENT_VERSION=same_actor_foreign_operation,
+        **JSON,
+    )
+    assert response.json()["operation_status"] == "pending"
+    assert "operation_amount" not in response.json()
+
+
+def test_refresh_can_confirm_old_signed_payment(client, billing_case):
+    actor, _, _, application, _ = billing_case
+    client.force_login(actor)
+    url = reverse("admin:applications_application_change", args=[application.pk])
+    token = client.get(url).context["payment_version"]
+    snapshot = signing.loads(token, salt="billing.admin")
+    assert (
+        client.post(
+            url,
+            {
+                "action": "payment",
+                "payment_action": "add",
+                "amount": "100",
+                "payment_version": token,
+            },
+            **JSON,
+        ).status_code
+        == 200
+    )
+    with patch("django.core.signing.time.time", return_value=100):
+        old_token = signing.dumps(snapshot, salt="billing.admin")
+    response = client.get(
+        url, {"payment_status": "1"}, HTTP_X_PAYMENT_VERSION=old_token, **JSON
+    )
+    assert response.status_code == 200
+    assert response.json()["operation_status"] == "completed"
+    assert response.json()["operation_amount"] == "100,00"
+
+
 def test_non_js_payment_replay_is_idempotent(client, billing_case):
     actor, _, _, application, _ = billing_case
     client.force_login(actor)

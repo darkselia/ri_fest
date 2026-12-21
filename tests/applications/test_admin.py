@@ -1,11 +1,12 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from applications.models import Application, ServiceOption
+from applications.models import Application, ApplicationAnswer, FormField, ServiceOption
 from applications.schema import schema_revision
 from applications.services import (
     application_form,
@@ -16,6 +17,166 @@ from applications.services import (
 )
 
 pytestmark = pytest.mark.django_db
+
+
+def test_conflict_response_cannot_authorize_stale_answers(
+    client, cabinet, django_user_model, monkeypatch
+):
+    owner, _, festival, field, _, _ = cabinet
+    second_field = FormField.objects.create(
+        festival=festival, field_type="text", label="Комментарий"
+    )
+    staff = django_user_model.objects.create_superuser(
+        "conflict@example.invalid", "synthetic-password"
+    )
+    app = Application.objects.create(owner=owner, festival=festival, status="active")
+    ApplicationAnswer.objects.create(application=app, field=field, value="Начальный")
+    client.force_login(staff)
+    second_client = Client()
+    second_staff = django_user_model.objects.create_superuser(
+        "other-conflict@example.invalid", "synthetic-password"
+    )
+    second_client.force_login(second_staff)
+    url = reverse("admin:applications_application_change", args=[app.pk])
+    first_version = client.get(url).context["version"]
+    second_version = second_client.get(url).context["version"]
+    monkeypatch.setattr(
+        "django.utils.timezone.now", lambda: app.updated_at + timedelta(seconds=1)
+    )
+    assert (
+        client.post(
+            url, {"version": first_version, f"field_{field.pk}": "Новый"}
+        ).status_code
+        == 302
+    )
+    stale_data = {
+        "version": second_version,
+        f"field_{field.pk}": "Начальный",
+        f"field_{second_field.pk}": "Моя правка",
+    }
+    conflict = second_client.post(url, stale_data)
+    assert conflict.status_code == 409
+    assert f'name="version" value="{second_version}"' in conflict.text
+    assert (
+        conflict.context["preview_form"][f"field_{second_field.pk}"].value()
+        == "Моя правка"
+    )
+    assert "Открыть актуальную анкету в новой вкладке" in conflict.text
+    stale_data["version"] = conflict.context["version"]
+    assert second_client.post(url, stale_data).status_code == 409
+    assert app.answers.get(field=field).value == "Новый"
+
+
+@pytest.mark.parametrize("restoring", [False, True])
+def test_schema_conflict_keeps_version_and_removed_answer(
+    client, cabinet, django_user_model, restoring
+):
+    owner, _, festival, field, price, option = cabinet
+    removed = FormField.objects.create(
+        festival=festival, field_type="text", label="Дополнительный вопрос"
+    )
+    ServiceOption.objects.create(field=price, label="Другая услуга", price=0)
+    staff = django_user_model.objects.create_superuser(
+        "schema-conflict@example.invalid", "synthetic-password"
+    )
+    app = Application.objects.create(
+        owner=owner, festival=festival, status="withdrawn" if restoring else "active"
+    )
+    client.force_login(staff)
+    url = reverse("admin:applications_application_change", args=[app.pk])
+    version = client.get(url, {"restore": "1"} if restoring else {}).context["version"]
+    removed.is_active = False
+    removed.save()
+    option.is_active = False
+    option.save()
+    data = {
+        "version": version,
+        f"field_{field.pk}": "Ответ",
+        f"field_{removed.pk}": "Ответ на удалённый вопрос",
+        f"field_{price.pk}": str(option.pk),
+    }
+    if restoring:
+        data["action"] = "restore"
+    conflict = client.post(url, data)
+    assert conflict.status_code == 409
+    assert "Ответ на удалённый вопрос" in conflict.text
+    assert "Ночь" in conflict.text
+    assert conflict.context["version"] == version
+    data["version"] = conflict.context["version"]
+    assert client.post(url, data).status_code == 409
+    app.refresh_from_db()
+    assert app.status == ("withdrawn" if restoring else "active")
+    assert not app.answers.exists()
+
+
+def test_new_application_schema_conflict_keeps_submitted_values(
+    client, cabinet, django_user_model
+):
+    owner, _, festival, field, _, _ = cabinet
+    staff = django_user_model.objects.create_superuser(
+        "add-schema@example.invalid", "synthetic-password"
+    )
+    client.force_login(staff)
+    url = reverse("admin:applications_application_add")
+    response = client.get(url, {"festival": festival.pk, "owner": owner.pk})
+    version = response.context["version"]
+    field.label = "Изменённый вопрос"
+    field.save()
+    data = {"version": version, f"field_{field.pk}": "Мой ответ"}
+    conflict = client.post(url, data)
+    assert conflict.status_code == 409
+    assert "Мой ответ" in conflict.text
+    assert "Открыть актуальную анкету в новой вкладке" in conflict.text
+    data["version"] = conflict.context["version"]
+    assert client.post(url, data).status_code == 409
+    assert not Application.objects.exists()
+
+
+def test_expired_or_invalid_version_keeps_submitted_answer(
+    client, cabinet, django_user_model
+):
+    owner, _, festival, field, _, _ = cabinet
+    staff = django_user_model.objects.create_superuser(
+        "invalid-version@example.invalid", "synthetic-password"
+    )
+    app = Application.objects.create(owner=owner, festival=festival, status="active")
+    client.force_login(staff)
+    url = reverse("admin:applications_application_change", args=[app.pk])
+    data = {"version": "invalid", f"field_{field.pk}": "Введённый ответ"}
+    response = client.post(url, data)
+    assert response.status_code == 409
+    assert response.context["version"] == "invalid"
+    assert (
+        response.context["preview_form"][f"field_{field.pk}"].value()
+        == "Введённый ответ"
+    )
+    assert client.post(url, data).status_code == 409
+    assert not app.answers.exists()
+
+
+def test_restore_conflict_cannot_reuse_a_new_version(
+    client, cabinet, django_user_model, monkeypatch
+):
+    owner, _, festival, field, _, _ = cabinet
+    staff = django_user_model.objects.create_superuser(
+        "restore-conflict@example.invalid", "synthetic-password"
+    )
+    app = Application.objects.create(owner=owner, festival=festival, status="withdrawn")
+    client.force_login(staff)
+    url = reverse("admin:applications_application_change", args=[app.pk])
+    version = client.get(url, {"restore": "1"}).context["version"]
+    monkeypatch.setattr(
+        "django.utils.timezone.now", lambda: app.updated_at + timedelta(seconds=1)
+    )
+    app.save(update_fields=["updated_at"])
+    data = {"version": version, "action": "restore", f"field_{field.pk}": "Ответ"}
+    conflict = client.post(url, data)
+    assert conflict.status_code == 409
+    assert "?restore=1" in conflict.text
+    data["version"] = conflict.context["version"]
+    assert client.post(url, data).status_code == 409
+    app.refresh_from_db()
+    assert app.status == "withdrawn" and not app.answers.exists()
 
 
 def test_restore_preserves_answers_and_multiple_services(
