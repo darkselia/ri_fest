@@ -6,11 +6,14 @@
     const panel = payment.closest("[data-payment-panel]");
     const notice = payment.querySelector("[data-payment-status]");
     const refresh = payment.querySelector("[data-payment-refresh]");
+    const retry = payment.querySelector("[data-payment-retry]");
     const amount = payment.elements.amount;
     const answerVersion = document.querySelector("[data-application-form] input[name='version']");
     let canChange = true;
+    let pendingRequest = null;
     const show = messages => window.adminFinance.show(notice, messages);
     const send = async (url, options) => {
+        const retrying = options.method === "POST" && window.adminFinance.blocked;
         if (!window.adminFinance.begin("payment")) return;
         let uncertain = false;
         try {
@@ -21,6 +24,15 @@
             if (!Array.isArray(data.errors) || typeof data.can_change_payment !== "boolean") {
                 throw new Error("Invalid payment response");
             }
+            if (response.ok && options.method === "GET" &&
+                !["pending", "completed"].includes(data.operation_status)) {
+                throw new Error("Invalid operation status");
+            }
+            if (response.ok && options.method === "GET" &&
+                ((data.operation_status === "pending" && data.payment_version !== options.headers["X-Payment-Version"]) ||
+                    (data.operation_status === "completed" && typeof data.message !== "string"))) {
+                throw new Error("Invalid operation result");
+            }
             const snapshotResult = document.querySelector("[data-snapshot-result]");
             if (data.amount_display !== undefined && snapshotResult &&
                 (!['due', 'overpaid', 'settled'].includes(data.balance_state) ||
@@ -29,7 +41,9 @@
             }
             if (data.amount_display !== undefined) {
                 panel.querySelector("[data-payment-amount]").textContent = data.amount_display;
-                payment.elements.payment_version.value = data.payment_version;
+                if ((response.ok && !data.errors.length) || (options.method === "POST" && !retrying)) {
+                    payment.elements.payment_version.value = data.payment_version;
+                }
                 const balance = document.querySelector("[data-balance]");
                 if (balance && data.paid_kopecks !== undefined) {
                     balance.dataset.paidKopecks = data.paid_kopecks;
@@ -52,18 +66,37 @@
                 data.warning,
                 !canChange && "Изменение оплаты этой анкеты недоступно."
             ]);
-            if (response.ok && !data.errors.length && options.method === "POST") amount.value = "";
-            if (response.ok && options.method === "GET") {
+            if (options.method === "POST") {
+                if (retrying && canChange && (!response.ok || data.errors.length)) {
+                    uncertain = true;
+                    show([...data.errors, "Результат первоначальной операции всё ещё неизвестен. Проверьте оплату ещё раз."]);
+                } else {
+                    pendingRequest = null;
+                    if (response.ok && !data.errors.length) amount.value = "";
+                }
+            } else if (response.ok && data.operation_status === "pending") {
+                uncertain = true;
                 show([
+                    "Результат операции пока неизвестен. Она ещё может завершиться.",
+                    pendingRequest ? "Проверьте оплату ещё раз или повторите ту же операцию." : "Проверьте оплату ещё раз."
+                ]);
+            } else if (response.ok && data.operation_status === "completed") {
+                pendingRequest = null;
+                amount.value = "";
+                show([
+                    data.message,
                     "Актуальная оплата загружена.",
                     answerVersion && "Перед сохранением ответов проверьте, не изменились ли данные анкеты в другом окне.",
                     !canChange && "Изменение оплаты этой анкеты недоступно."
                 ]);
+            } else if (canChange) {
+                uncertain = true;
             }
         } catch {
             uncertain = true;
             show(["Не удалось подтвердить результат. Обновите оплату перед повторной операцией: изменение могло уже сохраниться."]);
         } finally {
+            payment.dataset.canRetry = String(Boolean(pendingRequest));
             window.adminFinance.end(uncertain, "payment");
             if (!uncertain && canChange) amount.focus({
                 preventScroll: true
@@ -76,6 +109,7 @@
         const data = new FormData(payment);
         data.set("payment_action", event.submitter?.value || "set");
         if (answerVersion) data.set("answers_version", answerVersion.value);
+        pendingRequest = data;
         send(endpoint, {
             method: "POST",
             body: data
@@ -89,6 +123,13 @@
             headers: {
                 "X-Payment-Version": payment.elements.payment_version.value
             }
+        });
+    });
+    retry?.addEventListener("click", () => {
+        if (!pendingRequest) return;
+        send(endpoint, {
+            method: "POST",
+            body: pendingRequest
         });
     });
 })();

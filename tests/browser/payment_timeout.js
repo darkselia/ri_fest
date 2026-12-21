@@ -10,6 +10,7 @@ async page => {
                 <button type="submit" value="add">Прибавить</button>
                 <div data-payment-status></div>
                 <button type="button" data-payment-refresh hidden>Обновить оплату</button>
+                <button type="button" data-payment-retry hidden>Повторить операцию</button>
             </form>
         </div>
     `);
@@ -23,25 +24,38 @@ async page => {
                 json: {
                     amount_display: '0,00',
                     paid_kopecks: '0',
-                    balance_display: 'Полностью оплачено',
-                    payment_version: 'same-operation-token',
+                    payment_version: 'original-token',
+                    operation_status: 'pending',
                     can_change_payment: true,
                     errors: []
                 }
             });
         } else if (++posts === 1) {
             await route.abort('timedout');
+        } else if (posts === 2) {
+            await route.fulfill({
+                status: 409,
+                json: {
+                    amount_display: '0,00',
+                    paid_kopecks: '0',
+                    payment_version: 'unsafe-new-token',
+                    can_change_payment: true,
+                    errors: ['Подтверждение устарело.']
+                }
+            });
         } else {
-            if (!request.postData().includes('same-operation-token')) throw new Error('Operation token was lost');
+            const body = request.postData();
+            if (!body.includes('original-token') || !body.includes('100') || !body.includes('add')) {
+                throw new Error('Retry changed the original operation');
+            }
             await route.fulfill({
                 json: {
                     amount_display: '100,00',
                     paid_kopecks: '10000',
-                    balance_display: 'Полностью оплачено',
                     payment_version: 'next-token',
                     can_change_payment: true,
                     errors: [],
-                    message: 'Эта операция уже выполнена. Показана актуальная оплата.'
+                    message: 'Прибавлено 100,00 ₽.'
                 }
             });
         }
@@ -60,12 +74,16 @@ async page => {
     });
     if (!await form.locator('button[type=submit]').isDisabled()) throw new Error('Payment remained enabled after timeout');
     await form.locator('[data-payment-refresh]').click();
-    await form.locator('[data-payment-refresh]').waitFor({
-        state: 'hidden'
-    });
-    if (refreshToken !== 'original-token') throw new Error('Refresh did not send the original operation token');
-    await form.locator('button[type=submit]').click();
-    await page.waitForFunction(() => document.querySelector('[data-payment-status]').textContent.includes('уже выполнена'));
+    await page.waitForFunction(() => document.querySelector('[data-payment-status]').textContent.includes('пока неизвестен'));
+    if (refreshToken !== 'original-token') throw new Error('Refresh did not send the original token');
+    if (!await form.locator('button[type=submit]').isDisabled()) throw new Error('Pending operation allowed a new payment');
+    await form.locator('[data-payment-retry]').click();
+    await page.waitForFunction(() => document.querySelector('[data-payment-status]').textContent.includes('всё ещё неизвестен'));
+    if (!await form.locator('button[type=submit]').isDisabled()) throw new Error('Rejected retry allowed a new payment');
+    if (await form.locator('[name=payment_version]').inputValue() !== 'original-token') throw new Error('Rejected retry replaced the original token');
+    await form.locator('[data-payment-retry]').click();
+    await page.waitForFunction(() => document.querySelector('[data-payment-status]').textContent.includes('Прибавлено 100,00'));
+    if (await form.locator('[name=amount]').inputValue() !== '') throw new Error('Completed amount was not cleared');
     if (!(await page.locator('[data-payment-amount]').textContent()).includes('100')) throw new Error('Current payment not shown');
-    return 'PASS: timeout, refresh token, repeat and updated payment';
+    return 'PASS: timeout, pending status, rejected retry, safe retry and confirmed payment';
 }

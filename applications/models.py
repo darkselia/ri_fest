@@ -308,6 +308,9 @@ class Application(models.Model):
 class ApplicationCreation(models.Model):
     key = models.UUIDField(primary_key=True, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE, related_name="+"
+    )
     festival = models.ForeignKey("festivals.Festival", on_delete=models.CASCADE)
     application = models.OneToOneField(
         Application, null=True, on_delete=models.SET_NULL

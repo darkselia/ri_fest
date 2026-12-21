@@ -126,6 +126,8 @@ async page => {
         amount_display: '100,00',
         paid_kopecks: '10000',
         payment_version: 'payment-after-refresh',
+        operation_status: 'completed',
+        message: 'Прибавлено 5,00 ₽.',
         can_change_payment: true,
         errors: []
     }));

@@ -57,6 +57,18 @@
             {% if error %}
                 {% include "components/notice.html" with text=error style="form" error=True only %}
             {% endif %}
+            {% if answer_conflict %}
+                <p class="application-form__note">
+                    Скопируйте введённые ответы и перенесите их в актуальную анкету.
+                    <a href="{% if original %}{% url 'admin:applications_application_change' original.pk %}{% if restoring %}?restore=1{% endif %}{% else %}{% url 'admin:applications_application_add' %}?festival={{ festival.pk }}&amp;owner={{ owner.pk }}{% endif %}" target="_blank" rel="noopener" class="font-semibold underline">Открыть актуальную анкету в новой вкладке</a>.
+                </p>
+                {% if removed_answers %}
+                    <p>Другие введённые ответы:</p>
+                    <ul>
+                        {% for field, values in removed_answers %}<li>{{ field }}: {{ values|join:", " }}</li>{% endfor %}
+                    </ul>
+                {% endif %}
+            {% endif %}
             {% if restoring %}
                 <p class="application-form__note">
                     Проверьте ответы и нажмите «Восстановить». Анкета станет активной,
@@ -77,7 +89,7 @@
 {% block field_sets %}
     <details class="admin-panel p-4 application-form admin-disclosure"
              data-application-form
-             {% if not original or restoring or preview_form.errors %}open{% endif %}>
+             {% if not original or restoring or preview_form.errors or answer_conflict %}open{% endif %}>
         <summary class="admin-disclosure__summary"><span class="font-semibold">Анкета</span></summary>
         <div class="admin-disclosure__content">
             <input type="hidden" name="version" value="{{ version }}">

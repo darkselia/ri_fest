@@ -9,8 +9,10 @@
         payment?.setAttribute("aria-busy", String(busy === "payment"));
         fees?.setAttribute("aria-busy", String(busy === "fees"));
         const paymentRefresh = payment?.querySelector("[data-payment-refresh]");
+        const paymentRetry = payment?.querySelector("[data-payment-retry]");
         const feeRefresh = fees?.querySelector("[data-fee-refresh]");
         if (paymentRefresh) paymentRefresh.hidden = uncertain !== "payment";
+        if (paymentRetry) paymentRetry.hidden = uncertain !== "payment" || payment.dataset.canRetry !== "true";
         if (feeRefresh) feeRefresh.hidden = uncertain !== "fees";
         document.querySelectorAll(
             "[data-payment-form] input:not([type='hidden']), [data-payment-form] button, " +
@@ -18,7 +20,7 @@
             "button[form='application_form']"
         ).forEach(control => {
             if (!original.has(control)) original.set(control, control.disabled);
-            const refreshOwner = control.matches("[data-payment-refresh]") ? "payment" :
+            const refreshOwner = control.matches("[data-payment-refresh], [data-payment-retry]") ? "payment" :
                 control.matches("[data-fee-refresh]") ? "fees" : null;
             const readonly = control.closest("[data-payment-form]")?.dataset.readonly === "true";
             control.disabled = original.get(control) || readonly || Boolean(busy) ||

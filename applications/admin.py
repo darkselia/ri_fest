@@ -1,5 +1,5 @@
 from itertools import chain
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django import forms
 from django.contrib import admin, messages
@@ -75,6 +75,7 @@ from .models import (
 )
 from .schema import schema_revision
 from .services import (
+    ApplicationAlreadyCreated,
     application_form,
     application_form_context,
     restore_organizer_application,
@@ -1014,20 +1015,20 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             pk=pk,
         )
 
-    def payment_version(self, request, obj, *, operation_id=None):
+    def payment_version(self, request, obj):
         return signing.dumps(
             {
                 "actor": request.user.pk,
                 "application": obj.pk,
                 "festival": obj.festival_id,
                 "audit_id": obj.payment_audit_id,
-                "operation_id": operation_id or str(uuid4()),
+                "operation_id": str(uuid4()),
             },
             salt="billing.admin",
         )
 
     def payment_response(
-        self, request, obj, form, *, status=200, operation_id=None, **result
+        self, request, obj, form, *, status=200, payment_version=None, **result
     ):
         current = self.payment_object(request, obj.pk)
         totals = calc_application_total(current)
@@ -1046,9 +1047,8 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                     for part in (balance["label"], balance["amount_display"])
                     if part
                 ),
-                "payment_version": self.payment_version(
-                    request, current, operation_id=operation_id
-                ),
+                "payment_version": payment_version
+                or self.payment_version(request, current),
                 "can_change_payment": self.can_change_payment(request, current),
                 "errors": financial_form_errors(form),
                 **result,
@@ -1056,24 +1056,39 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             status=status,
         )
 
+    @staticmethod
+    def payment_message(action, amount):
+        amount_display = number_format(amount, decimal_pos=2, force_grouping=True)
+        return {
+            "add": f"Прибавлено {amount_display} ₽.",
+            "subtract": f"Вычтено {amount_display} ₽.",
+            "set": f"Внесённая сумма установлена: {amount_display} ₽.",
+        }[action]
+
     def payment_view(self, request, obj):
         json_request = "application/json" in request.headers.get("Accept", "")
         form = PaymentForm(request.POST if request.method == "POST" else None)
         if request.method == "GET":
-            operation_id = None
-            try:
-                snapshot = signing.loads(
-                    request.headers.get("X-Payment-Version", ""), salt="billing.admin"
+            token = request.headers.get("X-Payment-Version")
+            if not token:
+                return self.payment_response(request, obj, form)
+            if not self.can_change_payment(request, obj):
+                return self.payment_response(
+                    request,
+                    obj,
+                    form,
+                    status=403,
+                    errors=["Изменение оплаты этой анкеты недоступно."],
                 )
+            try:
+                snapshot = signing.loads(token, salt="billing.admin")
                 if (
-                    snapshot["actor"] == request.user.pk
-                    and snapshot["application"] == obj.pk
-                    and snapshot["festival"] == obj.festival_id
-                    and not PaymentOperation.objects.filter(
-                        pk=snapshot["operation_id"], actor=request.user, application=obj
-                    ).exists()
+                    snapshot["actor"] != request.user.pk
+                    or snapshot["application"] != obj.pk
+                    or snapshot["festival"] != obj.festival_id
                 ):
-                    operation_id = snapshot["operation_id"]
+                    raise signing.BadSignature
+                operation_id = UUID(str(snapshot["operation_id"]))
             except (
                 signing.BadSignature,
                 TypeError,
@@ -1081,8 +1096,37 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 ValueError,
                 ValidationError,
             ):
-                pass
-            return self.payment_response(request, obj, form, operation_id=operation_id)
+                return self.payment_response(
+                    request,
+                    obj,
+                    form,
+                    status=409,
+                    errors=[
+                        "Не удалось подтвердить операцию. Откройте анкету заново и проверьте оплату."
+                    ],
+                )
+            operation = PaymentOperation.objects.filter(
+                pk=operation_id, actor=request.user, application=obj
+            ).first()
+            if operation is None:
+                return self.payment_response(
+                    request,
+                    obj,
+                    form,
+                    payment_version=token,
+                    operation_status="pending",
+                )
+            return self.payment_response(
+                request,
+                obj,
+                form,
+                operation_status="completed",
+                operation_action=operation.action,
+                operation_amount=number_format(
+                    operation.amount, decimal_pos=2, force_grouping=True
+                ),
+                message=self.payment_message(operation.action, operation.amount),
+            )
         if not self.can_change_payment(request, obj):
             if json_request:
                 return JsonResponse(
@@ -1117,13 +1161,11 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                     expected_audit_id=snapshot["audit_id"],
                     operation_id=snapshot["operation_id"],
                 )
-                message = (
-                    "Эта операция уже выполнена. Показана актуальная оплата."
-                    if change.replayed
-                    else "Изменения оплаты сохранены."
-                    if change.changed
-                    else "Сумма не изменилась."
+                message = self.payment_message(
+                    request.POST.get("payment_action"), form.cleaned_data["amount"]
                 )
+                if change.replayed:
+                    message = f"Эта операция уже выполнена. {message}"
                 if json_request:
                     answer_version, stale = advance_financial_answer_version(
                         answers, change, replayed=change.replayed
@@ -1317,10 +1359,21 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                     owner = get_object_or_404(
                         get_user_model(), pk=snapshot["owner"], is_active=True
                     )
+                    if not snapshot.get("creation_id"):
+                        raise signing.BadSignature
             except (signing.BadSignature, TypeError, KeyError):
                 error, status = "Подтверждение устарело. Откройте форму заново.", 409
         form = (
-            application_form(festival, obj, require_complete=True) if festival else None
+            application_form(
+                festival,
+                obj,
+                data=request.POST
+                if error and request.POST.get("action") != "withdraw"
+                else None,
+                require_complete=True,
+            )
+            if festival
+            else None
         )
         restoring = bool(
             obj
@@ -1383,6 +1436,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                         owner_id=owner.pk,
                         revision=snapshot["revision"],
                         expected_updated_at=snapshot["updated_at"],
+                        creation_id=snapshot["creation_id"] if obj is None else None,
                     )
                 if form.is_valid():
                     if obj:
@@ -1403,6 +1457,18 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                     )
                     return redirect("admin:applications_application_change", saved.pk)
                 status = 409 if form.non_field_errors() else 200
+            except ApplicationAlreadyCreated as result:
+                created = (
+                    self.get_queryset(request).filter(pk=result.application_id).first()
+                )
+                if created is None or not self.has_view_or_change_permission(
+                    request, created
+                ):
+                    raise PermissionDenied from None
+                messages.info(
+                    request, "Эта форма уже сохранена. Открыта созданная ранее анкета."
+                )
+                return redirect("admin:applications_application_change", created.pk)
             except (ValidationError, PermissionDenied) as exc:
                 error, status = (
                     " ".join(exc.messages)
@@ -1469,22 +1535,26 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             if not editable:
                 for field in form.fields.values():
                     field.disabled = True
-        version = (
-            signing.dumps(
+        version = ""
+        if request.method == "POST" and request.POST.get("action") not in (
+            "payment",
+            "withdraw",
+        ):
+            version = request.POST.get("version", "")
+        elif festival:
+            version = signing.dumps(
                 {
                     "actor": request.user.pk,
                     "application": obj.pk if obj else None,
                     "festival": festival.pk,
                     "owner": owner.pk if owner else None,
+                    "creation_id": str(uuid4()) if obj is None else None,
                     "updated_at": obj.updated_at.isoformat() if obj else None,
                     "revision": schema_revision(festival),
                     "restoring": restoring,
                 },
                 salt="applications.admin",
             )
-            if festival
-            else ""
-        )
         if request.method == "GET" and request.GET.get("confirm") == "withdraw":
             if obj is None or not self.has_change_permission(request, obj):
                 raise PermissionDenied
@@ -1496,6 +1566,54 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             and obj
         ):
             return self.withdrawal_confirmation(request, obj, version, notice=error)
+        answer_conflict = (
+            status == 409
+            and festival is not None
+            and request.method == "POST"
+            and request.POST.get("action") not in ("payment", "withdraw")
+        )
+        submitted_fields = {}
+        if answer_conflict and form:
+            for key in request.POST:
+                if not key.startswith("field_"):
+                    continue
+                values = request.POST.getlist(key)
+                field = form.fields.get(key)
+                if (
+                    not editable
+                    or field is None
+                    or (
+                        isinstance(field, forms.ChoiceField)
+                        and any(
+                            value and not field.valid_value(value) for value in values
+                        )
+                    )
+                ):
+                    submitted_fields[key] = values
+        removed_answers = []
+        if submitted_fields:
+            fields = {
+                f"field_{field.pk}": field
+                for field in festival.form_fields.prefetch_related(
+                    "options", "service_options"
+                )
+            }
+            for key, values in submitted_fields.items():
+                field = fields.get(key)
+                if field and field.field_type in (
+                    "single",
+                    "multi",
+                    "service",
+                    "service1",
+                ):
+                    options = (
+                        field.service_options.all()
+                        if field.field_type in ("service", "service1")
+                        else field.options.all()
+                    )
+                    labels = {str(option.pk): option.label for option in options}
+                    values = [labels.get(value, value) for value in values]
+                removed_answers.append((field.label if field else key, values))
         return TemplateResponse(
             request,
             "admin/applications/edit.html",
@@ -1531,6 +1649,8 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 "editable": editable,
                 "version": version,
                 "error": error,
+                "answer_conflict": answer_conflict,
+                "removed_answers": removed_answers,
                 "payment_form": payment_form,
                 "can_change_payment": self.can_change_payment(request, obj),
                 "payment_version": self.payment_version(request, obj) if obj else "",

@@ -326,7 +326,7 @@ def _save_application(
     from .schema import export_schema, schema_revision
 
     if creation_id is not None:
-        if application_id is not None or organizer:
+        if application_id is not None:
             raise ValidationError(
                 "Идентификатор создания применим только к новой анкете."
             )
@@ -404,14 +404,18 @@ def _save_application(
             # The festival lock serializes attempts from the same signed form.
             receipt = ApplicationCreation.objects.filter(pk=creation_id).first()
             if receipt is not None:
-                if receipt.owner_id != current.pk or receipt.festival_id != festival.pk:
+                if (
+                    receipt.owner_id != current.pk
+                    or receipt.festival_id != festival.pk
+                    or (receipt.actor_id or receipt.owner_id) != actor.pk
+                ):
                     raise PermissionDenied
                 if receipt.application_id is None:
                     raise ValidationError(
                         "Созданная этой формой анкета уже удалена. Откройте новую форму."
                     )
                 if not Application.objects.filter(
-                    pk=receipt.application_id, owner=current
+                    pk=receipt.application_id, owner=current, festival=festival
                 ).exists():
                     raise PermissionDenied
                 raise ApplicationAlreadyCreated(receipt.application_id)
@@ -554,6 +558,7 @@ def _save_application(
             ApplicationCreation.objects.create(
                 key=creation_id,
                 owner=current,
+                actor=actor,
                 festival=festival,
                 application=application,
             )
@@ -671,6 +676,7 @@ def save_organizer_application(
     application_id=None,
     revision=None,
     expected_updated_at=None,
+    creation_id=None,
 ):
     return _save_application(
         actor=actor,
@@ -680,6 +686,7 @@ def save_organizer_application(
         application_id=application_id,
         revision=revision,
         expected_updated_at=expected_updated_at,
+        creation_id=creation_id,
         organizer=True,
         require_complete=True,
         submit=True,
