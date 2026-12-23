@@ -2,6 +2,8 @@
 {% load static %}
 {% block extrahead %}
     {{ block.super }}
+    <link rel="stylesheet" href="{% static 'shared/password-visibility.css' %}">
+    <script src="{% static 'shared/password-visibility.js' %}" defer></script>
     <link rel="stylesheet" href="{% static 'shared/application_form.css' %}">
     <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
     <script src="{% static 'admin/admin_sidebar.js' %}"></script>
