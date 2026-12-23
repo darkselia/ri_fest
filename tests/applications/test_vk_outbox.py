@@ -132,3 +132,106 @@ def test_vk_and_email_notification_fields_match(cabinet, settings, event_type):
     button = send.call_args.kwargs["keyboard"]["buttons"][0][0]["action"]
     assert button["label"] == "Открыть анкету"
     assert button["link"] in email.body
+
+
+def test_personal_reminder_is_deduplicated_and_checks_dates(cabinet, settings):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from notifications.personal import (
+        personal_delivery_allowed,
+        queue_festival_reminders,
+    )
+
+    settings.SITE_URL = "http://localhost:8081"
+    owner, _, festival, _, _, _ = cabinet
+    owner.email_verified_at = timezone.now()
+    owner.save(update_fields=["email_verified_at"])
+    for _ in range(2):
+        festival.applications.create(owner=owner, status="active", was_submitted=True)
+    NotificationSubscription.objects.create(
+        user=owner, event_type="festival_soon", channel="email"
+    )
+    moment = timezone.now().replace(hour=4) + timedelta(days=20)
+    queue_festival_reminders(moment)
+    queue_festival_reminders(moment)
+    delivery = NotificationDelivery.objects.get(event__event_type="festival_soon")
+    assert personal_delivery_allowed(delivery, moment)
+    assert "До фестиваля осталась неделя" in build_email([delivery]).subject
+    festival.start_date += timedelta(days=1)
+    festival.save(update_fields=["start_date"])
+    delivery.refresh_from_db()
+    assert not personal_delivery_allowed(delivery, moment)
+
+
+@pytest.mark.parametrize("channel", ["email", "vk"])
+def test_template_change_notifies_only_when_new_errors_need_attention(
+    cabinet, settings, monkeypatch, channel
+):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from applications.models import FormField
+    from applications.schema import export_schema
+    from notifications.personal import queue_schema_changes, schema_subscriber_errors
+
+    settings.SITE_URL = "http://localhost:8081"
+    owner, actor, festival, field, price, option = cabinet
+    owner.email_verified_at = timezone.now()
+    owner.save(update_fields=["email_verified_at"])
+    app, _ = save_application(
+        actor=owner,
+        festival_id=festival.pk,
+        data={f"field_{field.pk}": "Участник", f"field_{price.pk}": [str(option.pk)]},
+        submit=True,
+    )
+    settings.VK_GROUP_ID = 123
+    settings.VK_COMMUNITY_TOKEN = "test-token"
+    VKIdentity.objects.create(user=owner, vk_user_id=456)
+    monkeypatch.setattr("notifications.vk.send_message", lambda *args, **kwargs: (1, 1))
+    NotificationSubscription.objects.create(
+        user=owner, event_type="form_changed", channel=channel
+    )
+    previous = schema_subscriber_errors(festival, export_schema(festival))
+    queue_schema_changes(previous, festival, actor, export_schema(festival))
+    assert not NotificationDelivery.objects.filter(
+        event__event_type="form_changed"
+    ).exists()
+
+    FormField.objects.create(
+        festival=festival, field_type="text", label="Город", is_required=True
+    )
+    queue_schema_changes(previous, festival, actor, export_schema(festival))
+    first_edit = timezone.now()
+    process_notification_outbox()
+    outdated = NotificationDelivery.objects.get(event__event_type="form_changed")
+    assert outdated.status == "pending"
+
+    second_edit = first_edit + timedelta(minutes=20)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: second_edit)
+    rows = export_schema(festival)
+    previous = schema_subscriber_errors(festival, rows)
+    field.label = "Укажите имя участника"
+    field.save(update_fields=["label"])
+    queue_schema_changes(previous, festival, actor, export_schema(festival))
+    outdated.refresh_from_db()
+    assert outdated.status == "skipped"
+
+    early = first_edit + timedelta(minutes=31)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: early)
+    process_notification_outbox()
+    delivery = NotificationDelivery.objects.get(
+        event__event_type="form_changed", status="pending"
+    )
+    assert delivery.dispatch_id is None
+    due = second_edit + timedelta(minutes=30)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: due)
+    process_notification_outbox()
+    delivery.refresh_from_db()
+    assert delivery.status == "sent"
+    assert delivery.recipient == owner
+    message = build_email([delivery])
+    assert "Форма анкеты изменилась. Дополните или исправьте ответы." in message.body
+    assert f"/account/applications/{app.pk}/" in message.body

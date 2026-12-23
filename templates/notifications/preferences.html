@@ -66,18 +66,17 @@
     {% if error %}
         {% include "components/notice.html" with text=error style="site" error=True only %}
     {% endif %}
-    {% if not channels %}<p>Для настройки уведомлений нужен доступный канал доставки.</p>
-    {% elif not tables %}<p>У вас пока нет команд для настройки уведомлений.</p>{% endif %}
+    {% if not channels %}<p>Для настройки уведомлений нужен доступный канал доставки.</p>{% endif %}
     <form method="post" data-notification-preferences>
         {% csrf_token %}
         <input type="hidden" name="snapshot" value="{{ snapshot }}">
         {% if channels %}
             {% for table in tables %}
                 <section class="notification-matrix__team">
-                    <h3>{{ table.team }}</h3>
+                    <h3>{{ table.title }}</h3>
                     <div class="notification-matrix__scroll"
                          role="region"
-                         aria-label="Уведомления: {{ table.team }}"
+                         aria-label="Уведомления: {{ table.title }}"
                          tabindex="0">
                         <table class="notification-matrix__table">
                             <thead>
@@ -96,7 +95,7 @@
                                             <input type="checkbox"
                                                    name="subscriptions"
                                                    value="{{ cell.value }}"
-                                                   aria-label="{{ table.team }}, {{ row.label }}, {{ cell.label }}"
+                                                   aria-label="{{ table.title }}, {{ row.label }}, {{ cell.label }}"
                                                    disabled
                                                    {% if cell.checked %} checked{% endif %}>
                                         </td>

@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
@@ -14,7 +15,7 @@ from accounts.models import VKIdentity
 
 from .access import can_manage_notifications, notification_teams
 from .channels import available_channels, configured_channels
-from .models import NotificationEvent, NotificationSubscription
+from .models import NotificationEvent, NotificationSubscription, PersonalEvent
 from .vk import profile_name
 
 
@@ -67,19 +68,28 @@ def preferences(request):
         user = users.first()
         teams, channels, _, selected, snapshot = _matrix(user)
     tables = []
-    for team in teams:
+    for scope, team, choices in [
+        ("personal", None, PersonalEvent.choices),
+        *((str(team.pk), team, NotificationEvent.Type.choices) for team in teams),
+    ]:
         rows = []
-        for event_type, label in NotificationEvent.Type.choices:
+        for event_type, label in choices:
             cells = [
                 {
-                    "value": f"{team.pk}:{event_type}:{code}",
+                    "value": f"{scope}:{event_type}:{code}",
                     "label": item.label,
-                    "checked": f"{team.pk}:{event_type}:{code}" in selected,
+                    "checked": f"{scope}:{event_type}:{code}" in selected,
                 }
                 for code, item in channels.items()
             ]
             rows.append({"label": label, "cells": cells})
-        tables.append({"team": team, "rows": rows})
+        tables.append(
+            {
+                "team": team,
+                "title": str(team) if team else "О моём участии",
+                "rows": rows,
+            }
+        )
     vk_binding = VKIdentity.objects.filter(user=user).first()
     return render(
         request,
@@ -105,22 +115,30 @@ def preferences(request):
 
 
 def _matrix(user):
-    if user is None or not can_manage_notifications(user):
+    if user is None or not user.is_active:
         raise PermissionDenied
-    teams = list(notification_teams(user))
+    teams = list(notification_teams(user)) if can_manage_notifications(user) else []
     channels = available_channels(user)
     team_ids = sorted(team.pk for team in teams)
     allowed = {
-        f"{team.pk}:{event_type}:{channel}"
-        for team in teams
-        for event_type, _ in NotificationEvent.Type.choices
+        f"{scope}:{event_type}:{channel}"
+        for scope, choices in [
+            ("personal", PersonalEvent.choices),
+            *((str(team.pk), NotificationEvent.Type.choices) for team in teams),
+        ]
+        for event_type, _ in choices
         for channel in channels
     }
     selected = {}
     for pk, team_id, event_type, channel in NotificationSubscription.objects.filter(
-        user=user, team_id__in=team_ids, channel__in=channels
+        Q(team_id__in=team_ids)
+        | Q(team__isnull=True, event_type__in=PersonalEvent.values),
+        user=user,
+        channel__in=channels,
     ).values_list("pk", "team_id", "event_type", "channel"):
-        value = f"{team_id}:{event_type}:{channel}"
+        value = (
+            f"{team_id if team_id is not None else 'personal'}:{event_type}:{channel}"
+        )
         if value in allowed:
             selected[value] = pk
     snapshot = {
@@ -144,7 +162,10 @@ def _save_selection(user, selected, posted):
     NotificationSubscription.objects.bulk_create(
         [
             NotificationSubscription(
-                user=user, team_id=int(team_id), event_type=event_type, channel=channel
+                user=user,
+                team_id=None if team_id == "personal" else int(team_id),
+                event_type=event_type,
+                channel=channel,
             )
             for team_id, event_type, channel in (
                 value.split(":", 2) for value in posted - selected.keys()

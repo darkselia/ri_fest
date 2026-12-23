@@ -91,6 +91,23 @@ def application_form(
     return form
 
 
+def saved_answer_errors(application, *, festival=None, schema_rows=None):
+    festival = festival or application.festival
+    saved = application_form(festival, application, schema_rows=schema_rows)
+    checked = application_form(
+        festival,
+        application,
+        data=saved.initial,
+        require_complete=True,
+        schema_rows=schema_rows,
+    )
+    return frozenset(
+        (field, message)
+        for field, errors in checked.errors.items()
+        for message in errors
+    )
+
+
 def application_form_context(form, application=None):
     """Prepare displayed subtotals and saved hidden services for both interfaces."""
     from billing.calculator import calc_application_total, payment_balance

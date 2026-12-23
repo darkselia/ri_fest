@@ -406,6 +406,11 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 60,
         "options": {"expires": 60},
     },
+    "enqueue-festival-reminders": {
+        "task": "notifications.tasks.enqueue_festival_reminders",
+        "schedule": 600,
+        "options": {"expires": 600},
+    },
     "sync-festival-states": {
         "task": "festivals.tasks.synchronize_festivals",
         "schedule": FESTIVAL_SYNC_INTERVAL_SECONDS,

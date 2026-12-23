@@ -1,13 +1,29 @@
 from applications.models import Application
 from content.email import email_message
 
-from .models import NotificationEvent
-from .presentation import describe_application_event
+from .models import NotificationEvent, PersonalEvent
+from .presentation import describe_application_event, describe_personal_event
 
 
 def build_email(deliveries, *, dispatch_id=None):
     first = deliveries[0]
     event = first.event
+    if event.event_type in PersonalEvent.values:
+        title, details, festival, url, _ = describe_personal_event(event)
+        return email_message(
+            f"{title} · {festival}",
+            f"{title}\nФестиваль: {festival}\n{details}\n\nОткрыть анкету: {url}",
+            first.recipient.email,
+            title=title,
+            subtitle=festival,
+            url=url,
+            button="Открыть анкету",
+            template="emails/participant_notification.html",
+            data={"details": details},
+            headers={"Message-ID": f"<notification-{dispatch_id}@ri-fest.local>"}
+            if dispatch_id is not None
+            else None,
+        )
     app = event.application
     event_type = event.event_type
     types = NotificationEvent.Type

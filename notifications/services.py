@@ -13,6 +13,7 @@ from .models import (
     NotificationDelivery,
     NotificationEvent,
     NotificationSubscription,
+    PersonalEvent,
 )
 
 
@@ -20,8 +21,10 @@ def notification_delay():
     return timedelta(seconds=settings.NOTIFICATION_UPDATE_DELAY_SECONDS)
 
 
-def activation_email_ready_at(delivery):
-    if delivery.channel == "email" and delivery.event.event_type in ACTIVATION_EVENTS:
+def delivery_ready_at(delivery):
+    if delivery.event.event_type == PersonalEvent.FORM_CHANGED or (
+        delivery.channel == "email" and delivery.event.event_type in ACTIVATION_EVENTS
+    ):
         return delivery.event.created_at + notification_delay()
     return None
 

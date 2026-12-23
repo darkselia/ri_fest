@@ -45,8 +45,8 @@ def test_single_team_and_permissions(client, organizer, django_user_model):
     assert client.post(url, {"action": "teams"}).status_code == 409
     member = django_user_model.objects.create_user("member@example.invalid", "password")
     client.force_login(member)
-    assert client.get(url).status_code == 403
-    assert client.post(url, {"action": "clear_channels"}).status_code == 403
+    assert client.get(url).status_code == 200
+    assert client.post(url, {"action": "clear_channels"}).status_code == 409
 
 
 def test_superuser_without_teams_can_manage_notifications(
@@ -68,9 +68,9 @@ def test_superuser_without_teams_can_manage_notifications(
     assert "Подключённые каналы" in response.content.decode()
     assert "Группа А" in response.content.decode()
     assert '<div id="notification-empty">' in response.text
-    assert {table["team"].pk for table in response.context["tables"]} == {
-        team.pk for team in teams
-    }
+    assert {
+        table["team"].pk for table in response.context["tables"] if table["team"]
+    } == {team.pk for team in teams}
     response = client.post(
         url,
         {
@@ -155,7 +155,9 @@ def test_team_selection_and_stale_membership(client, organizer, monkeypatch, set
     snapshot = client.get(url).context["snapshot"]
     organizer.groups.remove(group)
     response = client.get(url)
-    assert [table["team"].pk for table in response.context["tables"]] == [other]
+    assert [
+        table["team"].pk for table in response.context["tables"] if table["team"]
+    ] == [other]
     current_token = response.context["snapshot"]
     assert (
         client.post(
@@ -316,7 +318,9 @@ def test_stale_tab_shows_current_selection_and_preserves_unchanged_rows(
     assert "Настройки уже изменились" in conflict.text
     assert {
         cell["value"]
-        for row in conflict.context["tables"][0]["rows"]
+        for row in next(table for table in conflict.context["tables"] if table["team"])[
+            "rows"
+        ]
         for cell in row["cells"]
         if cell["checked"]
     } == set(selection)
@@ -355,3 +359,47 @@ def test_get_preferences_does_not_wait_for_user_lock(
     with ThreadPoolExecutor(max_workers=1) as executor, transaction.atomic():
         django_user_model.objects.select_for_update().get(pk=organizer.pk)
         assert executor.submit(read).result(timeout=10) == 200
+
+
+def test_member_can_save_only_the_two_personal_types(
+    client, django_user_model, settings
+):
+    settings.SITE_URL = "http://localhost:8081"
+    user = django_user_model.objects.create_user(
+        "member-subscriptions@example.invalid",
+        "synthetic-password",
+        email_verified_at=timezone.now(),
+    )
+    client.force_login(user)
+    url = reverse("notifications:preferences")
+    page = client.get(url)
+    assert page.status_code == 200
+    assert [row["label"] for row in page.context["tables"][0]["rows"]] == [
+        "Фестиваль скоро начнётся",
+        "Форма анкеты изменилась",
+    ]
+    assert len(page.context["tables"]) == 1
+    snapshot = page.context["snapshot"]
+    assert (
+        client.post(
+            url, {"snapshot": snapshot, "subscriptions": ["personal:updated:email"]}
+        ).status_code
+        == 409
+    )
+    selected = ["personal:festival_soon:email", "personal:form_changed:email"]
+    assert (
+        client.post(
+            url,
+            {"snapshot": snapshot, "subscriptions": selected},
+            HTTP_ACCEPT="application/json",
+        ).status_code
+        == 200
+    )
+    assert set(
+        NotificationSubscription.objects.filter(user=user, team=None).values_list(
+            "event_type", flat=True
+        )
+    ) == {
+        "festival_soon",
+        "form_changed",
+    }

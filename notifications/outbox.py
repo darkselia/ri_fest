@@ -16,8 +16,9 @@ from .models import (
     NotificationDispatch,
     NotificationEvent,
     NotificationSubscription,
+    PersonalEvent,
 )
-from .services import activation_email_ready_at, notification_delay
+from .services import delivery_ready_at, notification_delay
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,14 @@ def prepare_dispatches(now, limit=100):
         .exclude(
             channel="email",
             event__event_type__in=ACTIVATION_EVENTS,
+            event__created_at__gt=now - delay,
+        )
+        .exclude(
+            event__event_type=PersonalEvent.FORM_CHANGED,
+            event__application__festival__status="draft",
+        )
+        .exclude(
+            event__event_type=PersonalEvent.FORM_CHANGED,
             event__created_at__gt=now - delay,
         )
         .order_by("event__created_at", "pk")
@@ -110,6 +119,19 @@ def allowed(delivery):
     app = event.application
     festival = app.festival
     user = delivery.recipient
+    if event.event_type in PersonalEvent.values:
+        from .personal import personal_delivery_allowed
+
+        return (
+            delivery.channel in available_channels(user)
+            and (
+                delivery.channel != "vk"
+                or VKIdentity.objects.filter(
+                    pk=delivery.vk_identity_id, user=user
+                ).exists()
+            )
+            and personal_delivery_allowed(delivery)
+        )
     return bool(
         festival.team_id
         and user.is_active
@@ -177,7 +199,7 @@ def process_dispatch(dispatch_id, now):
         )
         # A dispatch prepared before the waiting rule was enabled can still be pending.
         if deliveries:
-            ready_at = activation_email_ready_at(deliveries[0])
+            ready_at = delivery_ready_at(deliveries[0])
             if ready_at is not None and ready_at > now:
                 dispatch.next_attempt_at = ready_at
                 dispatch.save(update_fields=["next_attempt_at"])

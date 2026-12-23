@@ -434,12 +434,24 @@ def save_festival(festival_id, *, actor, changes, at=None, confirmation=None):
                     confirmation, festival, applications, actor, "save", changes, now
                 )
         if prepared_schema is not None:
-            from applications.schema import write_schema
+            from applications.schema import export_schema, write_schema
+            from notifications.personal import (
+                queue_schema_changes,
+                schema_subscriber_errors,
+            )
 
+            previous_rows = export_schema(festival) if festival.pk else []
+            previous_errors = (
+                schema_subscriber_errors(festival, previous_rows) if festival.pk else []
+            )
             if festival.pk is None:
                 candidate.save()
                 festival.pk = candidate.pk
             write_schema(festival, prepared_schema, actor)
+            if previous_errors:
+                updated_rows = export_schema(festival)
+                if previous_rows != updated_rows:
+                    queue_schema_changes(previous_errors, festival, actor, updated_rows)
         if candidate.status == Festival.Status.ARCHIVED:
             _archive_applications(candidate, applications, now, evaluated_at=now)
         candidate.save()

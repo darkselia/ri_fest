@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from applications.models import Application
 
-from .models import NotificationEvent
+from .models import NotificationEvent, PersonalEvent
 
 
 @dataclass(frozen=True)
@@ -79,4 +79,28 @@ def describe_application_event(deliveries):
         changed_fields=changed_fields or "Нет сведений об изменённых вопросах",
         url=settings.SITE_URL
         + reverse("admin:applications_application_change", args=[app.pk]),
+    )
+
+
+def describe_personal_event(event):
+    app = event.application
+    festival = app.festival
+    title = PersonalEvent(event.event_type).label
+    if event.event_type == PersonalEvent.FESTIVAL_SOON:
+        title = (
+            "Фестиваль начинается завтра"
+            if event.changes["days"] == 1
+            else "До фестиваля осталась неделя"
+        )
+        details = f"Фестиваль пройдёт с {festival.start_date:%d.%m.%Y} по {festival.end_date:%d.%m.%Y}."
+        emoji = "🎉"
+    else:
+        details = "Форма анкеты изменилась. Дополните или исправьте ответы."
+        emoji = "✏️"
+    return (
+        title,
+        details,
+        festival.name,
+        settings.SITE_URL + reverse("applications:detail", args=[app.pk]),
+        emoji,
     )

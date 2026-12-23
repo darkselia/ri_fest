@@ -31,6 +31,7 @@ from .services import (
     can_submit_application,
     delete_application,
     save_application,
+    saved_answer_errors,
     schema_errors,
     withdraw_application,
 )
@@ -231,17 +232,11 @@ def dashboard_context(user, params):
                 ]
         card["needs_attention"] = False
         if application.status == "active" and not card["archived"]:
-            saved = application_form(
-                festival, application, schema_rows=rows_for(festival)
+            card["needs_attention"] = bool(
+                saved_answer_errors(
+                    application, festival=festival, schema_rows=rows_for(festival)
+                )
             )
-            checked = application_form(
-                festival,
-                application,
-                data=saved.initial,
-                require_complete=True,
-                schema_rows=rows_for(festival),
-            )
-            card["needs_attention"] = not checked.is_valid()
             if card["needs_attention"]:
                 card["attention_message"] = (
                     "Форма анкеты изменилась. Дополните или исправьте ответы."
