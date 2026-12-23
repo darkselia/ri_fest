@@ -9,17 +9,17 @@
             <h2 id="channels-title">Подключённые каналы</h2>
             <div>
                 {% for code, channel in channels.items %}
-                    <div class="notification-preferences__channel">
-                        <div><strong>{{ channel.label }}</strong>{% if code == "email" %}
-                            <p>{{ email_address }}</p>{% endif %}</div>
-                    {% include "components/status_badge.html" with label="Подключено" variant="success" only %}
-                </div>
-{% empty %}
-    {% if not email_unverified %}
-        <p>
-            Доступных каналов пока нет. Когда появится возможность подключения, она будет показана
-            здесь.</p>{% endif %}
+                    {% if code != "vk" %}
+                        <div class="notification-preferences__channel">
+                            <div><strong>{{ channel.label }}</strong>{% if code == "email" %}
+                                <p>{{ email_address }}</p>{% endif %}</div>
+                        {% include "components/status_badge.html" with label="Подключено" variant="success" only %}
+                    </div>
+                {% endif %}
 {% endfor %}
+{% if not channels and not email_unverified and not vk_binding and not vk_configured %}
+    <p>Доступных каналов пока нет.</p>
+{% endif %}
 {% if email_unverified %}
     <div class="notification-preferences__channel">
         <div>
@@ -29,11 +29,33 @@
         <a class="button button__outlined" href="{% url 'accounts:profile' %}">Подтвердить email</a>
     </div>
 {% endif %}
+{% if vk_configured or vk_binding %}
+    <div class="notification-preferences__channel">
+        <div><strong>ВКонтакте</strong>{% if vk_binding %}<p><a href="https://vk.com/id{{ vk_binding.vk_user_id }}"
+                                                                target="_blank"
+                                                                rel="noopener">{{ vk_profile_name }}</a></p>{% endif %}</div>
+        {% if vk_binding %}
+            {% if "vk" in channels %}
+                {% include "components/status_badge.html" with label="Подключено" variant="success" only %}
+            {% else %}
+                <p class="field-help">Профиль привязан. Доставка через ВКонтакте сейчас недоступна.</p>
+            {% endif %}
+        {% else %}
+            <a class="button button__outlined" href="{% url 'accounts:profile' %}#account-vk-title">Привязать профиль ВКонтакте</a>
+        {% endif %}
+    </div>
+{% endif %}
 </div>
 </section>
 <section class="notification-matrix" aria-labelledby="matrix-title">
     <h2 id="matrix-title">Настройки уведомлений</h2>
-    <p>Выберите уведомления и подключённые каналы для каждой группы. Не забудьте сохранить изменения.</p>
+    {% if channels and tables %}
+        <p>Изменения сохраняются автоматически.</p>
+        <noscript><p>Включите JavaScript, чтобы менять настройки уведомлений.</p></noscript>
+        <p class="field-help" role="status" data-notification-save-status hidden></p>
+        <a href="{% url 'notifications:preferences' %}" data-notification-reload hidden>Обновить настройки</a>
+        <button type="button" class="button button__outlined" data-notification-retry hidden>Повторить сохранение</button>
+    {% endif %}
     {% if channels and tables %}
         <div id="notification-empty"{% if has_selection %} hidden{% endif %}>
             <div class="site-messages">
@@ -44,8 +66,9 @@
     {% if error %}
         {% include "components/notice.html" with text=error style="site" error=True only %}
     {% endif %}
-    {% if not channels %}<p>Подключите канал, чтобы выбрать уведомления для каждой группы.</p>{% endif %}
-    <form method="post">
+    {% if not channels %}<p>Для настройки уведомлений нужен доступный канал доставки.</p>
+    {% elif not tables %}<p>У вас пока нет команд для настройки уведомлений.</p>{% endif %}
+    <form method="post" data-notification-preferences>
         {% csrf_token %}
         <input type="hidden" name="snapshot" value="{{ snapshot }}">
         {% if channels %}
@@ -74,6 +97,7 @@
                                                    name="subscriptions"
                                                    value="{{ cell.value }}"
                                                    aria-label="{{ table.team }}, {{ row.label }}, {{ cell.label }}"
+                                                   disabled
                                                    {% if cell.checked %} checked{% endif %}>
                                         </td>
                                 {% endfor %}
@@ -84,9 +108,6 @@
             </div>
             </section>
         {% endfor %}
-    {% endif %}
-    {% if channels and tables %}
-        <button class="button notification-matrix__save" type="submit">Сохранить настройки</button>
     {% endif %}
 </form>
 </section>

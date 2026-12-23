@@ -17,7 +17,7 @@ from content.email import email_message, site_email_context
 from festivals.models import Festival
 from festivals.services import get_effective_status, synchronize_locked_festival
 
-from .models import User
+from .models import User, VKAttempt, VKIdentity
 
 logger = logging.getLogger(__name__)
 VERIFICATION_SALT = "accounts.email-verification"
@@ -30,7 +30,40 @@ class AccountDeletionConflict(ValidationError):
     pass
 
 
-def delete_account(user_id, *, actor, password):
+def vk_confirmation(request, purpose):
+    grant = request.session.get(f"vk_confirmation_{purpose}")
+    if not grant:
+        return None
+    return request.session.session_key, *grant
+
+
+def confirmed_vk_attempt(user, purpose, confirmation, *, lock=False):
+    if not confirmation or user.has_usable_password():
+        return None
+    session_key, attempt_id, identity_id = confirmation
+    identity = VKIdentity.objects.filter(pk=identity_id, user=user).values("vk_user_id")
+    attempts = VKAttempt.objects.select_for_update() if lock else VKAttempt.objects
+    return attempts.filter(
+        pk=attempt_id,
+        session_key=session_key,
+        user=user,
+        purpose=purpose,
+        vk_user_id=identity[:1],
+        confirmed_at__isnull=False,
+        consumed_at__isnull=True,
+        expires_at__gt=timezone.now(),
+    ).first()
+
+
+def consume_vk_confirmation(user, purpose, confirmation):
+    attempt = confirmed_vk_attempt(user, purpose, confirmation, lock=True)
+    if attempt is None:
+        raise PermissionDenied
+    attempt.consumed_at = timezone.now()
+    attempt.save(update_fields=["consumed_at"])
+
+
+def delete_account(user_id, *, actor, password, confirmation=None):
     festival_ids = set(
         Application.objects.filter(owner_id=user_id).values_list(
             "festival_id", flat=True
@@ -59,7 +92,9 @@ def delete_account(user_id, *, actor, password):
             and current_actor.has_perm("accounts.delete_user")
         ):
             raise PermissionDenied
-        if not current_actor.check_password(password):
+        if confirmation and current_actor.pk == target.pk:
+            consume_vk_confirmation(current_actor, "delete", confirmation)
+        elif not current_actor.check_password(password):
             raise ValidationError({"current_password": "Текущий пароль неверен."})
         now = timezone.now()
         for festival in festivals.values():
@@ -217,14 +252,16 @@ def confirm_email(token):
         return user
 
 
-def change_email(user_id, new_email, password):
+def change_email(user_id, new_email, password, *, confirmation=None):
     new_email = User.objects.normalize_email(new_email)
     try:
         with transaction.atomic():
             user = User.objects.select_for_update().get(pk=user_id)
             if not user.is_active:
                 raise PermissionDenied
-            if not user.check_password(password):
+            if confirmation:
+                consume_vk_confirmation(user, "email", confirmation)
+            elif not user.check_password(password):
                 raise ValidationError({"current_password": "Текущий пароль неверен."})
             if new_email == user.email:
                 return user, "unchanged"

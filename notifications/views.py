@@ -1,16 +1,21 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
+from accounts.models import VKIdentity
+
 from .access import can_manage_notifications, notification_teams
 from .channels import available_channels, configured_channels
 from .models import NotificationEvent, NotificationSubscription
+from .vk import profile_name
 
 
 @never_cache
@@ -20,6 +25,7 @@ def preferences(request):
     users = get_user_model().objects.filter(pk=request.user.pk)
     error = ""
     if request.method == "POST":
+        wants_json = request.headers.get("Accept") == "application/json"
         with transaction.atomic():
             user = users.select_for_update().first()
             teams, channels, allowed, selected, snapshot = _matrix(user)
@@ -32,14 +38,28 @@ def preferences(request):
             posted = set(request.POST.getlist("subscriptions"))
             scope_matches = isinstance(previous, dict) and all(
                 previous.get(key) == snapshot[key]
-                for key in ("user", "teams", "channels")
+                for key in ("user", "teams", "channels", "vk_identity")
             )
             if not scope_matches or not posted <= allowed:
                 error = "Состав групп или каналов изменился. Проверьте показанные настройки и повторите выбор."
-            elif previous.get("selected") != snapshot["selected"]:
+            elif (
+                previous.get("selected") != snapshot["selected"]
+                and posted != selected.keys()
+            ):
                 error = "Настройки уже изменились. Здесь показаны сохранённые значения. Проверьте их и повторите выбор."
             else:
                 _save_selection(user, selected, posted)
+                if wants_json:
+                    _, _, _, _, snapshot = _matrix(user)
+                    return JsonResponse(
+                        {
+                            "snapshot": signing.dumps(
+                                snapshot, salt="notifications.matrix"
+                            )
+                        }
+                    )
+        if error and wants_json:
+            return JsonResponse({"error": error}, status=409)
         if not error:
             messages.success(request, "Настройки уведомлений сохранены.")
             return redirect("notifications:preferences")
@@ -60,6 +80,7 @@ def preferences(request):
             ]
             rows.append({"label": label, "cells": cells})
         tables.append({"team": team, "rows": rows})
+    vk_binding = VKIdentity.objects.filter(user=user).first()
     return render(
         request,
         "notifications/preferences.html",
@@ -73,6 +94,11 @@ def preferences(request):
             "email_unverified": "email" in configured_channels()
             and not user.email_verified_at,
             "email_address": user.email,
+            "vk_configured": bool(settings.VK_GROUP_ID and settings.VK_COMMUNITY_TOKEN),
+            "vk_binding": vk_binding,
+            "vk_profile_name": profile_name(vk_binding.vk_user_id)
+            if vk_binding
+            else "",
         },
         status=409 if error else 200,
     )
@@ -102,6 +128,9 @@ def _matrix(user):
         "teams": team_ids,
         "channels": sorted(channels),
         "selected": sorted(selected),
+        "vk_identity": VKIdentity.objects.filter(user=user)
+        .values_list("pk", flat=True)
+        .first(),
     }
     return teams, channels, allowed, selected, snapshot
 

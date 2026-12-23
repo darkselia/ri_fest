@@ -1,0 +1,92 @@
+{% extends "layouts/auth.html" %}
+{% load l10n static %}
+{% block auth_content %}
+    <div class="vk-confirmation">
+        {% if not expired %}
+            <div data-vk-active>
+                <div class="vk-confirmation__meta">
+                    <p>Номер запроса <strong>{{ attempt.code }}</strong></p>
+                    <p data-vk-timer hidden>Срок токена <strong data-vk-countdown></strong></p>
+                </div>
+                <p>Откройте чат, нажмите «Запросить вход» в меню и подтвердите действие в ответе бота.</p>
+                <div class="vk-confirmation__actions">
+                    <a class="button vk-confirmation__link"
+                       href="{{ vk_url }}"
+                       target="_blank"
+                       rel="noopener">
+                        <span class="vk-confirmation__brand" aria-hidden="true">VK</span>
+                        Перейти по ссылке
+                        <span class="site-material-symbol" aria-hidden="true">open_in_new</span>
+                    </a>
+                    <button class="button button__outlined vk-confirmation__copy"
+                            type="button"
+                            data-copy="{{ vk_url }}"
+                            aria-label="Скопировать ссылку"
+                            title="Скопировать ссылку">
+                        <span class="site-material-symbol" aria-hidden="true">content_copy</span>
+                    </button>
+                </div>
+                <div class="vk-confirmation__fallback">
+                    <p>Если меню в чате пустое, отправьте боту любое сообщение. Если кнопка подтверждения всё ещё не
+                        появилась, отправьте строку ниже.</p>
+                    <div class="vk-confirmation__message">
+                        <code>{{ fallback }}</code>
+                        <button class="button button__plain vk-confirmation__copy"
+                                type="button"
+                                data-copy="{{ fallback }}"
+                                aria-label="Скопировать сообщение"
+                                title="Скопировать сообщение">
+                            <span class="site-material-symbol"
+                                  aria-hidden="true">content_copy</span>
+                        </button>
+                    </div>
+                </div>
+                <p class="vk-confirmation__feedback"
+                   role="status"
+                   data-copy-status
+                   hidden></p>
+                <form method="post"
+                      action="{{ finish_url }}"
+                      data-vk-wait
+                      data-confirmed-message="{{ confirmed_message }}"
+                      data-status-url="{{ status_url }}"
+                      data-remaining-seconds="{{ remaining_seconds|unlocalize }}">
+                    {% csrf_token %}
+                    <p class="vk-confirmation__feedback" role="status" data-vk-status hidden></p>
+                    <noscript>
+                        <button type="submit" class="button">Продолжить после подтверждения</button>
+                    </noscript>
+                </form>
+            </div>
+        {% endif %}
+        <div data-vk-expired{% if not expired %} hidden{% endif %}>
+            <div class="vk-confirmation__expired" role="alert">
+                <div class="site-material-symbol" aria-hidden="true">schedule</div>
+                <div><strong>Время ожидания
+                    истекло.</strong><span>Создайте новый запрос для подтверждения в ВКонтакте.</span></div>
+            </div>
+            {% if retry_purpose %}
+                {% include "accounts/vk_start.html" with vk_purpose=retry_purpose vk_label="Начать заново" %}
+            {% endif %}
+        </div>
+    </div>
+    {% if not expired %}
+        <script src="{% static 'accounts/vk_wait.js' %}" defer></script>
+    {% endif %}
+{% endblock %}
+{% block auth_links %}
+    {% if attempt.purpose == "notification" %}
+        <a class="back-link vk-confirmation__back"
+           href="{% url 'notifications:preferences' %}"><span aria-hidden="true">←</span> К уведомлениям</a>
+    {% elif attempt.purpose == "delete" %}
+        <a class="back-link vk-confirmation__back" href="{% url 'accounts:delete' %}">← К удалению аккаунта</a>
+    {% elif attempt.purpose != "login" and user.is_authenticated %}
+        <a class="back-link vk-confirmation__back"
+           href="{% url 'accounts:profile' %}"><span aria-hidden="true">←</span>
+            К личному кабинету</a>
+    {% else %}
+        <a class="back-link vk-confirmation__back"
+           href="{% url 'accounts:login' %}"><span aria-hidden="true">←</span>
+            Ко входу</a>
+    {% endif %}
+{% endblock %}

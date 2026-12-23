@@ -1,0 +1,5 @@
+<form method="post" action="{% url 'accounts:vk_start' %}" data-vk-start>
+    {% csrf_token %}
+    <input type="hidden" name="purpose" value="{{ vk_purpose }}">
+    <button type="submit" class="button button__outlined">{{ vk_label }}</button>
+</form>

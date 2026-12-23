@@ -16,6 +16,7 @@ from .settings import *  # noqa: E402, F403
 
 DEBUG = False
 SECURE_SSL_REDIRECT = False
+VK_REQUIRE_BOT_READY = False
 CACHES = {
     "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
     "auth": {

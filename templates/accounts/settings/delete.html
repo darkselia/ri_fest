@@ -2,7 +2,13 @@
 {% block account_content %}
     <div class="profile-editor__column">
         <h2>Удаление аккаунта</h2>
-        <p class="account-description">Аккаунт и все личные черновики будут удалены. Активные анкеты будут отозваны, а история отправленных, архивных и отозванных анкет сохранится без привязки к аккаунту и персональных ответов. Для подтверждения введите текущий пароль.</p>
+        <p class="account-description">Аккаунт и все личные черновики будут удалены. Активные анкеты будут отозваны, а история отправленных, архивных и отозванных анкет сохранится без привязки к аккаунту и персональных ответов.</p>
+        {% if vk_can_confirm and not vk_delete_verified %}
+            <p class="field-help">Подтвердите удаление в боте ВКонтакте. Затем вернитесь сюда и нажмите «Удалить аккаунт».</p>
+            {% include "accounts/vk_start.html" with vk_purpose="delete" vk_label="Подтвердить через ВКонтакте" %}
+            <a class="back-link" href="{% url 'accounts:profile' %}">К личным данным</a>
+        {% elif user.has_usable_password or vk_delete_verified %}
+        {% if user.has_usable_password %}<p class="field-help">Для подтверждения введите текущий пароль.</p>{% endif %}
         <form method="post" class="account-form">
             {% csrf_token %}
             {% include "components/forms/account_fields.html" with form=form %}
@@ -11,5 +17,8 @@
                 <a class="button button__outlined" href="{% url 'accounts:profile' %}">Отмена</a>
             </div>
         </form>
+        {% else %}
+            <p class="field-help">Подтверждение удаления сейчас недоступно.</p>
+        {% endif %}
     </div>
 {% endblock %}

@@ -19,10 +19,13 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 from django.views.generic import FormView, TemplateView
 
+from notifications.vk import vk_bot_ready
+
 from .forms import (
     AccountDeletionForm,
     AccountPasswordChangeForm,
     AccountPasswordResetForm,
+    AccountSetPasswordForm,
     EmailAuthenticationForm,
     EmailChangeForm,
     EmailForm,
@@ -38,11 +41,13 @@ from .services import (
     change_email,
     confirm_email,
     confirm_email_change,
+    confirmed_vk_attempt,
     delete_account,
     email_change_user,
     send_email_change_confirmation,
     send_verification_email,
     verification_user,
+    vk_confirmation,
 )
 
 
@@ -51,6 +56,12 @@ class AccountLoginView(RateLimitedMixin, LoginView):
     template_name = "accounts/auth/login.html"
     authentication_form = EmailAuthenticationForm
     redirect_authenticated_user = True
+
+    def get_context_data(self, **kwargs):
+        return {
+            **super().get_context_data(**kwargs),
+            "vk_configured": vk_bot_ready(),
+        }
 
     def get_success_url(self):
         destination = self.get_redirect_url()
@@ -73,6 +84,12 @@ class RegistrationView(RateLimitedMixin, FormView):
         "description": "Укажите email и придумайте пароль.",
         "submit_label": "Зарегистрироваться",
     }
+
+    def get_context_data(self, **kwargs):
+        return {
+            **super().get_context_data(**kwargs),
+            "vk_configured": vk_bot_ready(),
+        }
 
     def dispatch(self, request, *args, **kwargs):
         if request.user.is_authenticated:
@@ -270,6 +287,10 @@ class AccountHomeView(LoginRequiredMixin, TemplateView):
 
 
 def profile_forms(user, active_form, active_name):
+    from notifications.vk import profile_name
+
+    vk_configured = bool(settings.VK_GROUP_ID and settings.VK_COMMUNITY_TOKEN)
+    vk_identity = getattr(user, "vk_identity", None)
     return {
         "form": active_form if active_name == "form" else ProfileForm(instance=user),
         "email_change_form": active_form
@@ -277,8 +298,18 @@ def profile_forms(user, active_form, active_name):
         else EmailChangeForm(user=user),
         "password_form": active_form
         if active_name == "password_form"
-        else AccountPasswordChangeForm(user=user),
+        else (
+            AccountPasswordChangeForm(user=user)
+            if user.has_usable_password()
+            else AccountSetPasswordForm(user=user)
+        ),
         "email_verification_required": settings.EMAIL_VERIFICATION_REQUIRED,
+        "vk_configured": vk_configured,
+        "vk_bot_ready": vk_bot_ready(),
+        "vk_can_confirm": bool(
+            vk_bot_ready() and vk_identity and not user.has_usable_password()
+        ),
+        "vk_profile_name": profile_name(vk_identity.vk_user_id) if vk_identity else "",
     }
 
 
@@ -300,6 +331,13 @@ class ProfileView(LoginRequiredMixin, FormView):
         context.update(
             profile_forms(self.request.user, context["form"], self.active_form_name)
         )
+        for purpose in ("password", "email"):
+            context[f"vk_{purpose}_verified"] = (
+                confirmed_vk_attempt(
+                    self.request.user, purpose, vk_confirmation(self.request, purpose)
+                )
+                is not None
+            )
         return context
 
     def form_valid(self, form):
@@ -333,12 +371,21 @@ class EmailChangeView(ProfileView):
             if response is not None:
                 return response
         try:
+            confirmation = vk_confirmation(self.request, "email")
+            if not self.request.user.has_usable_password() and not confirmation:
+                raise PermissionDenied
             user, result = change_email(
-                self.request.user.pk, new_email, form.cleaned_data["current_password"]
+                self.request.user.pk,
+                new_email,
+                form.cleaned_data.get("current_password"),
+                confirmation=confirmation
+                if not self.request.user.has_usable_password()
+                else None,
             )
         except ValidationError as error:
             form.add_error(None, error)
             return self.form_invalid(form)
+        self.request.session.pop("vk_confirmation_email", None)
         if result == "unchanged":
             messages.info(self.request, "Этот email уже используется для входа.")
         else:
@@ -462,12 +509,37 @@ class AccountDeletionView(LoginRequiredMixin, FormView):
             return response
         return super().post(request, *args, **kwargs)
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+        context["vk_can_confirm"] = bool(
+            vk_bot_ready()
+            and getattr(user, "vk_identity", None)
+            and not user.has_usable_password()
+        )
+        context["vk_delete_verified"] = (
+            confirmed_vk_attempt(
+                user, "delete", vk_confirmation(self.request, "delete")
+            )
+            is not None
+        )
+        return context
+
     def form_valid(self, form):
+        user = self.request.user
+        confirmation = (
+            vk_confirmation(self.request, "delete")
+            if not user.has_usable_password()
+            else None
+        )
+        if not user.has_usable_password() and not confirmation:
+            raise PermissionDenied
         try:
             delete_account(
                 self.request.user.pk,
                 actor=self.request.user,
-                password=form.cleaned_data["current_password"],
+                password=form.cleaned_data.get("current_password"),
+                confirmation=confirmation,
             )
         except ValidationError as error:
             form.add_error(None, error)

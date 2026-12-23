@@ -63,6 +63,7 @@ class NotificationDelivery(models.Model):
     status = models.CharField(max_length=16, default="pending")
     attempts = models.PositiveIntegerField(default=0)
     last_error = models.TextField(blank=True)
+    vk_identity_id = models.PositiveBigIntegerField(null=True, blank=True)
     dispatch = models.ForeignKey(
         NotificationDispatch,
         null=True,

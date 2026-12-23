@@ -13,6 +13,7 @@
 .notification-preferences .account-section p {
     color: var(--color-muted);
     margin: 0;
+    font-size: 14px;
 }
 
 .notification-preferences__channel {
@@ -91,10 +92,6 @@
     width: 18px;
     height: 18px;
     accent-color: var(--color-accent);
-}
-
-.notification-matrix__save {
-    margin-top: 24px;
 }
 
 .account-shell .site-main {
@@ -194,10 +191,6 @@
     padding: 24px 30px;
 }
 
-.profile-editor__column {
-    min-width: 0;
-}
-
 .profile-editor {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -215,6 +208,22 @@
 
 .profile-editor__content {
     min-width: 0;
+}
+
+.profile-editor__sign-in {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+}
+
+.profile-editor__sign-in-method + .profile-editor__sign-in-method {
+    padding-top: 16px;
+    border-top: 1px solid var(--color-border);
+}
+
+.profile-editor__sign-in-method h3 {
+    margin: 0 0 8px;
+    font-size: 15px;
 }
 
 .profile-editor > .profile-editor__column .account-form {
@@ -238,7 +247,7 @@
 }
 
 .profile-editor__address {
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 400;
 }
 
@@ -253,10 +262,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-}
-
-.email-change {
-    margin-top: 16px;
 }
 
 .profile-editor summary {

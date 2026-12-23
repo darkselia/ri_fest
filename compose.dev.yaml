@@ -50,6 +50,9 @@ services:
   worker:
     <<: *dev
 
+  vk-bot:
+    <<: *dev
+
   beat:
     <<: *dev
 

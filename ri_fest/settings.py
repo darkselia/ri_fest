@@ -248,6 +248,9 @@ LOGOUT_REDIRECT_URL = "accounts:login"
 # Set True to require confirmation. False signs new users in without confirmation.
 EMAIL_VERIFICATION_REQUIRED = env.bool("EMAIL_VERIFICATION_REQUIRED", default="True")
 SITE_URL = env.str("SITE_URL", default="").strip()
+VK_REQUIRE_BOT_READY = True
+VK_GROUP_ID = env.int("VK_GROUP_ID", default=0)
+VK_COMMUNITY_TOKEN = env.str("VK_COMMUNITY_TOKEN", default="").strip()
 if SITE_URL or not DEBUG:
     try:
         URLValidator(schemes=["http", "https"] if DEBUG else ["https"])(SITE_URL)

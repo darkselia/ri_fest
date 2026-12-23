@@ -7,6 +7,7 @@ from django.contrib.auth.views import (
 from django.urls import path, reverse_lazy
 from django.views.generic import TemplateView
 
+from . import vk_views
 from .forms import AccountSetPasswordForm
 from .views import (
     AccountDeletionView,
@@ -28,6 +29,13 @@ from .views import (
 app_name = "accounts"
 
 urlpatterns = [
+    path("accounts/vk/start/", vk_views.start, name="vk_start"),
+    path("accounts/vk/wait/", vk_views.wait, name="vk_wait"),
+    path("accounts/vk/status/", vk_views.status, name="vk_status"),
+    path("accounts/vk/finish/", vk_views.finish, name="vk_finish"),
+    path("accounts/vk/register/", vk_views.register, name="vk_register"),
+    path("account/vk/unlink/", vk_views.unlink, name="vk_unlink"),
+    path("account/vk/password/", vk_views.set_password, name="vk_set_password"),
     path("accounts/register/", RegistrationView.as_view(), name="register"),
     path(
         "accounts/activation/",

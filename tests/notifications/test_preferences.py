@@ -41,7 +41,7 @@ def test_single_team_and_permissions(client, organizer, django_user_model):
     assert response.status_code == 200
     assert "Подключённые каналы" in response.content.decode()
     assert "Организаторы РИ-фест" not in response.content.decode()
-    assert "Подключите канал" in response.content.decode()
+    assert "нужен доступный канал доставки" in response.content.decode()
     assert client.post(url, {"action": "teams"}).status_code == 409
     member = django_user_model.objects.create_user("member@example.invalid", "password")
     client.force_login(member)
@@ -84,6 +84,33 @@ def test_superuser_without_teams_can_manage_notifications(
         user=user, team=teams[0], event_type="first_submission", channel="email"
     ).exists()
     assert client.post(url, {"action": "teams"}).status_code == 409
+
+
+def test_autosave_returns_snapshot_for_next_change(client, organizer, settings):
+    settings.SITE_URL = "http://localhost:8081"
+    organizer.email_verified_at = timezone.now()
+    organizer.save(update_fields=["email_verified_at"])
+    team = OrganizerTeam.objects.get(group__in=organizer.groups.all())
+    client.force_login(organizer)
+    url = reverse("notifications:preferences")
+    snapshot = client.get(url).context["snapshot"]
+    value = f"{team.pk}:updated:email"
+    saved = client.post(
+        url,
+        {"snapshot": snapshot, "subscriptions": [value]},
+        HTTP_ACCEPT="application/json",
+    )
+    assert saved.status_code == 200
+    stale = client.post(url, {"snapshot": snapshot}, HTTP_ACCEPT="application/json")
+    assert stale.status_code == 409
+    assert NotificationSubscription.objects.filter(
+        user=organizer, event_type="updated"
+    ).exists()
+    removed = client.post(
+        url, {"snapshot": saved.json()["snapshot"]}, HTTP_ACCEPT="application/json"
+    )
+    assert removed.status_code == 200
+    assert not NotificationSubscription.objects.filter(user=organizer).exists()
 
 
 def test_team_selection_and_stale_membership(client, organizer, monkeypatch, settings):

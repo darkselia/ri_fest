@@ -1,9 +1,13 @@
 {% extends "layouts/auth.html" %}
 {% block title %}Вход — {{ content_site_name|default:"РИ-фест" }}{% endblock %}
 {% block auth_title %}Вход в аккаунт{% endblock %}
-{% block auth_description %}<p class="auth-layout__description">Укажите email и пароль своего аккаунта.</p>{% endblock %}
+{% block auth_description %}
+    <p class="auth-layout__description">Укажите email и пароль своего аккаунта.</p>{% endblock %}
 {% block auth_content %}
     {% include "components/forms/account_form.html" with submit_label="Войти" wide=True %}
+    {% if vk_configured %}
+        {% include "accounts/vk_start.html" with vk_purpose="login" vk_label="Войти через бота ВКонтакте" %}
+    {% endif %}
 {% endblock %}
 {% block auth_links %}
     <a href="{% url 'accounts:register' %}">Регистрация</a>

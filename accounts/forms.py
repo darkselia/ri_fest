@@ -47,6 +47,17 @@ class EmailForm(forms.Form):
 
 
 class AccountPasswordResetForm(PasswordResetForm):
+    def get_users(self, email):
+        yield from super().get_users(email)
+        for user in User.objects.filter(
+            email__iexact=User.objects.normalize_email(email),
+            is_active=True,
+            email_verified_at__isnull=False,
+            vk_identity__isnull=False,
+        ):
+            if not user.has_usable_password():
+                yield user
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["email"].widget.attrs.update(
@@ -138,6 +149,8 @@ class EmailChangeForm(forms.Form):
         self.user = user
         super().__init__(*args, **kwargs)
         self.initial.setdefault("new_email", user.pending_email or user.email)
+        if not user.has_usable_password():
+            del self.fields["current_password"]
 
     def clean_new_email(self):
         return User.objects.normalize_email(self.cleaned_data["new_email"])
@@ -153,6 +166,8 @@ class AccountDeletionForm(forms.Form):
     def __init__(self, *args, user, **kwargs):
         self.user = user
         super().__init__(*args, **kwargs)
+        if not user.has_usable_password():
+            del self.fields["current_password"]
 
 
 class AccountCreationForm(UserCreationForm):

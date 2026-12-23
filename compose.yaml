@@ -23,6 +23,8 @@ x-app: &app
     EMAIL_USE_SSL: ${EMAIL_USE_SSL:-False}
     DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-no-reply@example.invalid}
     SITE_URL: ${SITE_URL:-}
+    VK_GROUP_ID: ${VK_GROUP_ID:-0}
+    VK_COMMUNITY_TOKEN: ${VK_COMMUNITY_TOKEN:-}
   restart: unless-stopped
 
 services:
@@ -92,6 +94,14 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+
+  vk-bot:
+    <<: *app
+    profiles: ["vk"]
+    command: ["python", "manage.py", "run_vk_bot"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   beat:
     <<: *app

@@ -65,6 +65,116 @@
     font-size: 14px;
 }
 
+.auth-layout__panel form[data-vk-start] {
+    margin-top: 1rem;
+}
+
+.vk-confirmation p {
+    margin: 0 0 16px;
+}
+
+.vk-confirmation__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 16px;
+}
+
+.vk-confirmation__meta [data-vk-timer] {
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.vk-confirmation__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 20px 0 30px;
+}
+
+.vk-confirmation__link {
+    min-height: 44px;
+    gap: 12px;
+    padding-inline: 16px;
+}
+
+.vk-confirmation__brand {
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -.05em;
+}
+
+.vk-confirmation__copy {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    flex: none;
+    padding: 0;
+}
+
+.vk-confirmation__fallback p {
+    margin-bottom: 10px;
+}
+
+.vk-confirmation__message {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 14px;
+    border: 1px solid var(--color-border);
+    border-radius: 7px;
+    background: var(--color-background);
+}
+
+.vk-confirmation__message code {
+    min-width: 0;
+    flex: 1;
+    color: var(--color-text);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 15px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.vk-confirmation__message .vk-confirmation__copy {
+    border: 0;
+}
+
+.vk-confirmation p.vk-confirmation__feedback {
+    margin: 12px 0 0;
+    color: var(--color-muted);
+    font-size: 13px;
+}
+
+.vk-confirmation__expired {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 7px;
+    background: var(--color-error-bg);
+    color: var(--color-error-text);
+    line-height: 1.4;
+}
+
+.vk-confirmation__expired strong,
+.vk-confirmation__expired span {
+    display: block;
+}
+
+.vk-confirmation__expired span {
+    color: var(--color-text);
+    font-size: 14px;
+}
+
+.auth-layout__links .vk-confirmation__back {
+    width: 100%;
+    padding-top: 18px;
+    border-top: 1px solid var(--color-border);
+}
+
 .auth-layout__links {
     display: grid;
     gap: 10px;

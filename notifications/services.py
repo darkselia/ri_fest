@@ -4,7 +4,9 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 
-from .channels import available_channels, configured_channels
+from accounts.models import VKIdentity
+
+from .channels import configured_channels
 from .models import (
     ACTIVATION_EVENTS,
     ACTIVE_APPLICATION_EVENTS,
@@ -68,15 +70,30 @@ def record_event(application, actor, event_type, recipients, *, changes=None):
     ).values_list("user_id", "channel"):
         subscriptions.setdefault(user_id, set()).add(channel)
     deliveries = []
+    configured = configured_channels()
+    vk_identities = dict(
+        VKIdentity.objects.filter(user_id__in=recipient_ids).values_list(
+            "user_id", "pk"
+        )
+    )
     for user in recipients:
         if not user.is_superuser and user.pk not in member_ids:
             continue
-        channels = available_channels(user)
+        channels = {
+            code: channel
+            for code, channel in configured.items()
+            if (user.pk in vk_identities if code == "vk" else channel.available(user))
+        }
         if quiet_withdrawal:
             channels.pop("email", None)
         selected = subscriptions.get(user.pk, set()) & channels.keys()
         deliveries.extend(
-            NotificationDelivery(event=event, recipient=user, channel=channel)
+            NotificationDelivery(
+                event=event,
+                recipient=user,
+                channel=channel,
+                vk_identity_id=vk_identities[user.pk] if channel == "vk" else None,
+            )
             for channel in selected
         )
     NotificationDelivery.objects.bulk_create(deliveries)

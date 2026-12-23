@@ -54,10 +54,13 @@ def test_profile_renders_all_sections_with_only_submitted_form_bound(
         "Удаление аккаунта",
     ):
         assert heading in response.text
-    assert ('<details class="email-change" open>' in response.text) is (
+    assert ('id="account-email-change" open' in response.text) is (
         active == "email_change_form"
     )
-    assert ("<details open>" in response.text) is (active == "password_form")
+    assert ('id="account-password-change" open' in response.text) is (
+        active == "password_form"
+    )
+    assert str(response.context[active][field].errors[0]) in response.text
     assert OLD_PASSWORD not in response.text and NEW_PASSWORD not in response.text
 
 

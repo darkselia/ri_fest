@@ -34,3 +34,6 @@ services:
 
   beat:
     <<: *production
+
+  vk-bot:
+    <<: *production

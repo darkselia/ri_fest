@@ -6,6 +6,7 @@ from datetime import timedelta
 from django.db import DatabaseError, transaction
 from django.utils import timezone
 
+from accounts.models import VKIdentity
 from applications.models import Application
 
 from .channels import available_channels, configured_channels
@@ -113,7 +114,14 @@ def allowed(delivery):
         festival.team_id
         and user.is_active
         and user.is_staff
-        and user.email_verified_at
+        and (delivery.channel != "email" or user.email_verified_at)
+        and (
+            delivery.channel != "vk"
+            or VKIdentity.objects.filter(
+                pk=delivery.vk_identity_id,
+                user=user,
+            ).exists()
+        )
         and user.pk != event.actor_id
         and app.owner_id
         and app.status != Application.Status.DRAFT
@@ -132,6 +140,10 @@ def allowed(delivery):
 
 
 def _permanent_send_error(error):
+    from .vk import VKRequestError
+
+    if isinstance(error, VKRequestError):
+        return error.category == "vk" and error.code in (5, 7, 15, 900, 901, 902)
     if isinstance(error, smtplib.SMTPRecipientsRefused):
         return bool(error.recipients) and all(
             500 <= code < 600 for code, _ in error.recipients.values()

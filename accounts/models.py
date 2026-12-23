@@ -1,6 +1,7 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils import timezone
 
 from .managers import UserManager
 
@@ -43,3 +44,26 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.email
+
+
+class VKIdentity(models.Model):
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="vk_identity"
+    )
+    vk_user_id = models.PositiveBigIntegerField(unique=True)
+
+
+class VKAttempt(models.Model):
+    token = models.CharField(max_length=64, unique=True)
+    session_key = models.CharField(max_length=40)
+    purpose = models.CharField(max_length=16)
+    user = models.ForeignKey(User, null=True, blank=True, on_delete=models.CASCADE)
+    vk_user_id = models.PositiveBigIntegerField(null=True, blank=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField()
+    code = models.CharField(max_length=8)
+
+    @property
+    def available(self):
+        return self.consumed_at is None and self.expires_at > timezone.now()
