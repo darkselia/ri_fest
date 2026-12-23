@@ -143,7 +143,7 @@ def test_seed_uses_webp_logo_and_static_favicon(
     assert {
         "ri-fest-2027-logo.webp",
         "ri-fest-2027-cover.png",
-        "ri-fest-2027-lodging.xlsx",
+        "test-table.xlsx",
     } <= names
 
 

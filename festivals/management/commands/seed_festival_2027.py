@@ -338,7 +338,7 @@ PAGES = json.loads(r"""[
         "description": "",
         "visible": true,
         "image_height": null,
-        "asset": "ri-fest-2027-lodging.xlsx"
+        "asset": "test-table.xlsx"
       }
     ]
   },

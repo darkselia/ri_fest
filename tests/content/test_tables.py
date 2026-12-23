@@ -115,7 +115,7 @@ def test_rejects_excessive_archive_entries_before_loading(
 
 @pytest.mark.django_db
 def test_real_settlement_workbook_passes_complexity_check(settings, tmp_path):
-    data = (settings.BASE_DIR / "assets/ri-fest-2027-lodging.xlsx").read_bytes()
+    data = (settings.BASE_DIR / "assets/test-table.xlsx").read_bytes()
     settings.CONTENT_MEDIA_ROOT = tmp_path
     asset = ContentFile.objects.create(
         name="settlement.xlsx",

@@ -32,6 +32,7 @@ def test_home_connects_discoverable_stylesheet_and_original_brand(client):
 
 
 def test_seed_spreadsheet_is_not_a_public_static_file():
+    assert finders.find("brand/test-table.xlsx") is None
     assert finders.find("brand/ri-fest-2027-lodging.xlsx") is None
 
 
