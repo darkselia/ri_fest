@@ -160,7 +160,6 @@ def test_unauthorized_posts_do_not_parse_tables(
         user.groups.remove(group)
     else:
         user.groups.remove(site.group)
-        user.user_permissions.add(*site.group.permissions.all())
     parse = Mock(side_effect=AssertionError("Forbidden request parsed a workbook"))
     prepare = Mock(side_effect=AssertionError("Forbidden request prepared sheets"))
     monkeypatch.setattr("content.blocks.read_table_cached", parse)

@@ -75,19 +75,16 @@ class OrganizerGroupForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if "permissions" in self.fields:
-            team = getattr(self.instance, "organizer_team", None)
-            self.fields["permissions"].queryset = (
-                (organizer_permissions(team) | self.instance.permissions.all())
-                .select_related("content_type")
-                .distinct()
-            )
-            self.fields["permissions"].label_from_instance = organizer_permission_label
-            self.fields["permissions"].label = "Возможности группы"
-            self.fields["permissions"].help_text = (
-                "Выберите действия, доступные участникам группы. "
-                "Права из других групп и личные разрешения пользователя продолжают действовать."
-            )
+        permissions = self.fields["permissions"]
+        permissions.queryset = permissions.queryset.select_related("content_type")
+        permissions.label_from_instance = organizer_permission_label
+        permissions.label = "Возможности группы"
+        permissions.help_text = (
+            "Выберите права, которые получат участники группы. "
+            "Права из других групп и личные разрешения пользователя продолжают действовать."
+        )
+        if not self.instance.pk and not self.is_bound:
+            self.initial.setdefault("permissions", organizer_permissions(None))
 
     def clean_name(self):
         from festivals.models import OrganizerTeam
@@ -109,8 +106,7 @@ class GroupAdmin(DjangoGroupAdmin, ModelAdmin):
     form = OrganizerGroupForm
     change_form_template = "admin/accounts/group_change_form.html"
 
-    def get_fields(self, request, obj=None):
-        return ("name", "permissions") if obj else ("name",)
+    fields = ("name", "permissions")
 
     def has_module_permission(self, request):
         return request.user.is_superuser
@@ -132,12 +128,11 @@ class GroupAdmin(DjangoGroupAdmin, ModelAdmin):
 
         super().save_model(request, obj, form, change)
         if not change:
-            team = OrganizerTeam.objects.create(
+            OrganizerTeam.objects.create(
                 group=obj,
                 is_test=obj.name == "Тестовая",
                 is_site=obj.name == "Организаторы РИ-фест",
             )
-            obj.permissions.add(*organizer_permissions(team))
 
 
 @admin.register(User)

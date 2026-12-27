@@ -193,43 +193,8 @@ DELETE_PAGE_DIALOG = {
 }
 
 
-class SiteContentPermissionMixin:
-    @staticmethod
-    def can_manage_site(request):
-        user = request.user
-        return (
-            user.is_active
-            and user.is_staff
-            and (
-                user.is_superuser
-                or user.groups.filter(organizer_team__is_site=True).exists()
-            )
-        )
-
-    def has_module_permission(self, request):
-        return self.can_manage_site(request) and super().has_module_permission(request)
-
-    def has_view_permission(self, request, obj=None):
-        return self.can_manage_site(request) and super().has_view_permission(
-            request, obj
-        )
-
-    def has_add_permission(self, request):
-        return self.can_manage_site(request) and super().has_add_permission(request)
-
-    def has_change_permission(self, request, obj=None):
-        return self.can_manage_site(request) and super().has_change_permission(
-            request, obj
-        )
-
-    def has_delete_permission(self, request, obj=None):
-        return self.can_manage_site(request) and super().has_delete_permission(
-            request, obj
-        )
-
-
 @admin.register(ContentFile)
-class ContentFileAdmin(SiteContentPermissionMixin, ModelAdmin):
+class ContentFileAdmin(ModelAdmin):
     class Media:
         js = ("admin/admin_confirmation_dialog.js",)
 
@@ -662,7 +627,7 @@ class FooterLinkInline(SiteLinkInline):
 
 
 @admin.register(SiteSettings)
-class SiteSettingsAdmin(SiteContentPermissionMixin, ModelAdmin):
+class SiteSettingsAdmin(ModelAdmin):
     form = SiteSettingsForm
     change_form_template = "admin/content/sitesettings/change_form.html"
     fieldsets = (("Основные настройки", {"fields": ("name", "logo", "favicon")}),)
@@ -774,7 +739,7 @@ class PageForm(forms.ModelForm):
 
 
 @admin.register(Page)
-class PageAdmin(SiteContentPermissionMixin, ModelAdmin):
+class PageAdmin(ModelAdmin):
     def get_form(self, request, obj=None, **kwargs):
         form = super().get_form(request, obj, **kwargs)
         cache = request.__dict__.setdefault("_content_table_cache", {})

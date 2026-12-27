@@ -137,24 +137,18 @@ UNFOLD = {
                         "title": "Страницы",
                         "icon": "article",
                         "link": reverse_lazy("admin:content_page_changelist"),
-                        "permission": lambda request: (
-                            can_manage_site(request)
-                            and any(
-                                request.user.has_perm(f"content.{action}_page")
-                                for action in ("view", "add", "change", "delete")
-                            )
+                        "permission": lambda request: any(
+                            request.user.has_perm(f"content.{action}_page")
+                            for action in ("view", "add", "change", "delete")
                         ),
                     },
                     {
                         "title": "Файлы",
                         "icon": "folder",
                         "link": reverse_lazy("admin:content_contentfile_changelist"),
-                        "permission": lambda request: (
-                            can_manage_site(request)
-                            and any(
-                                request.user.has_perm(f"content.{action}_contentfile")
-                                for action in ("view", "add", "change", "delete")
-                            )
+                        "permission": lambda request: any(
+                            request.user.has_perm(f"content.{action}_contentfile")
+                            for action in ("view", "add", "change", "delete")
                         ),
                     },
                     {
@@ -163,12 +157,9 @@ UNFOLD = {
                         "link": reverse_lazy(
                             "admin:content_sitesettings_change", args=[1]
                         ),
-                        "permission": lambda request: (
-                            can_manage_site(request)
-                            and any(
-                                request.user.has_perm(f"content.{action}_sitesettings")
-                                for action in ("view", "change")
-                            )
+                        "permission": lambda request: any(
+                            request.user.has_perm(f"content.{action}_sitesettings")
+                            for action in ("view", "change")
                         ),
                     },
                 ],

@@ -191,9 +191,6 @@ def test_team_membership_enables_staff_and_site_remains_restricted(
 ):
     _, _, _, team_a, _, _, _ = teams
     user = django_user_model.objects.create_user("new-organizer@example.invalid")
-    team_a.group.permissions.add(
-        *Permission.objects.filter(content_type__app_label="content")
-    )
     user.groups.add(team_a.group)
     user.refresh_from_db()
     assert user.is_staff
@@ -231,9 +228,9 @@ def test_group_admin_creates_team_and_grants_organizer_permissions(
     client, admin_user, django_user_model
 ):
     client.force_login(admin_user)
-    response = client.post(
-        reverse("admin:auth_group_add"), {"name": "Новая команда", "_save": "Save"}
-    )
+    add_url = reverse("admin:auth_group_add")
+    defaults = client.get(add_url).context["adminform"].form["permissions"].value()
+    response = client.post(add_url, {"name": "Новая команда", "permissions": defaults})
     assert response.status_code == 302
     team = OrganizerTeam.objects.get(group__name="Новая команда")
     user = django_user_model.objects.create_user("new-team@example.invalid")
@@ -253,3 +250,49 @@ def test_group_admin_creates_team_and_grants_organizer_permissions(
     assert user.has_perm("applications.view_application")
     assert not user.has_perm("applications.change_application")
     assert not user.has_perm("festivals.add_festival")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("grant_via_group", [True, False])
+def test_admin_access_with_only_site_permissions(
+    client, admin_user, django_user_model, grant_via_group
+):
+    client.force_login(admin_user)
+    permission_ids = list(
+        Permission.objects.filter(
+            content_type__app_label="content",
+            codename__in=("change_page", "view_contentfile", "change_sitesettings"),
+        ).values_list("pk", flat=True)
+    )
+    response = client.post(
+        reverse("admin:auth_group_add"),
+        {
+            "name": "Редакторы сайта",
+            "permissions": permission_ids if grant_via_group else [],
+        },
+    )
+    assert response.status_code == 302
+    group = Group.objects.get(name="Редакторы сайта")
+    assert set(group.permissions.values_list("pk", flat=True)) == (
+        set(permission_ids) if grant_via_group else set()
+    )
+    editor = django_user_model.objects.create_user("site-only@example.invalid")
+    editor.groups.add(group)
+    if not grant_via_group:
+        editor.user_permissions.set(permission_ids)
+    editor.refresh_from_db()
+    client.force_login(editor)
+
+    file_list = reverse("admin:content_contentfile_changelist")
+    settings_url = reverse("admin:content_sitesettings_change", args=[1])
+    page_list = reverse("admin:content_page_changelist")
+    applications = reverse("admin:applications_application_changelist")
+    response = client.get(page_list)
+    assert response.status_code == 200
+    assert file_list in response.content.decode()
+    assert settings_url in response.content.decode()
+    assert applications not in response.content.decode()
+    assert client.get(file_list).status_code == 200
+    assert client.get(settings_url).status_code == 200
+    assert client.get(reverse("admin:content_page_add")).status_code == 403
+    assert client.get(applications).status_code == 403
