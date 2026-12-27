@@ -42,7 +42,7 @@
                         ₽{% endif %}</strong></span>{% endif %}
             <span>Внесено <strong>{{ card.financial_totals.paid|floatformat:"2g" }} ₽</strong></span>
             {% if card.application.status != "withdrawn" %}
-                <div class="status-badge application-row__balance{% if card.financial_totals.balance.state == 'due' %} status-badge--error{% elif card.financial_totals.balance.state == 'overpaid' %} status-badge--info{% endif %}">{% if card.financial_totals.unavailable %}Баланс недоступен
+                <div class="status-badge application-row__balance{% if card.financial_totals.balance.state == 'due' %} status-badge--error{% elif card.financial_totals.balance.state == 'overpaid' %} status-badge--info{% elif card.financial_totals.balance.state == 'settled' and not card.financial_totals.unavailable %} status-badge--success{% endif %}">{% if card.financial_totals.unavailable %}Баланс недоступен
             {% else %}{{ card.financial_totals.balance.label }}
                 {% if card.financial_totals.balance.amount_display %}
                     {{ card.financial_totals.balance.amount_display }}
