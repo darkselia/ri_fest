@@ -37,7 +37,7 @@ docker compose -f compose.yaml -f compose.dev.yaml --profile dev-mail up --build
 docker compose -f compose.yaml -f compose.dev.yaml exec web python manage.py createsuperuser
 ```
 
-См. [настройки окружения, почту, команды организаторов и демоданные](DEVELOPMENT.md).
+См. [настройки окружения, почту, команды организаторов и демоданные](docs/DEVELOPMENT.md).
 
 ## Повседневные команды
 
@@ -54,13 +54,13 @@ docker compose -f compose.yaml -f compose.dev.yaml exec web python manage.py cre
 
 Django автоматически перечитывает исходники. После изменений Dockerfile, зависимостей или переводов из
 `locale/` повторите команду первого запуска с `--build`. Данные сохраняются в
-[именованных томах](DEVELOPMENT.md#файлы-cms-и-тома).
+[именованных томах](docs/DEVELOPMENT.md#файлы-cms-и-тома).
 
 ## Проверки
 
-[Руководство по проверкам](TESTING.md) описывает выборочные тесты и полный прогон на SQLite и PostgreSQL.
+[Руководство по проверкам](docs/TESTING.md) описывает выборочные тесты и полный прогон на SQLite и PostgreSQL.
 Команды проверки и точечного форматирования шаблонов, CSS и JavaScript приведены в
-[разделе о форматировании](TESTING.md#Форматирование).
+[разделе о форматировании](docs/TESTING.md#форматирование).
 
 ## Развёртывание
 

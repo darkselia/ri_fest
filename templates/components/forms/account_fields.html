@@ -4,7 +4,7 @@
 {% for field in form %}
     {% if field.name == "privacy_consent" %}
         <div class="registration-consent">
-            <label for="{{ field.id_for_label }}">{{ field }} <span>Нажимая кнопку «Зарегистрироваться», я даю <a href="{% url 'privacy_consent' %}" target="_blank" rel="noopener">согласие на обработку персональных данных</a> в соответствии с Федеральным законом № 152-ФЗ на условиях, изложенных в <a href="{% url 'privacy_policy' %}" target="_blank" rel="noopener">Политике обработки персональных данных</a>.</span></label>
+            <label for="{{ field.id_for_label }}">{{ field }} <span>При отправке формы я даю <a href="{% url 'privacy_consent' %}" target="_blank" rel="noopener">согласие на обработку персональных данных</a> в соответствии с Федеральным законом № 152-ФЗ на условиях, изложенных в <a href="{% url 'privacy_policy' %}" target="_blank" rel="noopener">Политике обработки персональных данных</a>.</span></label>
             {% if field.errors %}
                 <div class="field-errors" role="alert">{{ field.errors }}</div>{% endif %}
         </div>
