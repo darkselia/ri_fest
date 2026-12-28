@@ -1,0 +1,5 @@
+{% if site_settings.privacy_contact %}
+    {{ site_settings.privacy_contact|urlize }}
+{% else %}
+    {{ site_settings.default_privacy_contact }}
+{% endif %}

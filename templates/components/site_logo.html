@@ -1,5 +1,8 @@
+{% load static %}
 {% if site_settings.logo_id %}
     <img class="site-logo"
          src="{% url 'site_image' 'logo' %}?v={{ site_settings.logo_id }}"
          alt="">
+{% else %}
+    <img class="site-logo" src="{% static 'img/spark.svg' %}" alt="">
 {% endif %}

@@ -1,7 +1,7 @@
 {% load static %}
 <div class="brand-scene" aria-hidden="true">
     <img class="brand-scene__art"
-         src="{% static 'brand/ri-fest-2027-avatar-1024.webp' %}"
+         src="{% if site_settings.logo_id %}{% url 'site_image' 'logo' %}?v={{ site_settings.logo_id }}{% else %}{% static 'img/spark.svg' %}{% endif %}"
          alt=""
          width="1024"
          height="1024"

@@ -14,8 +14,10 @@ def site_settings(request):
         return {}
     settings = SiteSettings.objects.filter(pk=1).first()
     if not settings:
+        settings = SiteSettings()
         return {
-            "content_site_name": "РИ-фест",
+            "site_settings": settings,
+            "content_site_name": settings.name,
             "site_header_links": [],
             "site_footer_columns": [],
         }

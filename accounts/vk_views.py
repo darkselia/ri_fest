@@ -3,7 +3,6 @@ from datetime import timedelta
 from math import ceil
 from urllib.parse import urlencode
 
-from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, update_session_auth_hash
@@ -20,7 +19,8 @@ from django.views.decorators.http import require_POST
 
 from notifications.vk import profile_name_parts, vk_bot_ready
 
-from .models import User, VKAttempt, VKIdentity
+from .forms import VKRegistrationForm
+from .models import PRIVACY_CONSENT_VERSION, User, VKAttempt, VKIdentity
 from .rate_limits import rate_limit_response
 from .services import (
     confirmed_vk_attempt,
@@ -247,10 +247,9 @@ def register(request):
         limited = rate_limit_response(request, "register")
         if limited is not None:
             return limited
-    form = forms.Form(request.POST or None)
-    form.fields["email"] = forms.EmailField(label="Электронная почта")
+    form = VKRegistrationForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
-        email = User.objects.normalize_email(form.cleaned_data["email"])
+        email = form.cleaned_data["email"]
         if User.objects.filter(email__iexact=email).exists():
             form.add_error(
                 "email",
@@ -273,6 +272,8 @@ def register(request):
                         password=None,
                         first_name=first_name[:150],
                         last_name=last_name[:150],
+                        privacy_consent_at=timezone.now(),
+                        privacy_consent_version=PRIVACY_CONSENT_VERSION,
                     )
                     VKIdentity.objects.create(user=user, vk_user_id=attempt.vk_user_id)
                     attempt.consumed_at = timezone.now()

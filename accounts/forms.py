@@ -15,6 +15,11 @@ from .services import send_account_email
 
 
 class RegistrationForm(BaseUserCreationForm):
+    privacy_consent = forms.BooleanField(
+        label="Даю согласие на обработку персональных данных"
+    )
+    field_order = ("email", "password1", "password2", "privacy_consent")
+
     class Meta(BaseUserCreationForm.Meta):
         model = User
         fields = ("email",)
@@ -44,6 +49,13 @@ class EmailForm(forms.Form):
 
     def clean_email(self):
         return User.objects.normalize_email(self.cleaned_data["email"])
+
+
+class VKRegistrationForm(EmailForm):
+    email = forms.EmailField(label="Электронная почта")
+    privacy_consent = forms.BooleanField(
+        label="Даю согласие на обработку персональных данных"
+    )
 
 
 class AccountPasswordResetForm(PasswordResetForm):

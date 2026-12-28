@@ -160,6 +160,9 @@ class UserAdmin(DjangoUserAdmin, ModelAdmin):
         "email_verification_pending",
         "email_verified_at",
         "pending_email",
+        "privacy_consent_status",
+        "privacy_consent_at",
+        "privacy_consent_version",
     )
     fieldsets = (
         (None, {"fields": ("email", "password")}),
@@ -186,6 +189,16 @@ class UserAdmin(DjangoUserAdmin, ModelAdmin):
                 )
             },
         ),
+        (
+            "Согласие на обработку персональных данных",
+            {
+                "fields": (
+                    "privacy_consent_status",
+                    "privacy_consent_at",
+                    "privacy_consent_version",
+                )
+            },
+        ),
         ("Даты", {"fields": ("last_login", "date_joined")}),
     )
     add_fieldsets = (
@@ -197,6 +210,10 @@ class UserAdmin(DjangoUserAdmin, ModelAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related("groups")
+
+    @admin.display(description="Статус согласия")
+    def privacy_consent_status(self, obj):
+        return "Принято" if obj.privacy_consent_at else "Не зафиксировано"
 
     @admin.display(description="Группы")
     def staff_groups(self, obj):

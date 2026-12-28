@@ -5,10 +5,21 @@ from django.utils import timezone
 
 from .managers import UserManager
 
+PRIVACY_CONSENT_VERSION = "2"
+
 
 class User(AbstractUser):
     username = None
     email = models.EmailField("email", unique=True)
+    privacy_consent_at = models.DateTimeField(
+        "Согласие на обработку персональных данных получено", null=True, editable=False
+    )
+    privacy_consent_version = models.CharField(
+        "Версия согласия на обработку персональных данных",
+        max_length=20,
+        blank=True,
+        editable=False,
+    )
     email_verification_pending = models.BooleanField(
         "Ожидает подтверждения email", default=False, editable=False
     )

@@ -28,7 +28,7 @@ def site_email_context(url=""):
         else logo
     )
     return {
-        "site_name": site.name if site else "РИ-фест",
+        "site_name": (site or SiteSettings()).name,
         "logo_url": logo,
         "icon_url": icon,
         "account_url": base + reverse("accounts:home") if base else "",

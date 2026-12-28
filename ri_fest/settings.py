@@ -54,24 +54,18 @@ INSTALLED_APPS = [
 ]
 
 
-def can_manage_site(request):
-    user = request.user
-    return (
-        user.is_authenticated
-        and user.is_active
-        and user.is_staff
-        and (
-            user.is_superuser
-            or user.groups.filter(organizer_team__is_site=True).exists()
-        )
-    )
+def admin_site_name(request):
+    from content.models import SiteSettings
+
+    site = SiteSettings.objects.only("name").filter(pk=1).first()
+    return (site or SiteSettings()).name
 
 
 UNFOLD = {
-    "SITE_TITLE": "РИ-фест",
-    "SITE_HEADER": "РИ-фест",
+    "SITE_TITLE": admin_site_name,
+    "SITE_HEADER": admin_site_name,
     "SITE_FAVICONS": [
-        {"rel": "icon", "href": "/static/img/favicon.svg", "type": "image/svg+xml"}
+        {"rel": "icon", "href": "/static/img/spark.svg", "type": "image/svg+xml"}
     ],
     "STYLES": [
         lambda request: static("shared/theme.css"),
@@ -237,7 +231,7 @@ LOGIN_URL = "accounts:login"
 LOGOUT_REDIRECT_URL = "accounts:login"
 
 # Set True to require confirmation. False signs new users in without confirmation.
-EMAIL_VERIFICATION_REQUIRED = env.bool("EMAIL_VERIFICATION_REQUIRED", default="True")
+EMAIL_VERIFICATION_REQUIRED = env.bool("EMAIL_VERIFICATION_REQUIRED", default=True)
 SITE_URL = env.str("SITE_URL", default="").strip()
 VK_REQUIRE_BOT_READY = True
 VK_GROUP_ID = env.int("VK_GROUP_ID", default=0)

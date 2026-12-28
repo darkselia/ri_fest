@@ -12,6 +12,7 @@ from django.http import Http404
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse, reverse_lazy
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.cache import never_cache
@@ -32,7 +33,7 @@ from .forms import (
     ProfileForm,
     RegistrationForm,
 )
-from .models import User
+from .models import PRIVACY_CONSENT_VERSION, User
 from .rate_limits import RateLimitedMixin, rate_limit_response
 from .services import (
     PENDING_SESSION_KEY,
@@ -100,6 +101,8 @@ class RegistrationView(RateLimitedMixin, FormView):
         try:
             with transaction.atomic():
                 user = form.save(commit=False)
+                user.privacy_consent_at = timezone.now()
+                user.privacy_consent_version = PRIVACY_CONSENT_VERSION
                 user.is_staff = False
                 user.is_superuser = False
                 user.is_active = not settings.EMAIL_VERIFICATION_REQUIRED

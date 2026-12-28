@@ -2,10 +2,10 @@
     <nav class="site-nav container" aria-label="Основная навигация">
         <a class="site-nav__brand"
            href="{% url 'home' %}"
-           aria-label="{{ content_site_name|default:'РИ-фест' }} — главная">
+           aria-label="{{ content_site_name|default:'Название сайта' }} — главная">
             {% include "components/site_logo.html" %}
             <span>
-                {{ content_site_name|default:"РИ-фест" }}
+                {{ content_site_name|default:"Название сайта" }}
                 <span class="site-nav__accent" aria-hidden="true">.</span>
             </span>
         </a>

@@ -6,12 +6,12 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="color-scheme" content="light dark">
         <script src="{% static 'site/theme.js' %}"></script>
-        <title>{% block title %}{{ content_site_name|default:"РИ-фест" }}{% endblock %}</title>
+        <title>{% block title %}{{ content_site_name|default:"Название сайта" }}{% endblock %}</title>
         {% if site_settings.favicon_id %}
             <link rel="icon"
                   href="{% url 'site_image' 'favicon' %}?v={{ site_settings.favicon_id }}">
         {% else %}
-            <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
+            <link rel="icon" href="{% static 'img/spark.svg' %}" type="image/svg+xml">
         {% endif %}
         {# Токены → базовая оболочка → общие компоненты → стили конкретной страницы. #}
         <link rel="stylesheet" href="{% static 'shared/theme.css' %}">
@@ -19,6 +19,7 @@
         <link rel="stylesheet" href="{% static 'shared/components.css' %}">
         <link rel="stylesheet" href="{% static 'shared/password-visibility.css' %}">
         <script src="{% static 'shared/password-visibility.js' %}" defer></script>
+        <script src="{% static 'site/cookie-notice.js' %}" defer></script>
         {% block extra_css %}{% endblock %}
     </head>
     <body class="site-page {% block body_class %}{% endblock %}">
@@ -41,6 +42,15 @@
             </div>
         </main>
         {% include "components/site_footer.html" %}
+        <aside class="site-message cookie-notice"
+               aria-label="Использование файлов cookie"
+               hidden>
+            <p>Мы используем файлы cookie, чтобы сайт работал удобнее. <br> Подробнее <a href="{% url 'privacy_policy' %}#technical-data">в
+                политике конфиденциальности
+                </a>.
+            </p>
+            <button type="button" class="button button__outlined">Понятно</button>
+        </aside>
         {% block extra_js %}{% endblock %}
     </body>
 </html>
