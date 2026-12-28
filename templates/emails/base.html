@@ -5,37 +5,57 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>{{ title }}</title>
         <style>
-            @media screen and (max-width: 600px) {
+            @media screen and (min-width: 601px) {
+                .hero-layout {
+                    display: table;
+                    width: 100%;
+                    table-layout: fixed;
+                }
 
                 .hero-copy,
-                .hero-art,
+                .hero-art {
+                    display: table-cell;
+                    box-sizing: border-box;
+                    vertical-align: middle;
+                }
+
+                .header {
+                    padding: 24px 44px !important;
+                }
+
+                .article {
+                    padding: 28px 44px 30px !important;
+                }
+
+                .hero-copy {
+                    padding: 33px 0 33px 36px !important;
+                }
+
+                .hero-copy h1 {
+                    font-size: {% block hero_title_size %}42px{% endblock %} !important;
+                }
+
+                .hero-copy p {
+                    font-size: 20px !important;
+                }
+
+                .hero-art {
+                    width: 44%;
+                    padding: 16px 14px 16px 30px !important;
+                    border-radius: 0 12px 12px 0 !important;
+                }
+
+                .hero-art img {
+                    width: 190px !important;
+                }
+            }
+
+            @media screen and (max-width: 600px) {
+
                 .footer-brand,
                 .footer-copy {
                     display: block !important;
                     width: auto !important;
-                }
-
-                .header,
-                .article,
-                .hero-copy {
-                    padding: 22px !important;
-                }
-
-                .hero-art {
-                    padding: 14px !important;
-                    border-radius: 0 0 12px 12px !important;
-                }
-
-                .hero-art img {
-                    max-width: 116px !important;
-                }
-
-                .hero-copy h1 {
-                    font-size: 30px !important;
-                }
-
-                .hero-copy p {
-                    font-size: 17px !important;
                 }
 
                 .footer-copy {
@@ -76,63 +96,57 @@
                                   border-radius:14px;
                                   background-color:{{ colors.background }}">
                         <tr>
-                            <td class="header" style="padding:24px 44px;">
+                            <td class="header" style="padding:18px 16px;">
                                 <table role="presentation"
                                        width="100%"
                                        cellspacing="0"
                                        cellpadding="0">
                                     <tr>
                                         <td>{% include "emails/brand.html" %}</td>
-                                        <td align="right" style="font-size:15px;padding-left:10px;"><a href="{{ account_url }}"
-                                                                                                       style="color:{{ colors.text }};
-                                                                                                              text-decoration:none">Личный кабинет</a></td>
+                                        <td align="right"
+                                            style="font-size:15px;
+                                                   padding-left:10px;
+                                                   white-space:nowrap"><a href="{{ account_url }}"
+                                                                          style="color:{{ colors.text }};
+                                                                                 text-decoration:none">Личный кабинет</a></td>
                                     </tr>
                                 </table>
                             </td>
                         </tr>
                         <tr>
                             <td style="padding:0 12px;">
-                                <table role="presentation"
-                                       width="100%"
-                                       cellspacing="0"
-                                       cellpadding="0"
-                                       style="background-color:{{ colors.festival_background }};
-                                              border-radius:12px;
-                                              table-layout:fixed">
-                                    <tr>
-                                        <td class="hero-copy"
-                                            style="width:56%;
-                                                   padding:33px 0 33px 36px">
-                                            <h1 style="font-size:{% block hero_title_size %}42px{% endblock %};
-                                                       line-height:108%;
-                                                       letter-spacing:-0.5px;
-                                                       margin:0 0 14px">{% block hero_title %}{{ title }}{% endblock %}</h1>
-                                            <p style="font-size:20px;line-height:140%;margin:0;">{{ subtitle }}</p>
-                                        </td>
-                                        {% if logo_url %}
-                                            <td class="hero-art"
-                                                align="center"
-                                                style="width:44%;
-                                                       padding:16px 14px 16px 30px;
-                                                       border-radius:0 12px 12px 0;
-                                                       background-color:{{ colors.secondary }};
-                                                       background-image:linear-gradient(69deg,{{ colors.festival_background }} 24%,transparent 24%),linear-gradient(117deg,{{ colors.secondary }} 46%,transparent 46%),linear-gradient(225deg,{{ colors.secondary }} 27%,{{ colors.accent }} 27%)">
-                                                <img src="{{ logo_url }}"
-                                                     alt=""
-                                                     width="190"
-                                                     style="display:block;
-                                                            width:100%;
-                                                            max-width:190px;
-                                                            height:auto">
-                                            </td>
-                                        {% endif %}
-                                    </tr>
-                                </table>
+                                <div class="hero-layout"
+                                     style="background-color:{{ colors.festival_background }};
+                                            border-radius:12px">
+                                    <div class="hero-copy" style="padding:22px;">
+                                        <h1 style="font-size:28px;
+                                                   line-height:108%;
+                                                   letter-spacing:-0.5px;
+                                                   margin:0 0 14px">{% block hero_title %}{{ title }}{% endblock %}</h1>
+                                        <p style="font-size:17px;line-height:140%;margin:0;">{{ subtitle }}</p>
+                                    </div>
+                                    {% if logo_url %}
+                                        <div class="hero-art"
+                                             style="text-align:center;
+                                                    padding:12px;
+                                                    border-radius:0 0 12px 12px;
+                                                    background-color:{{ colors.secondary }};
+                                                    background-image:linear-gradient(69deg,{{ colors.festival_background }} 24%,transparent 24%),linear-gradient(117deg,{{ colors.secondary }} 46%,transparent 46%),linear-gradient(225deg,{{ colors.secondary }} 27%,{{ colors.accent }} 27%)">
+                                            <img src="{{ logo_url }}"
+                                                 alt=""
+                                                 width="96"
+                                                 style="display:inline-block;
+                                                        max-width:100%;
+                                                        vertical-align:middle;
+                                                        height:auto">
+                                        </div>
+                                    {% endif %}
+                                </div>
                             </td>
                         </tr>
                         <tr>
                             <td class="article"
-                                style="padding:28px 44px 30px;
+                                style="padding:22px;
                                        font-size:16px;
                                        line-height:145%;
                                        overflow-wrap:anywhere">
