@@ -1,6 +1,6 @@
 {% extends "layouts/site.html" %}
 {% load static %}
-{% block title %}{{ version.title }} — {{ content_site_name|default:"РИ-фест" }}{% endblock %}
+{% block title %}{{ version.title }} — {{ content_site_name|default:"Название сайта" }}{% endblock %}
 {% block body_class %}content-page{% if version.page.is_home %} content-page--home{% endif %}{% endblock %}
 {% block extra_css %}
     {{ block.super }}

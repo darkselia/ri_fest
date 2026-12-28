@@ -274,6 +274,27 @@ document.addEventListener("DOMContentLoaded", function init() {
             festival.hidden = false;
             festival.removeAttribute("id");
             card.querySelector("[data-festival-select]").replaceWith(bind(festival, "festival_id"));
+            const countTemplate = card.querySelector("[data-count-template-select]");
+            const countLabel = card.querySelector("[data-count-template-label]");
+            const options = document.querySelector("[data-count-template-options]").content.querySelectorAll("option");
+            const updateTemplates = () => {
+                const available = [...options].filter(option => option.dataset.festivalId === festival.value);
+                countTemplate.replaceChildren(new Option("Выберите шаблон", ""),
+                    ...available.map(option => option.cloneNode(true)));
+                if (!available.some(option => option.value === String(block.count_template_id))) {
+                    block.count_template_id = available.length === 1 ? available[0].value : null;
+                }
+                countTemplate.value = block.count_template_id || "";
+                countLabel.hidden = !festival.value;
+                countTemplate.disabled = !available.length;
+                countTemplate.setAttribute("aria-required", String(available.length > 0));
+            };
+            bind(countTemplate, "count_template_id");
+            updateTemplates();
+            festival.addEventListener("change", () => {
+                updateTemplates();
+                save();
+            });
         }
         const tools = card.querySelector(".schema-card__tools");
         const visibility = button("Видимость блока", null, () => {

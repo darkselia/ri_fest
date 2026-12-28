@@ -37,10 +37,11 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         }
         const festival = document.querySelector('select[name="festival__id__exact"]');
+        const template = document.querySelector('select[name="application_template"]');
         if (festival) {
             let resettingFestival = false;
             const resetFestivalFilters = event => {
-                if (event.target !== festival) return;
+                if (event.target !== festival && event.target !== template) return;
                 event.stopImmediatePropagation();
                 event.stopPropagation();
                 if (resettingFestival) return;
@@ -52,6 +53,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     params.set(festival.name, festival.value);
                 }
 
+                if (event.target === template && template.value) params.set(template.name, template.value);
                 const query = params.toString();
                 window.location.assign(`${current.pathname}${query ? `?${query}` : ""}`);
             };
@@ -59,7 +61,7 @@ document.addEventListener("DOMContentLoaded", () => {
             window.addEventListener("input", resetFestivalFilters, true);
             window.addEventListener("change", resetFestivalFilters, true);
             if (window.django?.jQuery) {
-                window.django.jQuery(festival).on("input change", resetFestivalFilters);
+                window.django.jQuery([festival, template].filter(Boolean)).on("input change", resetFestivalFilters);
             }
         }
     }

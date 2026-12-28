@@ -121,6 +121,12 @@
                     <label data-festival-fields
                            class="schema-control"
                            hidden>Фестиваль<span data-festival-select></span></label>
+                    <label class="flex flex-col gap-2" data-count-template-label hidden>
+                        Шаблон для подсчёта анкет
+                        <select data-count-template-select
+                                class="admin-border rounded-default px-3 py-2 bg-white dark:bg-base-900">
+                        </select>
+                    </label>
                 </div>
                 <div class="schema-flags">
                     <div class="schema-card__tools"></div>
@@ -144,6 +150,14 @@
         <option value="{{ festival.pk }}">{{ festival.name }}</option>
     {% endfor %}
 </select>
+</template>
+<template data-count-template-options>
+    {% for festival in content_festivals %}
+        {% for item in festival.application_templates.all %}
+            <option value="{{ item.pk }}"
+                    data-festival-id="{{ festival.pk }}">{{ item.name }}</option>
+        {% endfor %}
+    {% endfor %}
 </template>
 <div class="schema-workspace">
     <div class="schema-outline-column">

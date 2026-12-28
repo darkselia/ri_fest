@@ -7,7 +7,14 @@ from django.core.files import File
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from applications.models import FeePeriod, FormField, FormOption, ServiceOption
+from applications.models import (
+    ApplicationTemplate,
+    FeePeriod,
+    FormField,
+    FormOption,
+    ServiceOption,
+)
+from content.blocks import replace_blocks, serialize_blocks
 from content.formats import IMAGE_EXTENSIONS
 from content.models import (
     ContentFile,
@@ -19,6 +26,7 @@ from content.models import (
     settings_revision,
 )
 from content.storage import delete_content_file
+from content.table_cache import ensure_table_sheets
 from festivals.models import Festival, OrganizerTeam
 
 NAME = "РИ-фест 2027: Первый ролевой"
@@ -27,12 +35,15 @@ LODGING_INFO = '<p>Выберите комнату по <a href="/info/living/">
 
 
 def add_schema(festival):
+    template = festival.application_templates.create(name="Заявка участника")
+
     def field(kind, label, **kwargs):
         return FormField.objects.create(
             festival=festival,
             field_type=kind,
             label=label,
-            order=festival.form_fields.count(),
+            template=template,
+            order=template.form_fields.count(),
             **kwargs,
         )
 
@@ -136,6 +147,8 @@ def add_schema(festival):
         (None, "1800"),
     ):
         FeePeriod.objects.create(field=fee, ends_on=ends_on, amount=Decimal(amount))
+
+    return template
 
 
 PAGES = json.loads(r"""[
@@ -421,6 +434,87 @@ PAGES = json.loads(r"""[
   }
 ]""")
 
+
+def add_event_schema(festival):
+    template = ApplicationTemplate.objects.create(
+        festival=festival, name="Заявка мероприятия"
+    )
+    questions = [
+        (
+            "info",
+            "Заявка мероприятия",
+            False,
+            "Заполните анкету, чтобы предложить мероприятие для программы фестиваля.",
+        ),
+        (
+            "text",
+            "Название мероприятия",
+            True,
+            "Укажите короткое название для расписания и анонсов.",
+        ),
+        (
+            "textarea",
+            "Краткое описание мероприятия",
+            False,
+            "Расскажите, что будет происходить на мероприятии.",
+        ),
+        (
+            "textarea",
+            "Анонс мероприятия",
+            True,
+            "Подготовьте описание, которое поможет участникам решить, хотят ли они прийти.",
+        ),
+        (
+            "text",
+            "Продолжительность",
+            True,
+            "Укажите продолжительность с округлением до получаса.",
+        ),
+        (
+            "text",
+            "Подготовка",
+            True,
+            "Укажите, сколько времени нужно на подготовку и какая помощь организаторов понадобится.",
+        ),
+        (
+            "textarea",
+            "Необходимое материальное обеспечение",
+            False,
+            "Перечислите необходимую технику, мебель и материалы.",
+        ),
+        ("text", "Профиль ВКонтакте для связи", True, ""),
+        ("text", "Номер телефона для связи", True, ""),
+        (
+            "text",
+            "Ведущий мероприятия",
+            True,
+            "Укажите ведущих и ссылки на их профили ВКонтакте.",
+        ),
+        (
+            "datetime",
+            "Дата и время",
+            True,
+            "Укажите желаемые дату и время с учётом подготовки и уборки.",
+        ),
+        ("textarea", "Комментарий к заявке", False, ""),
+    ]
+    FormField.objects.bulk_create(
+        [
+            FormField(
+                festival=festival,
+                template=template,
+                field_type=kind,
+                label=label,
+                is_required=required,
+                help_text=help_text,
+                order=order,
+                in_application_name=order == 1,
+            )
+            for order, (kind, label, required, help_text) in enumerate(questions)
+        ]
+    )
+
+
 NAVIGATION = (
     ("О фестивале", "about-festival"),
     ("Проживание", "living"),
@@ -436,7 +530,7 @@ SOCIAL_LINKS = (
 
 
 class Command(BaseCommand):
-    help = "Подготовить фестиваль РИ-фест 2027 и обезличенные страницы."
+    help = "Подготовить фестиваль РИ-фест 2027 и опубликовать новые страницы сайта."
 
     def add_arguments(self, parser):
         parser.add_argument("--apply", action="store_true")
@@ -450,7 +544,9 @@ class Command(BaseCommand):
             raise CommandError(
                 "У команды РИ-феста уже есть фестиваль. Начальное наполнение выполняется только один раз."
             )
-        self.stdout.write("Создать фестиваль, форму и отсутствующие черновики страниц.")
+        self.stdout.write(
+            "Создать черновик фестиваля с двумя шаблонами анкет и опубликовать новые страницы."
+        )
         if not options["apply"] or options["dry_run"]:
             return
 
@@ -459,7 +555,7 @@ class Command(BaseCommand):
             approved_revision = settings_revision(site) if site else None
         if site is not None:
             self.stdout.write(
-                "Настройки сайта уже существуют. Будут заменены название, логотип, "
+                "Настройки сайта уже существуют. Будут заменены название, титул, реквизиты, логотип, "
                 "иконка и все ссылки шапки и футера. Остальные файлы не удаляются."
             )
             try:
@@ -495,7 +591,8 @@ class Command(BaseCommand):
                     start_date=date(2027, 1, 28),
                     end_date=date(2027, 1, 31),
                 )
-                add_schema(festival)
+                participant_template = add_schema(festival)
+                add_event_schema(festival)
                 assets = {}
 
                 def get_asset(name):
@@ -517,6 +614,7 @@ class Command(BaseCommand):
                     return assets[name]
 
                 pages = {}
+                table_cache = {}
                 for item in PAGES:
                     page = (
                         Page.objects.filter(is_home=True).first()
@@ -529,17 +627,22 @@ class Command(BaseCommand):
                         )
                         draft = PageVersion.objects.create(
                             page=page,
-                            state="draft",
+                            state=PageVersion.State.DRAFT,
                             title=item["title"],
                             login_required=item["login_required"],
                         )
                     else:
-                        draft = page.versions.filter(state="draft").first()
+                        draft = page.versions.filter(
+                            state=PageVersion.State.DRAFT
+                        ).first()
                         if not (
                             item["home"]
                             and draft
                             and draft.title == "Главная"
                             and not draft.blocks.exists()
+                            and not page.versions.filter(
+                                state=PageVersion.State.PUBLISHED
+                            ).exists()
                         ):
                             pages[item["slug"]] = page
                             continue
@@ -551,16 +654,41 @@ class Command(BaseCommand):
                         asset_name = block.pop("asset")
                         if asset_name:
                             block["file"] = get_asset(asset_name)
+                        if block["kind"] == "table":
+                            ensure_table_sheets(block["file"], table_cache)
                         if block["kind"] == "festival":
                             block["festival"] = festival
+                            block["count_template"] = participant_template
                         PageBlock.objects.create(
                             version=draft, position=position, **block
                         )
+                    if not page.is_home:
+                        page.published_slug = page.slug
+                        page.save(update_fields=["published_slug"])
+                    published = PageVersion.objects.create(
+                        page=page,
+                        state=PageVersion.State.PUBLISHED,
+                        title=draft.title,
+                        login_required=draft.login_required,
+                    )
+                    replace_blocks(published, serialize_blocks(draft))
 
                 site.name = "РИ-фест"
+                site.title = "Сибирский фестиваль ролевых игр"
+                site.privacy_operator = "организаторы РИ-феста"
+                site.privacy_contact = "организаторам РИ-феста."
                 site.logo = get_asset("ri-fest-2027-logo.webp")
                 site.favicon = None
-                site.save(update_fields=["name", "logo", "favicon"])
+                site.save(
+                    update_fields=[
+                        "name",
+                        "title",
+                        "privacy_operator",
+                        "privacy_contact",
+                        "logo",
+                        "favicon",
+                    ]
+                )
                 site.links.all().delete()
                 for placement in ("header", "footer"):
                     for position, (title, slug) in enumerate(NAVIGATION):
@@ -587,6 +715,6 @@ class Command(BaseCommand):
             raise
         self.stdout.write(
             self.style.SUCCESS(
-                "Черновики подготовлены; проверьте цены и опубликуйте их в Admin."
+                "Новые страницы опубликованы. Проверьте цены перед публикацией фестиваля в Admin."
             )
         )

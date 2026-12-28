@@ -306,11 +306,15 @@ class Command(BaseCommand):
                     end_date=end,
                     published_at=None if status == "draft" else timezone.now(),
                 )
+                participant_template = festival.application_templates.create(
+                    name="Заявка участника"
+                )
                 fields = {}
 
                 def field(key, kind, label, **kwargs):
                     fields[key] = FormField.objects.create(
                         festival=festival,
+                        template=participant_template,
                         field_type=kind,
                         label=label,
                         order=len(fields),
@@ -335,7 +339,7 @@ class Command(BaseCommand):
                     field("about", "textarea", "Что вам интересно на фестивале?")
                     field("age", "number", "Возраст", is_required=True)
                     field("guests", "number", "Сколько сопровождающих приедет?")
-                    field("arrival", "date", "Когда планируете приехать?")
+                    field("arrival", "day", "Когда планируете приехать?")
                     field("volunteer", "boolean", "Можете помочь на площадке?")
                     field(
                         "rules",
@@ -426,7 +430,7 @@ class Command(BaseCommand):
                         in_application_name=True,
                     )
                     field("about", "textarea", "Расскажите, с каким настроением едете")
-                    field("arrival", "date", "День приезда")
+                    field("arrival", "day", "День приезда")
                     field("camp", "boolean", "Планирую жить в палатке")
                     field(
                         "rules",
@@ -553,7 +557,10 @@ class Command(BaseCommand):
                         )
                     )
                     app = Application.objects.create(
-                        owner=owner, festival=festival, status=app_status
+                        owner=owner,
+                        festival=festival,
+                        template=participant_template,
+                        status=app_status,
                     )
                     display_name = f"{owner.first_name} {owner.last_name}"
                     if fi == 1 and pi >= len(participants):
@@ -680,6 +687,39 @@ class Command(BaseCommand):
                             "financial_snapshot_current",
                         )
                     )
+                if fi == 1:
+                    event_template = festival.application_templates.create(
+                        name="Заявка мероприятия"
+                    )
+                    event_title = FormField.objects.create(
+                        festival=festival,
+                        template=event_template,
+                        field_type="text",
+                        label="Название мероприятия",
+                        is_required=True,
+                        in_application_name=True,
+                    )
+                    FormField.objects.create(
+                        festival=festival,
+                        template=event_template,
+                        field_type="textarea",
+                        label="Описание мероприятия",
+                        order=1,
+                    )
+                    for owner, title, app_status in (
+                        (participants[0], "Мастерская персонажей", "active"),
+                        (participants[1], "Вечер ролевых игр", "draft"),
+                    ):
+                        application = Application.objects.create(
+                            owner=owner,
+                            festival=festival,
+                            template=event_template,
+                            status=app_status,
+                            was_submitted=app_status == "active",
+                        )
+                        ApplicationAnswer.objects.create(
+                            application=application, field=event_title, value=title
+                        )
                 validate_demo_links(festival)
                 self.stdout.write(f"Создан фестиваль и анкеты: {name}")
 

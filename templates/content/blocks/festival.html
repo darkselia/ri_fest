@@ -1,10 +1,10 @@
 <div class="festival-poster__content">
     <div class="festival-poster__status">
-        {% if block.festival_archived %}
+        {% if block.count_template_id and block.festival_archived %}
             {% include "components/status_badge.html" with label=block.festival_status variant="neutral" only %}
         {% elif block.festival_running %}
             {% include "components/status_badge.html" with label=block.festival_status variant="info" only %}
-        {% else %}
+        {% elif block.count_template_id %}
             {% include "components/status_badge.html" with label=block.festival_status variant="success" only %}
         {% endif %}
     </div>

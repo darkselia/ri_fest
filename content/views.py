@@ -86,21 +86,23 @@ def prepare_blocks(blocks, user, *, table_cache=None, preview=False):
             block.festival_archived = status == Festival.Status.ARCHIVED
             block.festival_running = status == Festival.Status.RUNNING
             block.can_apply = can_submit_application(block.festival)
-            block.application_count = Application.objects.filter(
-                festival=block.festival,
-                status=(
-                    Application.Status.ARCHIVED
-                    if block.festival_archived
-                    else Application.Status.ACTIVE
-                ),
-            ).count()
-            if block.festival_archived:
-                count = block.application_count
-                block.participant_word = (
-                    "участником"
-                    if count % 10 == 1 and count % 100 != 11
-                    else "участниками"
-                )
+            if block.count_template_id:
+                block.application_count = Application.objects.filter(
+                    festival=block.festival,
+                    template_id=block.count_template_id,
+                    status=(
+                        Application.Status.ARCHIVED
+                        if block.festival_archived
+                        else Application.Status.ACTIVE
+                    ),
+                ).count()
+                if block.festival_archived:
+                    count = block.application_count
+                    block.participant_word = (
+                        "участником"
+                        if count % 10 == 1 and count % 100 != 11
+                        else "участниками"
+                    )
         prepared.append(block)
     return prepared
 

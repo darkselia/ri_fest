@@ -106,6 +106,12 @@ fieldset.module {
     padding-block: 0;
 }
 
+#group_form :is(#id_permissions_from, #id_permissions_to),
+#user_form :is(#id_user_permissions_from, #id_user_permissions_to) {
+    overflow: auto;
+    resize: vertical;
+}
+
 /* Адаптер штатного виджета Unfold: сводка пароля и действие переносятся отдельно. */
 .field-password .grow {
     min-width: 0;
