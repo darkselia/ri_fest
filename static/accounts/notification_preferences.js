@@ -41,7 +41,9 @@ if (preferencesForm && notificationWarning) {
                 showStatus("Сохраняем…");
                 const response = await fetch(preferencesForm.action, {
                     method: "POST",
-                    headers: { Accept: "application/json" },
+                    headers: {
+                        Accept: "application/json"
+                    },
                     body: new FormData(preferencesForm),
                 });
                 if (response.status === 409) {
@@ -50,8 +52,12 @@ if (preferencesForm && notificationWarning) {
                     reloadLink.hidden = false;
                     reloadLink.addEventListener("click", () => {
                         window.removeEventListener("beforeunload", warnBeforeLeaving);
-                    }, { once: true });
-                    checkboxes.forEach((item) => { item.disabled = true; });
+                    }, {
+                        once: true
+                    });
+                    checkboxes.forEach((item) => {
+                        item.disabled = true;
+                    });
                     return;
                 }
                 if (!response.ok) throw new Error("Could not save notification preferences");

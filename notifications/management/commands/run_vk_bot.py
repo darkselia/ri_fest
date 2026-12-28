@@ -99,7 +99,7 @@ class Command(DiagnosticCommand):
                 sender,
                 reply,
                 LOGIN_MENU,
-                randbelow(2 ** 31 - 1) + 1,
+                randbelow(2**31 - 1) + 1,
             )
             return
         labels = {
@@ -131,7 +131,7 @@ class Command(DiagnosticCommand):
             sender,
             f"Номер запроса на сайте: {attempt.code}. Сверьте номер и подтвердите действие.",
             keyboard,
-            randbelow(2 ** 31 - 1) + 1,
+            randbelow(2**31 - 1) + 1,
         )
 
     @transaction.atomic
@@ -149,8 +149,8 @@ class Command(DiagnosticCommand):
         if (
             attempt.purpose in ("password", "email", "delete")
             and not VKIdentity.objects.filter(
-            user_id=attempt.user_id, vk_user_id=sender
-        ).exists()
+                user_id=attempt.user_id, vk_user_id=sender
+            ).exists()
         ):
             return None
         attempt.vk_user_id = sender
@@ -202,5 +202,5 @@ class Command(DiagnosticCommand):
             sender,
             reply,
             LOGIN_MENU,
-            randbelow(2 ** 31 - 1) + 1,
+            randbelow(2**31 - 1) + 1,
         )

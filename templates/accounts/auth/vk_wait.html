@@ -27,8 +27,10 @@
                     </button>
                 </div>
                 <div class="vk-confirmation__fallback">
-                    <p>Если меню в чате пустое, отправьте боту любое сообщение. Если кнопка подтверждения всё ещё не
-                        появилась, отправьте строку ниже.</p>
+                    <p>
+                        Если меню в чате пустое, отправьте боту любое сообщение. Если кнопка подтверждения всё ещё не
+                        появилась, отправьте строку ниже.
+                    </p>
                     <div class="vk-confirmation__message">
                         <code>{{ fallback }}</code>
                         <button class="button button__plain vk-confirmation__copy"
@@ -62,8 +64,10 @@
         <div data-vk-expired{% if not expired %} hidden{% endif %}>
             <div class="vk-confirmation__expired" role="alert">
                 <div class="site-material-symbol" aria-hidden="true">schedule</div>
-                <div><strong>Время ожидания
-                    истекло.</strong><span>Создайте новый запрос для подтверждения в ВКонтакте.</span></div>
+                <div>
+                    <strong>Время ожидания
+                        истекло.</strong><span>Создайте новый запрос для подтверждения в ВКонтакте.</span>
+                </div>
             </div>
             {% if retry_purpose %}
                 {% include "accounts/vk_start.html" with vk_purpose=retry_purpose vk_label="Начать заново" %}
@@ -79,14 +83,15 @@
         <a class="back-link vk-confirmation__back"
            href="{% url 'notifications:preferences' %}"><span aria-hidden="true">←</span> К уведомлениям</a>
     {% elif attempt.purpose == "delete" %}
-        <a class="back-link vk-confirmation__back" href="{% url 'accounts:delete' %}">← К удалению аккаунта</a>
+        <a class="back-link vk-confirmation__back"
+           href="{% url 'accounts:delete' %}">← К удалению аккаунта</a>
     {% elif attempt.purpose != "login" and user.is_authenticated %}
         <a class="back-link vk-confirmation__back"
            href="{% url 'accounts:profile' %}"><span aria-hidden="true">←</span>
-            К личному кабинету</a>
+        К личному кабинету</a>
     {% else %}
         <a class="back-link vk-confirmation__back"
            href="{% url 'accounts:login' %}"><span aria-hidden="true">←</span>
-            Ко входу</a>
+        Ко входу</a>
     {% endif %}
 {% endblock %}

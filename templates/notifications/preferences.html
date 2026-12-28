@@ -41,7 +41,8 @@
                 <p class="field-help">Профиль привязан. Доставка через ВКонтакте сейчас недоступна.</p>
             {% endif %}
         {% else %}
-            <a class="button button__outlined" href="{% url 'accounts:profile' %}#account-vk-title">Привязать профиль ВКонтакте</a>
+            <a class="button button__outlined"
+               href="{% url 'accounts:profile' %}#account-vk-title">Привязать профиль ВКонтакте</a>
         {% endif %}
     </div>
 {% endif %}
@@ -51,10 +52,17 @@
     <h2 id="matrix-title">Настройки уведомлений</h2>
     {% if channels and tables %}
         <p>Изменения сохраняются автоматически.</p>
-        <noscript><p>Включите JavaScript, чтобы менять настройки уведомлений.</p></noscript>
+        <noscript>
+            <p>Включите JavaScript, чтобы менять настройки уведомлений.</p>
+        </noscript>
         <p class="field-help" role="status" data-notification-save-status hidden></p>
-        <a href="{% url 'notifications:preferences' %}" data-notification-reload hidden>Обновить настройки</a>
-        <button type="button" class="button button__outlined" data-notification-retry hidden>Повторить сохранение</button>
+        <a href="{% url 'notifications:preferences' %}"
+           data-notification-reload
+           hidden>Обновить настройки</a>
+        <button type="button"
+                class="button button__outlined"
+                data-notification-retry
+                hidden>Повторить сохранение</button>
     {% endif %}
     {% if channels and tables %}
         <div id="notification-empty"{% if has_selection %} hidden{% endif %}>
