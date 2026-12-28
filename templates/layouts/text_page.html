@@ -1,0 +1,31 @@
+{% extends "layouts/site.html" %}
+{% load static %}
+{% block title %}{% block document_title %}{% endblock %} —
+{{ content_site_name|default:"Название сайта" }}{% endblock %}
+{% block body_class %}text-page{% endblock %}
+{% block extra_css %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'site/text-page.css' %}">
+{% endblock %}
+{% block content %}
+    <div class="document">
+        <nav class="document__toc" aria-label="Содержание">
+            <details open>
+                <summary>Содержание</summary>
+                <ol>
+                    {% block document_toc %}{% endblock %}
+                </ol>
+            </details>
+        </nav>
+        <article>
+            <h1>
+                {% block document_heading %}{% endblock %}
+            </h1>
+            {% block document_content %}{% endblock %}
+        </article>
+    </div>
+{% endblock %}
+{% block extra_js %}
+    {{ block.super }}
+    <script src="{% static 'site/text-page.js' %}"></script>
+{% endblock %}

@@ -1,8 +1,12 @@
 <footer class="site-footer">
     <div class="site-footer__inner container">
         <div class="site-footer__identity">
-            <a class="site-footer__brand" href="{% url 'home' %}">{% include "components/site_logo.html" %}{{ content_site_name|default:"РИ-фест" }}<span class="site-footer__accent" aria-hidden="true">.</span></a>
-            <p class="site-footer__description{% if site_settings.logo_id %} site-footer__description--with-logo{% endif %}">Сибирский фестиваль ролевых игр</p>
+            <a class="site-footer__brand" href="{% url 'home' %}">
+            {% include "components/site_logo.html" %}{{ content_site_name|default:"Название сайта" }}<span class="site-footer__accent" aria-hidden="true">.</span></a>
+            <p class="site-footer__description{% if site_settings.logo_id %} site-footer__description--with-logo{% endif %}">
+                <a href="{% url 'guide' %}">Как пользоваться сайтом</a><br>
+                <a href="{% url 'privacy_policy' %}">Политика обработки персональных данных</a>
+            </p>
         </div>
         <nav class="site-footer__links" aria-label="Ссылки футера">
             {% for column in site_footer_columns %}

@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.views import LogoutView
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect
@@ -7,7 +8,7 @@ from django.urls import include, path
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import get_language
 from django.views.decorators.http import require_http_methods, require_POST
-from django.views.generic import RedirectView
+from django.views.generic import RedirectView, TemplateView
 from django.views.i18n import JavaScriptCatalog
 
 from content.views import (
@@ -85,6 +86,32 @@ def admin_team_preference(request):
 
 urlpatterns = [
     path("", page_view, name="home"),
+    path(
+        "guide/",
+        TemplateView.as_view(template_name="content/guide.html"),
+        name="guide",
+    ),
+    path(
+        "guide/organizers/",
+        staff_member_required(
+            TemplateView.as_view(
+                template_name="content/organizer_guide.html",
+                extra_context={"organizers": True},
+            ),
+            login_url="accounts:login",
+        ),
+        name="organizer_guide",
+    ),
+    path(
+        "privacy/",
+        TemplateView.as_view(template_name="content/privacy_policy.html"),
+        name="privacy_policy",
+    ),
+    path(
+        "privacy/consent/",
+        TemplateView.as_view(template_name="content/privacy_consent.html"),
+        name="privacy_consent",
+    ),
     path("site-image/<str:kind>/", site_image, name="site_image"),
     path("info/files/<int:file_id>/", content_file, name="content_file"),
     path(
