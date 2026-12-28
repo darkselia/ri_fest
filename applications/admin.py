@@ -28,7 +28,7 @@ from django.db.models import (
     TextField,
     When,
 )
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.template.response import TemplateResponse
@@ -140,11 +140,27 @@ def ordered_festivals(user):
 
 
 def selectable_festivals(user):
-    excluded = {Festival.Status.DRAFT}
-    if user.hide_archived_festivals:
-        excluded.add(Festival.Status.ARCHIVED)
+    festivals = ordered_festivals(user)
+    draft_ids = {
+        festival.pk
+        for festival in festivals
+        if get_effective_status(festival) == Festival.Status.DRAFT
+    }
+    with_history = set(
+        Application.objects.filter(festival_id__in=draft_ids)
+        .exclude(status=Application.Status.DRAFT)
+        .order_by()
+        .values_list("festival_id", flat=True)
+        .distinct()
+    )
     return [
-        f for f in ordered_festivals(user) if get_effective_status(f) not in excluded
+        festival
+        for festival in festivals
+        if (festival.pk not in draft_ids or festival.pk in with_history)
+        and (
+            not user.hide_archived_festivals
+            or get_effective_status(festival) != Festival.Status.ARCHIVED
+        )
     ]
 
 
@@ -173,6 +189,41 @@ class FestivalFilter(DropdownFilter):
 
     def queryset(self, request, queryset):
         return queryset.filter(festival_id=self.value()) if self.value() else queryset
+
+
+def registry_template(request):
+    if hasattr(request, "_registry_template"):
+        return request._registry_template
+    festivals = selectable_festivals(request.user)
+    festival_id = request.GET.get("festival__id__exact", "")
+    festival = next((item for item in festivals if str(item.pk) == festival_id), None)
+    if not festival_id:
+        with_templates = [
+            item for item in festivals if item.application_templates.exists()
+        ]
+        if len(with_templates) == 1:
+            festival = with_templates[0]
+    template_id = request.GET.get("application_template", "")
+    templates = list(festival.application_templates.all()) if festival else []
+    template = next((item for item in templates if str(item.pk) == template_id), None)
+    if len(templates) == 1 and not template_id:
+        template = templates[0]
+    request._registry_templates = templates
+    request._registry_template = template
+    return template
+
+
+class ApplicationTemplateFilter(DropdownFilter):
+    title = "Шаблон анкеты"
+    parameter_name = "application_template"
+    all_option = ["", "Выберите шаблон"]
+
+    def lookups(self, request, model_admin):
+        registry_template(request)
+        return [(item.pk, item.name) for item in request._registry_templates]
+
+    def queryset(self, request, queryset):
+        return queryset
 
 
 class ApplicationStateFilter(admin.SimpleListFilter):
@@ -238,7 +289,7 @@ class ServiceFilter(admin.SimpleListFilter):
         ):
             return []
         options = (
-            ServiceOption.objects.filter(field__festival_id=int(selected))
+            ServiceOption.objects.filter(field__template=registry_template(request))
             .select_related("field")
             .order_by("field__order", "order", "pk")
         )
@@ -319,7 +370,7 @@ class FeeStatusFilter(admin.SimpleListFilter):
         ):
             return []
         fields = FormField.objects.filter(
-            festival_id=int(selected), field_type="datefee", is_active=True
+            template=registry_template(request), field_type="datefee", is_active=True
         )
         selected_values = set(request.GET.getlist(self.parameter_name))
         self.groups = [
@@ -370,7 +421,10 @@ class FeeStatusFilter(admin.SimpleListFilter):
             return queryset
         field_id = int(parts[0])
         if not FormField.objects.filter(
-            pk=field_id, festival_id=int(selected), field_type="datefee", is_active=True
+            pk=field_id,
+            template=registry_template(request),
+            field_type="datefee",
+            is_active=True,
         ).exists():
             return queryset.none()
         archived = [
@@ -411,12 +465,16 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
     list_display_links = ("participant_label",)
     list_filter = (
         FestivalFilter,
+        ApplicationTemplateFilter,
         ApplicationStateFilter,
         BalanceFilter,
         FeeStatusFilter,
         ServiceFilter,
     )
-    list_filter_options = {"festival__id__exact": {"horizontal": True}}
+    list_filter_options = {
+        "festival__id__exact": {"horizontal": True},
+        "application_template": {"horizontal": True},
+    }
     list_filter_submit = True
     search_fields = ("owner__email", "owner__first_name", "owner__last_name")
     ordering = ("status", "-updated_at", "-pk")
@@ -447,7 +505,10 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
         params.pop("export", None)
         if mode == "all":
             festival = params.get("festival__id__exact", "")
+            template_id = params.get("application_template")
             params.clear()
+            if template_id:
+                params["application_template"] = template_id
             if festival:
                 params["festival__id__exact"] = festival
         request.GET = params
@@ -461,15 +522,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             query = original.copy()
             query.pop("export", None)
             return redirect(f"{request.path}?{query.urlencode()}")
-        festival_id = params.get("festival__id__exact", "")
-        festival = (
-            Festival.objects.filter(
-                pk=festival_id,
-                pk__in=applications.order_by().values("festival_id"),
-            ).first()
-            if festival_id.isdecimal()
-            else None
-        )
+        template = registry_template(request)
         return export_xlsx(
             ({"application": app} for app in applications.iterator(chunk_size=200)),
             [],
@@ -479,7 +532,8 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             filename=export_filename(
                 "Анкеты",
                 mode,
-                festival=festival,
+                festival=template.festival if template else None,
+                template=template,
             ),
         )
 
@@ -497,6 +551,22 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             get_object_or_404(managed_festivals(request.user), pk=int(selected))
             if selected.isdecimal()
             else None
+        )
+        templates = list(festival.application_templates.all()) if festival else []
+        selected_template = request.GET.get("template", "")
+        template = next(
+            (item for item in templates if str(item.pk) == selected_template), None
+        )
+        if len(templates) == 1 and not selected_template:
+            template = templates[0]
+        template_widget = UnfoldAdminSelect2Widget(
+            attrs={
+                "id": "answer-template",
+                "data-submit": True,
+                "aria-label": "Шаблон анкеты",
+            },
+            choices=[("", "Выберите шаблон")]
+            + [(item.pk, item.name) for item in templates],
         )
         festival_widget = UnfoldAdminSelect2Widget(
             attrs={"id": "festival", "data-submit": True},
@@ -518,15 +588,16 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             prepare_answer_table(
                 festival,
                 params,
+                template=template,
                 include_hidden=export_mode == "all",
                 paginate=not export_mode,
                 stream=bool(export_mode),
             )
-            if festival
+            if template
             else ([], [], {}, None)
         )
         if export_mode:
-            if not festival:
+            if not template:
                 raise SuspiciousOperation("Неизвестный режим выгрузки.")
             allowed = {key for key, _ in FIXED_COLUMNS} | {
                 f"field_{field.pk}" for field in columns
@@ -561,6 +632,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                     "Ответы анкет",
                     export_mode,
                     festival=festival,
+                    template=template,
                 ),
             )
         filters, service_filters = answer_option_filters(columns, selections)
@@ -582,11 +654,11 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                         )
                     ],
                 }
-                for field in festival.form_fields.filter(
+                for field in template.form_fields.filter(
                     field_type="datefee", is_active=True
                 )
             ]
-            if festival
+            if template
             else []
         )
         page = (
@@ -682,7 +754,13 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             default=8,
         )
         money_width = max(100, (money_chars + 2) * 9 + 24)
-        widths = {"number": 90, "date": 120, "textarea": 200}
+        widths = {
+            "number": 90,
+            "day": 120,
+            "time": 90,
+            "datetime": 165,
+            "textarea": 200,
+        }
         column_widths = {
             field.pk: widths.get(field.field_type, 170) for field in columns
         }
@@ -811,7 +889,11 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                     for value in values
                 ],
                 "festival_select": festival_widget.render("festival", selected),
-                "media": self.media + festival_widget.media,
+                "template_select": template_widget.render(
+                    "template", template.pk if template else ""
+                ),
+                "selected_template": template,
+                "media": self.media + festival_widget.media + template_widget.media,
                 "money_width": money_width,
                 "table_width": 340
                 + 3 * money_width
@@ -847,7 +929,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             super()
             .get_queryset(request)
             .exclude(status="draft")
-            .select_related("owner", "festival")
+            .select_related("owner", "festival", "template")
         )
         queryset = queryset.filter(festival__in=managed_festivals(request.user))
         match = request.resolver_match
@@ -855,9 +937,10 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             queryset = queryset.filter(
                 festival__in=managed_festivals(request.user, apply_preference=True)
             )
-            selected = request.GET.get("festival__id__exact", "")
-            if selected.isdecimal():
-                queryset = queryset.filter(festival_id=int(selected))
+            template = registry_template(request)
+            queryset = (
+                queryset.filter(template=template) if template else queryset.none()
+            )
             queryset = annotate_registry(queryset)
             queryset = queryset.prefetch_related(
                 Prefetch(
@@ -865,7 +948,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                     queryset=ApplicationAnswer.objects.select_related("field"),
                 ),
                 "fee_locks__field",
-                "festival__form_fields",
+                "template__form_fields",
             )
         return queryset
 
@@ -897,7 +980,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
         locks = {lock.field_id: lock for lock in obj.fee_locks.all()}
         return [
             {"label": field.label, "locked_at": locks.get(field.pk)}
-            for field in obj.festival.form_fields.all()
+            for field in obj.template.form_fields.all()
             if field.field_type == "datefee" and field.is_active
         ]
 
@@ -1269,13 +1352,30 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             for f in ordered_festivals(request.user)
             if get_effective_status(f) in ("open", "running")
         ]
-        selector = forms.Form(request.GET or None)
+        params = request.GET.copy()
+        previous_filters = QueryDict(params.get("_changelist_filters", ""))
+        if "festival" not in params and previous_filters.get("festival__id__exact"):
+            params["festival"] = previous_filters["festival__id__exact"]
+            if previous_filters.get("application_template"):
+                params["template"] = previous_filters["application_template"]
+        selector = forms.Form(params if params.get("owner") else None, initial=params)
         selector.fields["festival"] = forms.ModelChoiceField(
             Festival.objects.filter(pk__in=[f.pk for f in festivals]),
             label="Фестиваль",
             widget=UnfoldAdminSelectWidget,
         )
         owners = get_user_model().objects.filter(is_active=True)
+        selected = params.get("festival", "")
+        festival = next((item for item in festivals if str(item.pk) == selected), None)
+        if festival:
+            templates = festival.application_templates.filter(is_active=True)
+            selector.fields["template"] = forms.ModelChoiceField(
+                templates,
+                label="Шаблон анкеты",
+                widget=UnfoldAdminSelectWidget,
+                required=templates.count() != 1,
+                empty_label="Выберите шаблон",
+            )
         selector.fields["owner"] = forms.ModelChoiceField(
             owners.order_by("email"),
             label="Владелец",
@@ -1315,6 +1415,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
         selector = self.owner_selector(request)
         festival = obj.festival if obj else None
         owner = obj.owner if obj else None
+        template = obj.template if obj else None
         token = request.POST.get("version")
         error = None
         status = 200
@@ -1339,6 +1440,10 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 selector.cleaned_data["festival"],
                 selector.cleaned_data["owner"],
             )
+            template = (
+                selector.cleaned_data.get("template")
+                or festival.application_templates.filter(is_active=True).first()
+            )
         snapshot = None
         if request.method == "POST" and not payment_post:
             action = request.POST.get("action", "")
@@ -1355,7 +1460,12 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 if action == "restore" and not snapshot.get("restoring"):
                     raise signing.BadSignature
                 if not obj:
-                    festival = get_object_or_404(Festival, pk=snapshot["festival"])
+                    festival = get_object_or_404(
+                        managed_festivals(request.user), pk=snapshot["festival"]
+                    )
+                    template = get_object_or_404(
+                        festival.application_templates, pk=snapshot["template"]
+                    )
                     owner = get_object_or_404(
                         get_user_model(), pk=snapshot["owner"], is_active=True
                     )
@@ -1366,13 +1476,13 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
         form = (
             application_form(
                 festival,
-                obj,
+                obj or Application(festival=festival, template=template),
                 data=request.POST
                 if error and request.POST.get("action") != "withdraw"
                 else None,
                 require_complete=True,
             )
-            if festival
+            if template
             else None
         )
         restoring = bool(
@@ -1433,6 +1543,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                         data=data,
                         application_id=obj.pk if obj else None,
                         festival_id=None if obj else festival.pk,
+                        template_id=None if obj else template.pk,
                         owner_id=owner.pk,
                         revision=snapshot["revision"],
                         expected_updated_at=snapshot["updated_at"],
@@ -1478,7 +1589,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 )
                 form = application_form(
                     festival,
-                    obj,
+                    obj or Application(festival=festival, template=template),
                     data=data if request.POST.get("action") != "withdraw" else None,
                     require_complete=True,
                 )
@@ -1494,6 +1605,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             festival=festival,
             owner=owner,
             selector=selector,
+            template=template,
             form=form,
             restoring=restoring,
             editable=editable,
@@ -1510,6 +1622,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
         festival,
         owner,
         selector,
+        template,
         form,
         restoring,
         editable,
@@ -1541,7 +1654,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
             "withdraw",
         ):
             version = request.POST.get("version", "")
-        elif festival:
+        elif template:
             version = signing.dumps(
                 {
                     "actor": request.user.pk,
@@ -1550,7 +1663,8 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                     "owner": owner.pk if owner else None,
                     "creation_id": str(uuid4()) if obj is None else None,
                     "updated_at": obj.updated_at.isoformat() if obj else None,
-                    "revision": schema_revision(festival),
+                    "template": template.pk,
+                    "revision": schema_revision(festival, template=template),
                     "restoring": restoring,
                 },
                 salt="applications.admin",
@@ -1594,7 +1708,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
         if submitted_fields:
             fields = {
                 f"field_{field.pk}": field
-                for field in festival.form_fields.prefetch_related(
+                for field in template.form_fields.prefetch_related(
                     "options", "service_options"
                 )
             }
@@ -1636,6 +1750,7 @@ class ApplicationAdmin(FeeLockAdminMixin, ModelAdmin):
                 ),
                 "display_status": self.application_status(obj) if obj else "",
                 "selector": selector,
+                "selected_template": template,
                 "festival": festival,
                 "owner": owner,
                 "is_popup": False,

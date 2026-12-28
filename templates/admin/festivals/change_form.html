@@ -21,128 +21,158 @@
 {% block after_field_sets %}
     {{ block.super }}
     {% if can_view_schema %}
-        <details id="schema-editor"
-                 class="admin-panel"
-                 data-editable="{{ schema_editable|yesno:'true,false' }}"
-                 data-festival="{{ original.pk|default:'0' }}"
-                 data-preview-url="{{ schema_preview_url }}"
-                 data-source-url="{{ schema_source_url }}"
-                 {% if schema_input.errors %}open{% endif %}>
-            <summary class="cursor-pointer font-semibold p-4">Шаблон анкеты <span data-schema-count></span></summary>
-            <div class="p-4">
-                <p class="mb-4 text-subtle">Изменения вопросов и вариантов применяются после сохранения фестиваля. Предпросмотр показывает текущий шаблон, включая несохранённые изменения. Названия вопросов и подписи вариантов со звёздочкой необходимо заполнить перед публикацией; в черновике их можно оставить пустыми.</p>
-                {{ schema_input }}{{ schema_revision_input }}{{ adminform.form.schema_hiding }}
-                {{ schema_types|json_script:"schema-types" }}
-                {% for widget in schema_widgets %}
-                    <template data-editor-control="{{ widget.name }}">{{ widget }}</template>
-                {% endfor %}
-                {% include "admin/editors/schema_fragments.html" %}
-                <template data-schema-text-widget>{{ schema_text_widget }}</template>
-                <template data-schema-row>
-                    {% include "admin/editors/outline_item.html" %}
-                </template>
-                <template data-schema-card>
-                    {% include "admin/editors/card.html" %}
-                </template>
-                <template data-schema-periods>
-                    <div class="schema-options">
-                        <h3 class="font-semibold">Тарифы платы по дате</h3>
-                        <p class="help">Укажите, до какого числа включительно действует каждая цена. После этой даты применяется следующий тариф по часовому поясу фестиваля. Последний тариф задаётся без конечной даты.</p>
-                    </div>
-                </template>
-                <template data-schema-period>
-                    <div class="schema-option schema-fee-period">
-                        <span data-period-title></span>
-                    </div>
-                </template>
-                <template data-schema-variants>
-                    <div class="schema-options">
-                        <h3 class="font-semibold" data-variants-title></h3>
-                        <div data-variants-list></div>
-                    </div>
-                </template>
-                <template data-schema-option>
-                    <div class="schema-option"></div>
-                </template>
-                <template data-editor-button>
-                    {% include "admin/editors/button.html" %}
-                </template>
-                {% if schema_input.errors %}
-                    {% include "components/notice.html" with text=schema_input.errors error=True only %}
-                {% endif %}
-                <div class="schema-toolbar">
-                    <div class="schema-toolbar__section schema-preview-tool">
-                        <div class="schema-toolbar__description">
-                            <strong>Проверьте анкету</strong>
-                            <p>Ответы предпросмотра не сохраняются.</p>
-                        </div>
-                        {% component "unfold/components/button.html" with type="button" variant="default" extra_attrs="data-show-preview" %}
-                            Предпросмотр
-                        {% endcomponent %}
-                    </div>
-                    {% if schema_editable %}
-                        <div class="schema-toolbar__section schema-copy-tool">
-                            <div class="schema-toolbar__description">
-                                <strong>Используйте созданный шаблон</strong>
-                                <p>Вопросы добавятся после текущих.</p>
+        {{ adminform.form.templates }}{{ adminform.form.templates_revision }}
+        {{ template_source_rows|json_script:"schema-sources" }}
+        {{ schema_types|json_script:"schema-types" }}
+        <section aria-label="Шаблоны анкет">
+            <div data-template-list></div>
+            {% if adminform.form.templates.errors %}{{ adminform.form.templates.errors }}{% endif %}
+            {% if schema_editable %}
+                {% component "unfold/components/button.html" with type="button" extra_attrs="data-add-template" class="mt-4" %}Добавить шаблон{% endcomponent %}
+            {% endif %}
+            <template data-template-editor>
+                <details data-schema-editor
+                         class="admin-panel"
+                         data-editable="{{ schema_editable|yesno:'true,false' }}"
+                         data-festival="{{ original.pk|default:'0' }}"
+                         data-preview-url="{{ schema_preview_url }}"
+                         data-source-url="{{ schema_source_url }}"
+                         {% if schema_input.errors %}open{% endif %}>
+                    <summary class="cursor-pointer font-semibold p-4">
+                        <span data-template-title></span> <span data-schema-count></span>
+                    </summary>
+                    <div class="p-4">
+                        <p class="mb-4 text-subtle">Изменения вопросов и вариантов применяются после сохранения фестиваля. Предпросмотр показывает текущий шаблон, включая несохранённые изменения. Названия вопросов и подписи вариантов со звёздочкой необходимо заполнить перед публикацией; в черновике их можно оставить пустыми.</p>
+                        <label class="flex flex-col gap-2 mb-4">
+                            Название шаблона
+                            <input type="text"
+                                   maxlength="255"
+                                   data-template-name
+                                   class="admin-border rounded-default px-3 py-2 bg-white dark:bg-base-900"
+                                   {% if not schema_editable %}readonly{% endif %}>
+                        </label>
+                        <input type="hidden" data-schema-rows>
+                        <input type="hidden" data-schema-hiding>
+                        {% for widget in schema_widgets %}
+                            <template data-editor-control="{{ widget.name }}">{{ widget }}</template>
+                        {% endfor %}
+                        {% include "admin/editors/schema_fragments.html" %}
+                        <template data-schema-text-widget>{{ schema_text_widget }}</template>
+                        <template data-schema-row>
+                            {% include "admin/editors/outline_item.html" %}
+                        </template>
+                        <template data-schema-card>
+                            {% include "admin/editors/card.html" %}
+                        </template>
+                        <template data-schema-periods>
+                            <div class="schema-options">
+                                <h3 class="font-semibold">Тарифы платы по дате</h3>
+                                <p class="help">Укажите, до какого числа включительно действует каждая цена. После этой даты применяется следующий тариф по часовому поясу фестиваля. Последний тариф задаётся без конечной даты.</p>
                             </div>
-                            <label class="flex flex-col gap-2">
-                                <select data-copy-source
-                                        class="admin-border rounded-default px-3 py-2 bg-white dark:bg-base-900">
-                                    <option value="">Выберите фестиваль</option>
-                                    {% for source in schema_sources %}
-                                        <option value="{{ source.pk }}">
-                                            {{ source.name }}
-                                            — {{ source.get_status_display }}
-                                        </option>
-                                    {% endfor %}
-                                </select>
-                            </label>
-                            {% component "unfold/components/button.html" with type="button" variant="default" extra_attrs="data-copy-template" %}
-                                Дублировать
-                            {% endcomponent %}
-                            {% include "components/notice.html" with name="copy" only %}
-                        </div>
-                    {% endif %}
-                </div>
-                <div class="schema-question-actions">
-                    {% component "unfold/components/button.html" with type="button" variant="default" extra_attrs='data-expand-questions="true"' %}Раскрыть все вопросы
-                    {% endcomponent %}
-                    {% component "unfold/components/button.html" with type="button" variant="default" extra_attrs='data-expand-questions="false"' %}Свернуть все вопросы
-                    {% endcomponent %}
-                </div>
-                <noscript>Для редактирования шаблона включите JavaScript.</noscript>
-                {% if schema_requires_unpublish %}
-                    <p>Анкету нельзя редактировать, если фестиваль проходит или в архиве.</p>
-                {% elif not schema_editable %}
-                    <p>Шаблон доступен только для просмотра.</p>
-                {% endif %}
-                {% include "components/notice.html" with name="schema" error=True only %}
-                <template data-kind-message>
-                    {% include "components/notice.html" with error=True only %}
-                </template>
-                <p class="sr-only" data-sort-message role="status" aria-live="polite"></p>
-                {% include "admin/editors/preview_dialog.html" with dialog_id="schema-preview-dialog" title="Предпросмотр анкеты" frame_title="Анкета участника" show_notice=True only %}
-                <div class="schema-workspace">
-                    <div class="schema-outline-column">
-                        <div class="schema-outline"
-                             data-schema-outline
-                             aria-label="Оглавление вопросов"
-                             {% if schema_editable %}x-sort="window.riSchemaSort($item, $position)" x-sort:config="{handle: '[data-drag-handle]', animation: 150}"{% endif %}>
-                        </div>
-                        {% if schema_editable %}
-                            {% component "unfold/components/button.html" with type="button" extra_attrs="data-add-field" class="mt-4" %}
-                                Добавить вопрос
-                            {% endcomponent %}
+                        </template>
+                        <template data-schema-period>
+                            <div class="schema-option schema-fee-period">
+                                <span data-period-title></span>
+                            </div>
+                        </template>
+                        <template data-schema-variants>
+                            <div class="schema-options">
+                                <h3 class="font-semibold" data-variants-title></h3>
+                                <div data-variants-list></div>
+                            </div>
+                        </template>
+                        <template data-schema-option>
+                            <div class="schema-option"></div>
+                        </template>
+                        <template data-editor-button>
+                            {% include "admin/editors/button.html" %}
+                        </template>
+                        {% if schema_input.errors %}
+                            {% include "components/notice.html" with text=schema_input.errors error=True only %}
                         {% endif %}
+                        <div class="schema-toolbar">
+                            <div class="schema-toolbar__section schema-preview-tool">
+                                <div class="schema-toolbar__description">
+                                    <strong>Проверьте анкету</strong>
+                                    <p>Ответы предпросмотра не сохраняются.</p>
+                                </div>
+                                {% component "unfold/components/button.html" with type="button" variant="default" extra_attrs="data-show-preview" %}
+                                    Предпросмотр
+                                {% endcomponent %}
+                            </div>
+                            {% if schema_editable %}
+                                <div class="schema-toolbar__section schema-copy-tool">
+                                    <div class="schema-toolbar__description">
+                                        <strong>Используйте созданный шаблон</strong>
+                                        <p>Вопросы добавятся после текущих.</p>
+                                    </div>
+                                    <label class="flex flex-col gap-2">
+                                        <select data-copy-source
+                                                class="admin-border rounded-default px-3 py-2 bg-white dark:bg-base-900">
+                                            <option value="">Выберите фестиваль</option>
+                                            {% for source in schema_sources %}
+                                                <option value="{{ source.pk }}">
+                                                    {{ source.name }}
+                                                    — {{ source.get_status_display }}
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                    </label>
+                                    <label class="flex flex-col gap-2">
+                                        <select data-copy-template-source
+                                                aria-label="Шаблон для копирования"
+                                                class="admin-border rounded-default px-3 py-2 bg-white dark:bg-base-900">
+                                            <option value="">Выберите шаблон</option>
+                                        </select>
+                                    </label>
+                                    {% component "unfold/components/button.html" with type="button" variant="default" extra_attrs="data-copy-template" %}
+                                        Дублировать
+                                    {% endcomponent %}
+                                    {% include "components/notice.html" with name="copy" only %}
+                                </div>
+                            {% endif %}
+                            {% if schema_editable %}
+                                <div class="schema-template-actions" data-template-actions></div>
+                            {% endif %}
+                        </div>
+                        <div class="schema-question-actions">
+                            {% component "unfold/components/button.html" with type="button" variant="default" extra_attrs='data-expand-questions="true"' %}Раскрыть все вопросы
+                            {% endcomponent %}
+                            {% component "unfold/components/button.html" with type="button" variant="default" extra_attrs='data-expand-questions="false"' %}Свернуть все вопросы
+                            {% endcomponent %}
+                        </div>
+                        <noscript>Для редактирования шаблона включите JavaScript.</noscript>
+                        {% if not schema_editable %}
+                            <p>Шаблон доступен только для просмотра.</p>
+                        {% endif %}
+                        {% include "components/notice.html" with name="schema" error=True only %}
+                        <template data-kind-message>
+                            {% include "components/notice.html" with error=True only %}
+                        </template>
+                        <p class="sr-only" data-sort-message role="status" aria-live="polite"></p>
+                        {% include "admin/editors/preview_dialog.html" with dialog_id="schema-preview-dialog" title="Предпросмотр анкеты" frame_title="Анкета участника" show_notice=True only %}
+                        <div class="schema-workspace">
+                            <div class="schema-outline-column">
+                                <div class="schema-outline"
+                                     data-schema-outline
+                                     aria-label="Оглавление вопросов"
+                                     {% if schema_editable %}x-sort="$el.closest('[data-schema-editor]').riSchemaSort($item, $position)" x-sort:config="{handle: '[data-drag-handle]', animation: 150}"{% endif %}>
+                                </div>
+                                {% if schema_editable %}
+                                    {% component "unfold/components/button.html" with type="button" extra_attrs="data-add-field" class="mt-4" %}
+                                        Добавить вопрос
+                                    {% endcomponent %}
+                                {% endif %}
+                            </div>
+                            <div class="schema-card-list"
+                                 data-schema-fields
+                                 {% if schema_editable %}x-sort="$el.closest('[data-schema-editor]').riSchemaSort($item, $position)" x-sort:config="{handle: '[data-drag-handle]', animation: 150}"{% endif %}>
+                            </div>
+                        </div>
                     </div>
-                    <div class="schema-card-list"
-                         data-schema-fields
-                         {% if schema_editable %}x-sort="window.riSchemaSort($item, $position)" x-sort:config="{handle: '[data-drag-handle]', animation: 150}"{% endif %}>
-                    </div>
-                </div>
-            </div>
-        </details>
+                </details>
+            </template>
+        </section>
     {% endif %}
 {% endblock %}
 {% block object-tools-items %}

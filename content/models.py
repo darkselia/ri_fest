@@ -10,8 +10,11 @@ def settings_revision(settings):
     data = [
         settings.pk,
         settings.name,
+        settings.title,
         settings.logo_id,
         settings.favicon_id,
+        settings.privacy_operator,
+        settings.privacy_contact,
         list(
             settings.links.order_by("pk").values_list(
                 "pk", "placement", "title", "page_id", "url", "position", "visible"
@@ -131,6 +134,14 @@ class PageBlock(models.Model):
         "festivals.Festival", null=True, blank=True, on_delete=models.SET_NULL
     )
 
+    count_template = models.ForeignKey(
+        "applications.ApplicationTemplate",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        verbose_name="Шаблон для подсчёта анкет",
+    )
+
     class Meta:
         ordering = ("position", "pk")
 
@@ -142,7 +153,14 @@ class PageBlock(models.Model):
 
 
 class SiteSettings(models.Model):
-    name = models.CharField("Название сайта", max_length=120, default="РИ-фест")
+    name = models.CharField("Название сайта", max_length=120, default="Название сайта")
+    title = models.CharField("Титул", max_length=160, default="Добро пожаловать")
+    privacy_operator = models.CharField(
+        "Оператор персональных данных", max_length=255, blank=True
+    )
+    privacy_contact = models.CharField(
+        "Контакт по персональным данным", max_length=255, blank=True
+    )
     logo = models.ForeignKey(
         ContentFile,
         on_delete=models.PROTECT,
@@ -159,6 +177,17 @@ class SiteSettings(models.Model):
         related_name="site_favicon",
         verbose_name="Иконка сайта",
     )
+
+    @property
+    def default_privacy_operator(self):
+        return f"организаторы сайта «{self.name}»"
+
+    @property
+    def default_privacy_contact(self):
+        return (
+            "По вопросам обработки персональных данных обращайтесь "
+            f"к организаторам сайта «{self.name}»."
+        )
 
     class Meta:
         verbose_name = "настройки сайта"

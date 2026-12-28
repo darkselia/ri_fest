@@ -117,7 +117,10 @@ def change_fee_lock(
 
         require_management_locked(employee, festival)
         field = FormField.objects.filter(
-            pk=field_id, festival=festival, is_active=True, field_type="datefee"
+            pk=field_id,
+            template_id=application.template_id,
+            is_active=True,
+            field_type="datefee",
         ).first()
         if field is None:
             raise ValidationError("Блок платы больше недоступен. Обновите данные.")

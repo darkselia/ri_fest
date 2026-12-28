@@ -30,11 +30,12 @@ class FeeLock(models.Model):
         if self.application_id and self.field_id:
             if (
                 self.field.festival_id != self.application.festival_id
+                or self.field.template_id != self.application.template_id
                 or self.field.field_type != "datefee"
                 or not self.field.is_active
             ):
                 raise ValidationError(
-                    "Фиксация требует активного блока платы фестиваля анкеты."
+                    "Фиксация требует активного блока платы из шаблона анкеты."
                 )
 
 

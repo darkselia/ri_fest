@@ -104,8 +104,25 @@
     justify-self: end;
 }
 
-#schema-editor > div:last-child {
+[data-template-list] {
+    display: grid;
+    gap: 12px;
+}
+
+[data-schema-editor] > div:last-child {
     padding-bottom: 16px;
+}
+
+[data-schema-editor][data-editable="true"] .schema-toolbar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+}
+
+.schema-template-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: end;
+    gap: 6px;
+    position: relative;
 }
 
 [data-add-field] {
@@ -159,6 +176,15 @@
 }
 
 @media (width < 1024px) {
+    [data-schema-editor][data-editable="true"] .schema-toolbar {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .schema-template-actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+
     .schema-option {
         grid-template-columns: 32px minmax(0, 1fr) minmax(90px, 1fr);
     }

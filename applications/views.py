@@ -21,13 +21,14 @@ from festivals.access import visible_festivals
 from festivals.models import Festival
 from festivals.services import get_effective_status
 
-from .forms import TemplatePreviewForm, display_date
+from .forms import TemplatePreviewForm, display_date, display_datetime
 from .models import Application
 from .schema import export_schema, schema_revision
 from .services import (
     ApplicationAlreadyCreated,
     application_form,
     application_form_context,
+    available_templates,
     can_submit_application,
     delete_application,
     save_application,
@@ -87,9 +88,9 @@ def available_festivals(user):
         for festival in visible_festivals(user)
         .filter(status__in=["open", "running"])
         .prefetch_related(
-            "form_fields__options",
-            "form_fields__service_options",
-            "form_fields__fee_periods",
+            "application_templates__form_fields__options",
+            "application_templates__form_fields__service_options",
+            "application_templates__form_fields__fee_periods",
         )
         .order_by("start_date", "pk")
         if can_submit_application(festival)
@@ -136,7 +137,11 @@ def application_context(application, *, schema_rows=None):
         if state in ("open", "running"):
             reason += " Для восстановления участия обратитесь к организаторам."
     editable = draft or application.status == Application.Status.ACTIVE
-    if state == "open" and editable and schema_errors(festival, rows=schema_rows):
+    if (
+        state == "open"
+        and editable
+        and schema_errors(festival, rows=schema_rows, template=application.template)
+    ):
         reason = "Форма фестиваля временно недоступна для заполнения."
     return {
         "application": application,
@@ -145,6 +150,7 @@ def application_context(application, *, schema_rows=None):
         "archived": archived,
         "status_label": Application.Status(status).label,
         "can_edit": editable and state == "open" and not reason,
+        "can_submit_draft": application.template.is_active,
         "can_withdraw": status == Application.Status.ACTIVE and state == "open",
         "closed_reason": reason,
     }
@@ -160,9 +166,9 @@ def dashboard_context(user, params):
         .filter(applications__owner=user)
         .distinct()
         .prefetch_related(
-            "form_fields__options",
-            "form_fields__service_options",
-            "form_fields__fee_periods",
+            "application_templates__form_fields__options",
+            "application_templates__form_fields__service_options",
+            "application_templates__form_fields__fee_periods",
         )
     }
     archived_ids = [
@@ -197,17 +203,25 @@ def dashboard_context(user, params):
     page = Paginator(query, 20).get_page(params.get("page"))
     cards = []
     schemas = {}
+    templates = {
+        template.pk: template
+        for festival in festivals.values()
+        for template in festival.application_templates.all()
+    }
 
-    def rows_for(festival):
-        if festival.pk not in schemas:
-            schemas[festival.pk] = export_schema(festival)
-        return schemas[festival.pk]
+    def rows_for(application):
+        if application.template_id not in schemas:
+            schemas[application.template_id] = export_schema(
+                application.festival, template=application.template
+            )
+        return schemas[application.template_id]
 
     for application in page:
         application.festival = festivals[application.festival_id]
+        application.template = templates[application.template_id]
         festival = application.festival
         rows = (
-            rows_for(festival)
+            rows_for(application)
             if get_effective_status(festival) == Festival.Status.OPEN
             and application.status
             in (Application.Status.DRAFT, Application.Status.ACTIVE)
@@ -218,13 +232,13 @@ def dashboard_context(user, params):
         if application.was_submitted or application.status != "draft":
             card["financial_totals"] = displayed_financial_totals(
                 application,
-                schema_rows=rows_for(festival)
+                schema_rows=rows_for(application)
                 if festival.status == Festival.Status.DRAFT
                 else rows,
             )
         else:
             draft_form = application_form(
-                festival, application, schema_rows=rows_for(festival)
+                festival, application, schema_rows=rows_for(application)
             )
             if not any(entry.get("fee_error") for entry in draft_form.entries):
                 card["draft_total"] = application_form_context(draft_form, application)[
@@ -234,7 +248,7 @@ def dashboard_context(user, params):
         if application.status == "active" and not card["archived"]:
             card["needs_attention"] = bool(
                 saved_answer_errors(
-                    application, festival=festival, schema_rows=rows_for(festival)
+                    application, festival=festival, schema_rows=rows_for(application)
                 )
             )
             if card["needs_attention"]:
@@ -251,7 +265,7 @@ def own_application(user, pk):
     return get_object_or_404(
         Application.objects.for_owner(user)
         .filter(festival__in=visible_festivals(user))
-        .select_related("festival"),
+        .select_related("festival", "template"),
         pk=pk,
     )
 
@@ -376,7 +390,38 @@ def edit_application(request, pk=None):
             context,
             status=409 if request.method == "POST" else 200,
         )
-    request_rows = export_schema(festival) if request.method == "GET" else None
+    templates = [] if application else available_templates(festival)
+    params = request.POST if request.method == "POST" else request.GET
+    selected_template = params.get("template")
+    template = (
+        application.template
+        if application
+        else next(
+            (item for item in templates if str(item.pk) == selected_template), None
+        )
+    )
+    if (
+        template is None
+        and len(templates) == 1
+        and (request.method == "GET" or not selected_template)
+    ):
+        template = templates[0]
+    context.update(templates=templates, selected_template=template)
+    if template is None:
+        if request.method == "POST":
+            context["error"] = "Шаблон недоступен для создания анкеты."
+            context["recovery_text"] = submitted_answer_text(
+                request.POST, recovery_snapshot
+            )
+        return render(
+            request,
+            "applications/edit.html",
+            context,
+            status=409 if request.method == "POST" else 200,
+        )
+    request_rows = (
+        export_schema(festival, template=template) if request.method == "GET" else None
+    )
     state = (
         application_context(application, schema_rows=request_rows)
         if application
@@ -387,7 +432,11 @@ def edit_application(request, pk=None):
     if request.method == "GET" and application and not state["can_edit"]:
         return application_redirect(request, "applications:detail", pk=pk)
     form = (
-        application_form(festival, application, schema_rows=request_rows)
+        application_form(
+            festival,
+            application or Application(festival=festival, template=template),
+            schema_rows=request_rows,
+        )
         if request.method == "GET"
         else None
     )
@@ -408,6 +457,7 @@ def edit_application(request, pk=None):
         revision = data.pop("schema_revision", [""])[0]
         data.pop("form_snapshot", None)
         data.pop("return_to", None)
+        posted_template = data.pop("template", [str(template.pk)])[0]
         posted_festival = data.pop("festival", [str(festival.pk)])[0]
         try:
             allowed_actions = (
@@ -415,9 +465,17 @@ def edit_application(request, pk=None):
                 if application and application.status == "active"
                 else {"draft", "submit"}
             )
-            if action not in allowed_actions or posted_festival != str(festival.pk):
+            if (
+                action not in allowed_actions
+                or posted_festival != str(festival.pk)
+                or posted_template != str(template.pk)
+            ):
                 raise ValidationError("Недопустимое действие или фестиваль.")
-            if snapshot is None or (pk is None and not snapshot.get("creation_id")):
+            if (
+                snapshot is None
+                or snapshot.get("template") != template.pk
+                or (pk is None and not snapshot.get("creation_id"))
+            ):
                 raise ValidationError(
                     "Версию формы не удалось подтвердить. Откройте актуальную форму в новой вкладке и перенесите нужные изменения."
                 )
@@ -430,6 +488,7 @@ def edit_application(request, pk=None):
                 data=data,
                 application_id=pk,
                 festival_id=None if pk else festival.pk,
+                template_id=None if pk else template.pk,
                 submit=action == "submit",
                 revision=revision,
                 expected_updated_at=snapshot["updated_at"] if pk is not None else None,
@@ -468,7 +527,11 @@ def edit_application(request, pk=None):
                     timezone_name=festival.timezone,
                 )
                 if snapshot is not None and get_effective_status(festival) != "open"
-                else application_form(festival, application, data=data)
+                else application_form(
+                    festival,
+                    application or Application(festival=festival, template=template),
+                    data=data,
+                )
             )
             form.is_valid()
             form.add_error(
@@ -492,7 +555,7 @@ def edit_application(request, pk=None):
     displayed_revision = (
         snapshot["revision"]
         if request.method == "POST" and snapshot is not None
-        else schema_revision(festival, rows=request_rows)
+        else schema_revision(festival, rows=request_rows, template=template)
     )
     context["schema_revision"] = displayed_revision
     if request.method == "POST":
@@ -503,6 +566,7 @@ def edit_application(request, pk=None):
             {
                 "actor": request.user.pk,
                 "festival": festival.pk,
+                "template": template.pk,
                 "application": pk,
                 "creation_id": str(uuid4()) if pk is None else None,
                 "updated_at": application.updated_at.isoformat() if pk else None,
@@ -520,7 +584,7 @@ def edit_application(request, pk=None):
 @require_http_methods(["GET"])
 def detail(request, pk):
     application = own_application(request.user, pk)
-    rows = export_schema(application.festival)
+    rows = export_schema(application.festival, template=application.template)
     context = {
         "account_tab": "applications",
         "back_url": application_return_url(request),
@@ -551,7 +615,11 @@ def detail(request, pk):
             )
         elif row["field_type"] == "boolean" and value is not None:
             value = "Да" if value else "Нет"
-        elif row["field_type"] == "date" and value:
+        elif row["field_type"] == "time" and value:
+            value = value[:5]
+        elif row["field_type"] == "datetime" and value:
+            value = display_datetime(value)
+        elif row["field_type"] == "day" and value:
             value = display_date(value)
         entries.append(
             {

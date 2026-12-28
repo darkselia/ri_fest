@@ -19,15 +19,14 @@ from unfold.contrib.forms.widgets import WysiwygWidget
 from unfold.decorators import action
 
 from applications.forms import SchemaEditorWidgets, TemplatePreviewForm
-from applications.models import FormField
+from applications.models import ApplicationTemplate, FormField
 from applications.schema import (
     calculate_rows,
     copied_schema,
-    export_schema,
     prepare_schema,
     readiness,
 )
-from applications.services import require_schema_permission, schema_errors
+from applications.services import require_schema_permission
 
 from .admin_forms import (
     DeleteFestivalDialogForm,
@@ -311,7 +310,9 @@ class FestivalAdmin(ModelAdmin):
             except ValidationError:
                 pass
         context["publication_errors"] = publication_errors(
-            current_form.instance, schema=normalized_schema
+            current_form.instance,
+            schema=normalized_schema,
+            templates=getattr(current_form, "visible_templates", None),
         )
         if current_form.is_bound:
             context["publication_errors"].extend(
@@ -344,24 +345,25 @@ class FestivalAdmin(ModelAdmin):
         from .access import managed_festivals
 
         context["schema_sources"] = (
-            managed_festivals(request.user, apply_preference=True).exclude(
-                pk=obj.pk if obj else None
+            managed_festivals(request.user, apply_preference=True).prefetch_related(
+                "application_templates"
             )
             if request.user.has_perm("festivals.view_festival")
             else []
         )
+        context["template_source_rows"] = {
+            festival.pk: [
+                {"id": template.pk, "name": template.name}
+                for template in festival.application_templates.all()
+            ]
+            for festival in context["schema_sources"]
+        }
         context["schema_input"] = context["adminform"].form["schema"]
         context["schema_revision_input"] = context["adminform"].form["schema_revision"]
         context["schema_preview_url"] = reverse("admin:festivals_schema_preview")
         context["schema_source_url"] = reverse(
             "admin:festivals_schema_source", args=[0]
         )
-        context["schema_requires_unpublish"] = status in (
-            Festival.Status.OPEN,
-            Festival.Status.RUNNING,
-        ) and bool(schema_errors(persisted))
-        if context["schema_requires_unpublish"]:
-            context["schema_editable"] = False
         return super().render_change_form(request, context, add, change, form_url, obj)
 
     def response_add(self, request, obj, post_url_continue=None):
@@ -542,10 +544,12 @@ class FestivalAdmin(ModelAdmin):
             ]
         else:
             pending = form.cleaned_data.get("schema")
-            _, rows = prepare_schema(
-                festival, export_schema(festival) if pending is None else pending
+            rows = prepare_schema(festival, pending)[1] if pending is not None else None
+            errors = publication_errors(
+                form.instance,
+                schema=rows,
+                templates=getattr(form, "visible_templates", None),
             )
-            errors = publication_errors(form.instance, schema=rows)
         return JsonResponse({"ready": not errors, "errors": errors})
 
     def schema_source_view(self, request, source_id):
@@ -562,7 +566,16 @@ class FestivalAdmin(ModelAdmin):
                 managed_festivals(request.user, Festival.objects.select_for_update()),
                 pk=source_id,
             )
-            return JsonResponse({"schema": copied_schema(source)})
+            template_id = request.GET.get("template")
+            template = (
+                get_object_or_404(source.application_templates, pk=int(template_id))
+                if template_id
+                and template_id.isascii()
+                and template_id.isdecimal()
+                and len(template_id) <= 19
+                else None
+            )
+            return JsonResponse({"schema": copied_schema(source, template=template)})
 
     @method_decorator(csrf_protect)
     def schema_preview_view(self, request):
@@ -602,7 +615,22 @@ class FestivalAdmin(ModelAdmin):
                 if not self.has_add_permission(request):
                     raise PermissionDenied
                 festival = Festival()
-            _, rows = prepare_schema(festival, data.get("schema"))
+            template = None
+            if "template_id" in data:
+                template_id = data["template_id"]
+                if template_id is None:
+                    template = ApplicationTemplate(festival=festival)
+                elif (
+                    type(template_id) is int
+                    and 1 <= template_id <= 2**63 - 1
+                    and festival.pk
+                ):
+                    template = get_object_or_404(
+                        festival.application_templates, pk=template_id
+                    )
+                else:
+                    raise ValidationError("Выберите шаблон этого фестиваля.")
+            _, rows = prepare_schema(festival, data.get("schema"), template=template)
             timezone_name = data.get("timezone", festival.timezone)
             from .models import validate_timezone
 

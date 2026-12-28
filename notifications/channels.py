@@ -93,6 +93,7 @@ def vk_content(deliveries):
         notice.subtitle,
         "",
         f"Фестиваль: {notice.festival}",
+        f"Шаблон анкеты: {notice.template}",
         f"Участник: {notice.participant}",
     ]
     if event.event_type in (types.FIRST_SUBMISSION, types.REPEATED_SUBMISSION):

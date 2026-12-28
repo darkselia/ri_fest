@@ -1,7 +1,7 @@
 """Prepare organizer answer rows and filters for a single festival."""
 
 from collections import defaultdict, deque
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import SuspiciousOperation
@@ -11,6 +11,7 @@ from django.db.models import F, Prefetch, prefetch_related_objects
 from billing.registry import annotate_registry
 from festivals.services import get_effective_status
 
+from .forms import display_datetime
 from .models import Application, ApplicationAnswer, ApplicationServiceSelection
 
 
@@ -48,10 +49,19 @@ def paginate_filtered_rows(rows, requested_page):
 
 
 def prepare_answer_table(
-    festival, params, *, include_hidden=False, paginate=False, stream=False
+    festival,
+    params,
+    *,
+    template=None,
+    include_hidden=False,
+    paginate=False,
+    stream=False,
 ):
+    template = template or festival.application_templates.first()
+    if template is None:
+        return [], [], {}, None
     fields = list(
-        festival.form_fields.exclude(field_type__in=("info", "datefee"))
+        template.form_fields.exclude(field_type__in=("info", "datefee"))
         .prefetch_related("options", "service_options")
         .order_by("order", "pk")
     )
@@ -62,14 +72,14 @@ def prepare_answer_table(
     if status not in ("all", "active", "archived", "withdrawn"):
         raise SuspiciousOperation("Неизвестный статус анкеты.")
     queryset = annotate_registry(
-        Application.objects.filter(festival=festival)
+        Application.objects.filter(template=template)
         .exclude(status="draft")
-        .select_related("owner", "festival")
+        .select_related("owner", "festival", "template")
         .prefetch_related(
             "answers",
             "service_selections__option__field",
             "fee_locks__field",
-            "festival__form_fields",
+            "template__form_fields",
         )
         .order_by("-updated_at", "-pk")
     )
@@ -94,7 +104,7 @@ def prepare_answer_table(
     elif balance:
         raise SuspiciousOperation("Неизвестный фильтр баланса.")
 
-    fee_fields = list(festival.form_fields.filter(field_type="datefee", is_active=True))
+    fee_fields = list(template.form_fields.filter(field_type="datefee", is_active=True))
     fee_options = {
         f"{field.pk}:{state}" for field in fee_fields for state in ("yes", "no")
     }
@@ -290,7 +300,11 @@ def prepare_answer_table(
                     display = [labels.get(str(item), str(item)) for item in values]
                 else:
                     identifiers = set()
-                    if field.field_type == "date" and isinstance(value, str) and value:
+                    if field.field_type == "time" and value:
+                        value = value[:5]
+                    if field.field_type == "datetime" and value:
+                        value = display_datetime(value)
+                    if field.field_type == "day" and isinstance(value, str) and value:
                         try:
                             value = date.fromisoformat(value).strftime("%d.%m.%Y")
                         except ValueError:
@@ -387,7 +401,12 @@ def prepare_answer_table(
                     return (1, Decimal(values[0])) if values else (0, Decimal(0))
                 except InvalidOperation:
                     return (1, Decimal(0))
-            if field.field_type == "date" and values:
+            if field.field_type == "datetime" and values:
+                try:
+                    return datetime.strptime(values[0], "%d.%m.%Y %H:%M").isoformat()
+                except ValueError:
+                    return values[0]
+            if field.field_type == "day" and values:
                 try:
                     return date.fromisoformat(
                         "-".join(reversed(values[0].split(".")))
@@ -417,7 +436,7 @@ def prepare_answer_table(
                     "answers",
                     "service_selections__option__field",
                     "fee_locks__field",
-                    "festival__form_fields",
+                    "template__form_fields",
                 )
                 yield from batch
 
@@ -431,7 +450,7 @@ def prepare_answer_table(
             "answers",
             "service_selections__option__field",
             "fee_locks__field",
-            "festival__form_fields",
+            "template__form_fields",
         )
     if page is not None:
         page.object_list = rows

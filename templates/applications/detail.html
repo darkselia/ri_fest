@@ -3,7 +3,7 @@
     {% include "components/history_back.html" %}
     <div class="application-heading"><h2>{{ festival.name }}</h2>{% include "components/application_status.html" with label=status_label status=application.status archived=archived only %}
     </div>
-    <p class="application-description">{{ application.display_name }}</p>
+    <p class="application-description">{{ application.template.name }} · {{ application.display_name }}</p>
     {% if closed_reason %}<p class="application-note">{{ closed_reason }}</p>{% endif %}
     <dl class="application-answers">
         {% for entry in entries %}

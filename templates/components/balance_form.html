@@ -1,9 +1,4 @@
-<div class="financial-summary"
-     data-balance
-     data-balance-due-label="{{ balance.labels.due }}"
-     data-balance-overpaid-label="{{ balance.labels.overpaid }}"
-     data-balance-settled-label="{{ balance.labels.settled }}"
-     data-paid-kopecks="{{ balance_paid_kopecks|default:0 }}">
+<div class="financial-summary" data-balance {% if show_balance and not is_admin %}data-hide-zero{% if not service_total and not balance_paid and not financial_unavailable %} hidden{% endif %}{% endif %} data-balance-due-label="{{ balance.labels.due }}" data-balance-overpaid-label="{{ balance.labels.overpaid }}" data-balance-settled-label="{{ balance.labels.settled }}" data-paid-kopecks="{{ balance_paid_kopecks|default:0 }}">
     {% if not hide_finance_heading %}<h3>Стоимость и оплата</h3>{% endif %}
     <dl class="financial-summary__groups">
         {% for entry in preview_form.entries %}
@@ -47,9 +42,13 @@
             </div>
         {% endif %}
     </dl>
-    <p class="application-total"><span>{% if show_balance %}Стоимость участия{% else %}Предварительная стоимость{% endif %}</span><output data-application-total
-                                                                                                                                          data-fixed-kopecks="{{ hidden_kopecks|default:0 }}">{% if financial_unavailable %}Недоступно{% else %}{{ service_total|floatformat:"2g" }} ₽{% endif %}</output></p>
+    <p class="application-total"{% if show_balance and not is_admin and not service_total and not financial_unavailable %} hidden{% endif %}><span>{% if show_balance %}Стоимость участия{% else %}Предварительная стоимость{% endif %}</span><output data-application-total
+                                                                                                                                                                                                                                                      data-fixed-kopecks="{{ hidden_kopecks|default:0 }}">{% if financial_unavailable %}Недоступно{% else %}{{ service_total|floatformat:"2g" }} ₽{% endif %}</output></p>
     {% if show_balance and not financial_unavailable %}
-        {% include "components/financial_balance.html" with paid=balance_paid balance=balance only %}
+        {% if is_admin %}
+            {% include "components/financial_balance.html" with paid=balance_paid balance=balance only %}
+        {% else %}
+            {% include "components/financial_balance.html" with paid=balance_paid balance=balance total=service_total hide_zero=True only %}
+        {% endif %}
     {% endif %}
 </div>

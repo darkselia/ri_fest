@@ -21,7 +21,7 @@ from django.db.models.functions import Cast, Coalesce, Greatest
 from django.utils import timezone
 
 from applications.date_fees import get_current_fee
-from applications.models import ApplicationServiceSelection
+from applications.models import ApplicationServiceSelection, ApplicationTemplate
 from festivals.models import Festival
 from festivals.services import get_effective_status
 
@@ -83,20 +83,25 @@ class SnapshotServiceSelected(Func):
 def annotate_registry(queryset):
     """Annotate every row before sorting/filtering; no per-application calculation."""
     now = timezone.now()
-    festivals = Festival.objects.filter(
-        pk__in=queryset.order_by().values("festival_id")
-    ).prefetch_related("form_fields__fee_periods")
+    templates = (
+        ApplicationTemplate.objects.filter(
+            pk__in=queryset.order_by().values("template_id")
+        )
+        .select_related("festival")
+        .prefetch_related("form_fields__fee_periods")
+    )
     archived_ids = []
     incomplete_drafts = []
     defaults = []
     lock_defaults = []
-    for festival in festivals:
+    for template in templates:
+        festival = template.festival
         archived = get_effective_status(festival, at=now) == "archived"
         if archived:
             archived_ids.append(festival.pk)
         at = calendar_cutoff(festival) if archived and festival.end_date else now
         amounts = []
-        for field in festival.form_fields.all():
+        for field in template.form_fields.all():
             if field.field_type == "datefee" and field.is_active:
                 field.festival = festival
                 try:
@@ -104,7 +109,7 @@ def annotate_registry(queryset):
                 except ValidationError:
                     if festival.status != Festival.Status.DRAFT:
                         raise
-                    incomplete_drafts.append(festival.pk)
+                    incomplete_drafts.append(template.pk)
                     break
                 amounts.append(amount)
                 lock_defaults.append(
@@ -112,7 +117,7 @@ def annotate_registry(queryset):
                 )
         defaults.append(
             When(
-                festival_id=festival.pk,
+                template_id=template.pk,
                 then=Value(sum(amounts, Decimal("0.00")), output_field=MONEY),
             )
         )
@@ -164,7 +169,7 @@ def annotate_registry(queryset):
         ),
         registry_total=Case(
             When(
-                festival_id__in=incomplete_drafts, then=Value(None, output_field=MONEY)
+                template_id__in=incomplete_drafts, then=Value(None, output_field=MONEY)
             ),
             When(
                 **snapshot,

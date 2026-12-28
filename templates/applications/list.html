@@ -28,19 +28,20 @@
                     <h3><a class="application-row__title"
                            href="
                                {% if card.can_edit %}{% url 'applications:edit' card.application.pk %}{% else %}{% url 'applications:detail' card.application.pk %}{% endif %}?return_to={{ request.get_full_path|urlencode }}">{{ card.festival.name }}
-                        <small>{{ card.application.display_name }}</small></a>
+                        <small>{{ card.application.template.name }} · {{ card.application.display_name }}</small></a>
                 </h3>
             </div>
             {% if card.needs_attention %}<p class="application-row__attention"
                                             role="status">{{ card.attention_message }}</p>{% endif %}
-            {% if card.financial_totals %}
+            {% if card.financial_totals.total or card.financial_totals.paid or card.financial_totals.unavailable %}
                 <div class="application-row__finance"
                      aria-label="{% if card.application.status == 'withdrawn' %}Оплата{% else %}Стоимость и оплата{% endif %}">
                     {% if card.application.status != "withdrawn" %}
-                        <span>Стоимость <strong>{% if card.financial_totals.unavailable %}Недоступно
-                    {% else %}{{ card.financial_totals.total|floatformat:"2g" }}
-                        ₽{% endif %}</strong></span>{% endif %}
-            <span>Внесено <strong>{{ card.financial_totals.paid|floatformat:"2g" }} ₽</strong></span>
+                        {% if card.financial_totals.total or card.financial_totals.unavailable %}
+                            <span>Стоимость <strong>{% if card.financial_totals.unavailable %}Недоступно
+                        {% else %}{{ card.financial_totals.total|floatformat:"2g" }}
+                            ₽{% endif %}</strong></span>{% endif %}{% endif %}
+            {% if card.financial_totals.paid %}<span>Внесено <strong>{{ card.financial_totals.paid|floatformat:"2g" }} ₽</strong></span>{% endif %}
             {% if card.application.status != "withdrawn" %}
                 <div class="status-badge application-row__balance{% if card.financial_totals.balance.state == 'due' %} status-badge--error{% elif card.financial_totals.balance.state == 'overpaid' %} status-badge--info{% elif card.financial_totals.balance.state == 'settled' and not card.financial_totals.unavailable %} status-badge--success{% endif %}">{% if card.financial_totals.unavailable %}Баланс недоступен
             {% else %}{{ card.financial_totals.balance.label }}
@@ -51,7 +52,7 @@
             </div>
         {% endif %}
     </div>
-{% elif card.draft_total != None %}
+{% elif card.draft_total %}
     <div class="application-row__finance">
         <span>Предварительная стоимость <strong>{{ card.draft_total|floatformat:"2g" }} ₽</strong></span>
     </div>

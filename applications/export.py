@@ -22,7 +22,7 @@ FIXED_COLUMNS = (
 )
 
 
-def export_filename(page, mode, *, festival=None):
+def export_filename(page, mode, *, festival=None, template=None):
     def safe_part(value):
         return "_".join(re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", value).split()).strip(
             "._"
@@ -32,6 +32,8 @@ def export_filename(page, mode, *, festival=None):
     festival_name = (
         safe_part(festival.name if festival else "Все фестивали") or "Фестиваль"
     )
+    if template:
+        festival_name += "_" + safe_part(template.name)
     label = "Все_данные" if mode == "all" else "С_фильтрами"
     suffix = f"_{label}_{timezone.localdate().isoformat()}.xlsx"
     available = 240 - len(f"{page}_{suffix}".encode("utf-8"))

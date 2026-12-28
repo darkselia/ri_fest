@@ -1,7 +1,7 @@
 {% if not is_admin %}
     {% if financial_totals %}
         {% include "components/financial_summary.html" %}
-    {% else %}
+    {% elif has_finance %}
         {% include "components/balance_form.html" %}
     {% endif %}
 {% endif %}

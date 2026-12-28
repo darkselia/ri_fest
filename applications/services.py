@@ -70,7 +70,14 @@ def application_form(
                 str(selection.option_id)
             )
     form = TemplatePreviewForm(
-        export_schema(festival) if schema_rows is None else schema_rows,
+        export_schema(
+            festival,
+            template=application.template
+            if application and application.template_id
+            else None,
+        )
+        if schema_rows is None
+        else schema_rows,
         data=data,
         answers=answers,
         require_complete=require_complete,
@@ -185,6 +192,14 @@ def application_form_context(form, application=None):
     paid = application.paid_amount if application and application.pk else Decimal("0")
     due, overpaid = payment_balance(total, paid)
     return {
+        "has_finance": bool(
+            paid
+            or hidden
+            or any(
+                entry["kind"] in ("service", "service1", "datefee")
+                for entry in (form.entries if form else ())
+            )
+        ),
         "hidden_selections": hidden,
         "hidden_kopecks": int(hidden_total * 100),
         "service_total": total,
@@ -225,6 +240,7 @@ def save_application(
     actor,
     data,
     festival_id=None,
+    template_id=None,
     application_id=None,
     submit=False,
     revision=None,
@@ -235,6 +251,7 @@ def save_application(
         actor=actor,
         data=data,
         festival_id=festival_id,
+        template_id=template_id,
         application_id=application_id,
         require_complete=submit,
         submit=submit,
@@ -247,7 +264,7 @@ def save_application(
 
 def _write_application_answers(application, form):
     """Write validated answers inside the caller's locked transaction."""
-    from datetime import date
+    from datetime import date, time
 
     answers = (
         {answer.field_id: answer for answer in application.answers.all()}
@@ -291,7 +308,9 @@ def _write_application_answers(application, form):
                 delete_answers.append(field_id)
                 new_answers.pop(field_id, None)
             continue
-        if isinstance(value, (date, Decimal)):
+        if isinstance(value, (date, time)):
+            value = value.isoformat()
+        elif isinstance(value, Decimal):
             value = str(value)
         new_answers[field_id] = value
         answer = answers.get(field_id)
@@ -329,6 +348,7 @@ def _save_application(
     actor,
     data,
     festival_id=None,
+    template_id=None,
     application_id=None,
     require_complete=False,
     submit=False,
@@ -355,7 +375,7 @@ def _save_application(
             ) from None
 
     if application_id is not None:
-        if festival_id is not None:
+        if festival_id is not None or template_id is not None:
             raise ValidationError("Фестиваль сохранённой анкеты менять нельзя.")
         festival_id = (
             (Application.objects if organizer else Application.objects.for_owner(actor))
@@ -417,6 +437,13 @@ def _save_application(
                 from festivals.access import require_visibility
 
                 require_visibility(current, festival)
+        template = None
+        if application_id is None:
+            templates = festival.application_templates.all()
+            if template_id is None and templates.count() == 1:
+                template = templates.first()
+            elif template_id is not None:
+                template = templates.filter(pk=template_id).first()
         if creation_id is not None and current is not None:
             # The festival lock serializes attempts from the same signed form.
             receipt = ApplicationCreation.objects.filter(pk=creation_id).first()
@@ -432,16 +459,21 @@ def _save_application(
                         "Созданная этой формой анкета уже удалена. Откройте новую форму."
                     )
                 if not Application.objects.filter(
-                    pk=receipt.application_id, owner=current, festival=festival
+                    pk=receipt.application_id,
+                    owner=current,
+                    festival=festival,
+                    template=template,
                 ).exists():
                     raise PermissionDenied
                 raise ApplicationAlreadyCreated(receipt.application_id)
+        if application_id is None and template is None:
+            raise ValidationError("Выберите шаблон этого фестиваля.")
         application = (
             Application.objects.select_for_update().get(
                 pk=application_id, festival=festival
             )
             if application_id
-            else Application(owner=current, festival=festival)
+            else Application(owner=current, festival=festival, template=template)
         )
         if (
             current is None
@@ -489,7 +521,14 @@ def _save_application(
             raise ValidationError(
                 "Анкета изменилась после открытия страницы. Проверьте актуальные данные перед повторным сохранением."
             )
-        schema_rows = export_schema(festival)
+        if not application.template.is_active and (
+            not application_id
+            or (submit and application.status == Application.Status.DRAFT)
+        ):
+            raise PermissionDenied(
+                "Шаблон скрыт. Создание и отправка черновиков недоступны."
+            )
+        schema_rows = export_schema(festival, template=application.template)
         assert_form_ready(festival, rows=schema_rows)
         require_complete = (
             require_complete or application.status == Application.Status.ACTIVE
@@ -689,6 +728,7 @@ def save_organizer_application(
     actor,
     data,
     festival_id=None,
+    template_id=None,
     owner_id=None,
     application_id=None,
     revision=None,
@@ -699,6 +739,7 @@ def save_organizer_application(
         actor=actor,
         data=data,
         festival_id=festival_id,
+        template_id=template_id,
         owner_id=owner_id,
         application_id=application_id,
         revision=revision,
@@ -734,16 +775,26 @@ def require_schema_permission(actor, action, model="formfield"):
         raise PermissionDenied
 
 
-def schema_errors(festival, *, rows=None):
+def schema_errors(festival, *, rows=None, template=None):
     from .schema import export_schema, readiness
 
-    return readiness(export_schema(festival) if rows is None else rows)
+    return readiness(
+        export_schema(festival, template=template) if rows is None else rows
+    )
 
 
 def can_submit_application(festival):
-    return get_effective_status(festival) == Festival.Status.OPEN and not schema_errors(
-        festival
+    return get_effective_status(festival) == Festival.Status.OPEN and bool(
+        available_templates(festival)
     )
+
+
+def available_templates(festival):
+    return [
+        template
+        for template in festival.application_templates.all()
+        if template.is_active and not schema_errors(festival, template=template)
+    ]
 
 
 def assert_form_ready(festival, *, rows=None):

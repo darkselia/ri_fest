@@ -15,6 +15,7 @@ class ApplicationNotice:
     title: str
     subtitle: str
     festival: str
+    template: str
     participant: str
     participant_email: str
     status: Application.Status
@@ -70,6 +71,7 @@ def describe_application_event(deliveries):
         title=title,
         subtitle=subtitle,
         festival=festival,
+        template=app.template.name,
         participant=app.owner.get_full_name().strip() or app.owner.email,
         participant_email=app.owner.email,
         status=Application.Status.WITHDRAWN
@@ -95,7 +97,7 @@ def describe_personal_event(event):
         details = f"Фестиваль пройдёт с {festival.start_date:%d.%m.%Y} по {festival.end_date:%d.%m.%Y}."
         emoji = "🎉"
     else:
-        details = "Форма анкеты изменилась. Дополните или исправьте ответы."
+        details = f"Форма анкеты изменилась. Дополните или исправьте ответы. Шаблон «{app.template.name}»."
         emoji = "✏️"
     return (
         title,

@@ -18,7 +18,7 @@
     <script src="{% static 'admin/applications/application_export.js' %}" defer></script>
 {% endblock %}
 {% block nav-global-side %}
-    {% if festival %}
+    {% if selected_template %}
         {% include "admin/applications/export_button.html" %}
     {% else %}
         {% include "admin/applications/export_button.html" with answer_export_disabled=True %}
@@ -29,7 +29,7 @@
 {% endblock %}
 {% block content %}
     <div class="answer-table"
-         data-festival="{{ festival.pk|default:'' }}"
+         data-festival="{{ selected_template.pk|default:'' }}"
          data-user="{{ request.user.pk }}">
         <div class="answer-table__layout">
             <div class="answer-table__results"
@@ -44,6 +44,17 @@
                         </noscript>
                     </form>
                     {% if festival %}
+                        <form method="get" class="answer-table__festival">
+                            <input type="hidden" name="festival" value="{{ festival.pk }}">
+                            <label for="answer-template">Шаблон анкеты</label>
+                            {{ template_select }}
+                            <noscript>
+                                <button type="submit"
+                                        class="button button__outlined">Выбрать</button>
+                            </noscript>
+                        </form>
+                    {% endif %}
+                    {% if selected_template %}
                         <div id="toolbar">
                             <form method="get" id="changelist-search" role="search">
                                 {% for name, value in search_params %}
@@ -54,17 +65,17 @@
                         </div>
                     {% endif %}
                 </div>
-                {% if festival %}
+                {% if selected_template %}
                     {% if page_obj %}
                         {% include "admin/applications/answer_rows.html" with table=answer_data only %}
                     {% else %}
                         {% include "unfold/helpers/empty_results.html" with answer_empty=True %}
                     {% endif %}
                 {% else %}
-                    <div class="admin-panel answer-table__panel">Выберите фестиваль, чтобы увидеть ответы участников.</div>
+                    <div class="admin-panel answer-table__panel">{% if festival %}Выберите шаблон анкеты.{% else %}Выберите фестиваль, чтобы увидеть ответы участников.{% endif %}</div>
                 {% endif %}
             </div>
-            {% if festival %}
+            {% if selected_template %}
                 <aside id="answer-table-sidebar" class="answer-table__sidebar">
                     <div class="answer-table__buttons"
                          role="group"
@@ -83,6 +94,7 @@
                     <section id="answer-filters" class="answer-table__panel" aria-label="Фильтры">
                         <form method="get" id="answer-filter-form">
                             <input type="hidden" name="festival" value="{{ festival.pk }}">
+                            <input type="hidden" name="template" value="{{ selected_template.pk }}">
                             {% if request.GET.sort %}
                                 <input type="hidden" name="sort" value="{{ request.GET.sort }}">
                             {% endif %}
@@ -175,12 +187,12 @@
 {% endif %}
 </div>
 </div>
-{% if festival %}
+{% if selected_template %}
     {% include "admin/applications/export_dialog.html" with answer_export=True %}
 {% endif %}
 {% endblock %}
 {% block footer %}
-    {% if festival %}
+    {% if selected_template %}
         {% include "unfold/helpers/pagination.html" %}
     {% endif %}
 {% endblock %}

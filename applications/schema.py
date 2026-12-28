@@ -17,9 +17,11 @@ from .models import (
     Application,
     ApplicationAnswer,
     ApplicationServiceSelection,
+    ApplicationTemplate,
     FormField,
     FormOption,
     ServiceOption,
+    resolve_application_template,
 )
 
 PRICE_TYPES = ("service", "service1")
@@ -40,22 +42,35 @@ class SchemaHidingConflict(ValidationError):
     pass
 
 
-def hiding_state(festival):
+def template_fields(festival, template=None):
+    if template is None and festival.pk:
+        template = festival.application_templates.first()
+    return (
+        template.form_fields.all()
+        if template and template.pk
+        else FormField.objects.none()
+    )
+
+
+def hiding_state(festival, *, template=None):
+    if template is None and festival.pk:
+        template = festival.application_templates.first()
+    fields = template_fields(festival, template)
     affected = {}
     option_affected = {}
     fee_applications = (
         list(
-            Application.objects.filter(festival=festival)
+            Application.objects.filter(template=template)
             .order_by("pk")
             .values_list("pk", "status", "updated_at")
         )
-        if festival.pk
+        if template and template.pk
         else []
     )
     if festival.pk:
-        answers = ApplicationAnswer.objects.filter(
-            field__festival=festival
-        ).values_list("field_id", "field__field_type", "application_id", "value")
+        answers = ApplicationAnswer.objects.filter(field__in=fields).values_list(
+            "field_id", "field__field_type", "application_id", "value"
+        )
         for field_id, field_type, application_id, value in answers:
             affected.setdefault(str(field_id), set()).add(application_id)
             if field_type in ("single", "multi"):
@@ -64,7 +79,7 @@ def hiding_state(festival):
                         application_id
                     )
         selections = ApplicationServiceSelection.objects.filter(
-            option__field__festival=festival
+            option__field__in=fields
         ).values_list("option__field_id", "option_id", "application_id")
         for field_id, option_id, application_id in selections:
             affected.setdefault(str(field_id), set()).add(application_id)
@@ -89,7 +104,8 @@ def hiding_state(festival):
     ).hexdigest()
     payload = {
         "festival": festival.pk,
-        "revision": schema_revision(festival),
+        "revision": schema_revision(festival, template=template),
+        "template": template.pk if template else None,
         "fingerprint": fingerprint,
     }
     return {
@@ -101,32 +117,32 @@ def hiding_state(festival):
             [
                 f"a:{pk}"
                 for pk in FormOption.objects.filter(
-                    field__festival=festival, is_active=True
+                    field__in=fields, is_active=True
                 ).values_list("pk", flat=True)
             ]
             + [
                 f"s:{pk}"
                 for pk in ServiceOption.objects.filter(
-                    field__festival=festival, is_active=True
+                    field__in=fields, is_active=True
                 ).values_list("pk", flat=True)
             ]
         )
         if festival.pk
         else [],
-        "active": list(
-            festival.form_fields.filter(is_active=True).values_list("pk", flat=True)
-        )
+        "active": list(fields.filter(is_active=True).values_list("pk", flat=True))
         if festival.pk
         else [],
         "confirmed": [],
     }
 
 
-def validate_hiding(festival, prepared, confirmation):
+def validate_hiding(festival, prepared, confirmation, *, template=None):
     old = (
-        {field.pk: field for field in festival.form_fields.all()} if festival.pk else {}
+        {field.pk: field for field in template_fields(festival, template)}
+        if festival.pk
+        else {}
     )
-    state = hiding_state(festival)
+    state = hiding_state(festival, template=template)
     labels = {str(pk): field.label for pk, field in old.items()}
     acknowledged = (
         confirmation.get("confirmed", []) if isinstance(confirmation, dict) else []
@@ -218,10 +234,10 @@ def dump_option(option, names):
     return result
 
 
-def export_schema(festival):
+def export_schema(festival, *, template=None):
     if not festival.pk:
         return []
-    fields = list(festival.form_fields.all())
+    fields = list(template_fields(festival, template))
     prefetch_related_objects(fields, "options", "service_options", "fee_periods")
     return [
         {
@@ -250,9 +266,9 @@ def export_schema(festival):
     ]
 
 
-def schema_revision(festival, *, rows=None):
+def schema_revision(festival, *, rows=None, template=None):
     if rows is None:
-        rows = export_schema(festival)
+        rows = export_schema(festival, template=template)
     return hashlib.sha256(
         json.dumps(rows, sort_keys=True, ensure_ascii=False).encode()
     ).hexdigest()
@@ -321,12 +337,12 @@ def _check_types(row, *, text=(), flags=(), money=(), dates=()):
         raise ValidationError("Некорректные настройки.")
 
 
-def prepare_schema(festival, rows):
+def prepare_schema(festival, rows, *, template=None):
     """Validate untrusted editor data, preserving existing identities and hidden options."""
     validate_editor_size(rows)
     if not isinstance(rows, list) or len(rows) > 200:
         raise ValidationError("Шаблон должен содержать не более 200 элементов.")
-    old = {f.pk: f for f in festival.form_fields.all()} if festival.pk else {}
+    old = {f.pk: f for f in template_fields(festival, template)} if festival.pk else {}
     seen = set()
     prepared = []
     normalized = []
@@ -386,9 +402,9 @@ def prepare_schema(festival, rows):
                     "В названии анкеты можно использовать только короткий текст."
                 )
             field.full_clean(
-                exclude=["festival", "label"]
+                exclude=["festival", "template", "label"]
                 if festival.status == Festival.Status.DRAFT and field.label == ""
-                else ["festival"],
+                else ["festival", "template"],
                 validate_unique=False,
                 validate_constraints=False,
             )
@@ -516,10 +532,10 @@ def _prepare_options(field, rows, priced):
     return result
 
 
-def check_schema_permissions(festival, prepared, actor):
+def check_schema_permissions(festival, prepared, actor, *, template=None):
     from .services import require_schema_permission
 
-    old = {f.pk: f for f in festival.form_fields.all()} if festival.pk else {}
+    old = {f.pk: f for f in template_fields(festival, template)} if festival.pk else {}
     kept = {f.pk for f, _, _ in prepared if f.pk}
     for field in old.values():
         if field.pk not in kept:
@@ -575,8 +591,9 @@ def check_schema_permissions(festival, prepared, actor):
                     require_schema_permission(actor, "change", model)
 
 
-def write_schema(festival, prepared, actor):
-    check_schema_permissions(festival, prepared, actor)
+def write_schema(festival, prepared, actor, *, template=None):
+    check_schema_permissions(festival, prepared, actor, template=template)
+    template = template or resolve_application_template(festival)
     from billing.models import FeeLock
 
     active_fee_ids = [
@@ -584,13 +601,14 @@ def write_schema(festival, prepared, actor):
         for field, _, _ in prepared
         if field.pk and field.field_type == "datefee" and field.is_active
     ]
-    FeeLock.objects.filter(application__festival=festival).exclude(
+    FeeLock.objects.filter(application__template=template).exclude(
         field_id__in=active_fee_ids
     ).delete()
     kept = [f.pk for f, _, _ in prepared if f.pk]
-    festival.form_fields.exclude(pk__in=kept).delete()
+    template.form_fields.exclude(pk__in=kept).delete()
     for field, options, services in prepared:
         field.festival = festival
+        field.template = template
         field.save()
         periods = getattr(field, "_prepared_fee_periods", [])
         previous = [
@@ -620,8 +638,8 @@ def write_schema(festival, prepared, actor):
                 option.save()
 
 
-def copied_schema(festival):
-    result = export_schema(festival)
+def copied_schema(festival, *, template=None):
+    result = export_schema(festival, template=template)
     for field in result:
         field["id"] = None
         for option in [
@@ -689,3 +707,148 @@ def calculate_rows(rows, selections, *, require_complete=False):
     if set(map(str, selections)) - known:
         raise ValidationError("Выбрано поле другого фестиваля или неценовое поле.")
     return {"total": total, "fields": subtotals}
+
+
+def template_editor_data(festival):
+    templates = festival.application_templates.all() if festival.pk else []
+    return [
+        {
+            "id": template.pk,
+            "name": template.name,
+            "is_active": template.is_active,
+            "schema": export_schema(festival, template=template),
+            "revision": schema_revision(festival, template=template),
+            "hiding": hiding_state(festival, template=template),
+        }
+        for template in templates
+    ]
+
+
+def template_catalog_revision(festival):
+    rows = template_editor_data(festival)
+    return hashlib.sha256(
+        json.dumps(
+            [
+                (row["id"], row["name"], row["is_active"], row["revision"])
+                for row in rows
+            ]
+        ).encode()
+    ).hexdigest()
+
+
+def prepare_templates(festival, rows, revision, actor):
+    validate_editor_size(rows)
+    if revision != template_catalog_revision(festival):
+        raise ValidationError(
+            "Шаблоны изменились. Обновите страницу перед сохранением."
+        )
+    if not isinstance(rows, list):
+        raise ValidationError("Проверьте список шаблонов.")
+    existing = (
+        {template.pk: template for template in festival.application_templates.all()}
+        if festival.pk
+        else {}
+    )
+    from .services import require_schema_permission
+
+    require_schema_permission(actor, "view")
+    seen = set()
+    result = []
+    visible = []
+    used_hidden = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValidationError("Проверьте данные шаблона.")
+        pk, name = row.get("id"), row.get("name")
+        active, deleted = row.get("is_active"), row.get("deleted", False)
+        if (
+            (
+                pk is not None
+                and (type(pk) is not int or pk not in existing or pk in seen)
+            )
+            or not isinstance(name, str)
+            or len(name.strip()) > 255
+            or type(active) is not bool
+            or type(deleted) is not bool
+        ):
+            raise ValidationError("Проверьте название и состояние шаблона.")
+        if pk:
+            seen.add(pk)
+        previous = existing.get(pk)
+        if not previous and deleted:
+            continue
+        template = previous or ApplicationTemplate(festival=festival)
+        if deleted or (previous and previous.is_active and not active):
+            require_schema_permission(actor, "delete" if deleted else "change")
+            state = hiding_state(festival, template=template)
+            if deleted and state["fee_count"]:
+                raise ValidationError(
+                    f"Шаблон «{previous.name}» используется в анкетах. Его можно скрыть."
+                )
+            try:
+                confirmed = signing.loads(
+                    row.get("confirmed", ""), salt="schema.hiding", max_age=3600
+                )
+                if confirmed != signing.loads(state["token"], salt="schema.hiding"):
+                    raise signing.BadSignature
+            except (signing.BadSignature, TypeError):
+                raise ValidationError(
+                    f"Подтвердите действие для шаблона «{previous.name}». Затронуто анкет: {state['fee_count']}."
+                ) from None
+        if deleted:
+            check_schema_permissions(festival, [], actor, template=template)
+            result.append((template, None, None, None))
+            continue
+        name = name.strip()
+        if not name:
+            raise ValidationError("Введите название шаблона.")
+        if previous is None:
+            require_schema_permission(actor, "add")
+        elif name != previous.name or active != previous.is_active:
+            require_schema_permission(actor, "change")
+        prepared, normalized = prepare_schema(
+            festival, row.get("schema"), template=template
+        )
+        check_schema_permissions(festival, prepared, actor, template=template)
+        validate_hiding(festival, prepared, row.get("hiding", {}), template=template)
+        if active:
+            visible.append((name, normalized))
+        elif previous and previous.applications.exists():
+            used_hidden.append((name, normalized))
+        result.append((template, name, active, prepared))
+    if seen != existing.keys():
+        raise ValidationError("Обновите страницу. Переданы не все шаблоны фестиваля.")
+    if (visible or used_hidden) and festival.status != Festival.Status.DRAFT:
+        errors = template_readiness(visible + used_hidden)
+        if errors:
+            raise ValidationError(errors)
+    return result, visible
+
+
+def template_readiness(visible):
+    if not visible:
+        return ["Добавьте хотя бы один видимый шаблон анкеты."]
+    return [f"«{name}»: {error}" for name, rows in visible for error in readiness(rows)]
+
+
+def write_templates(festival, prepared, actor):
+    from notifications.personal import queue_schema_changes, schema_subscriber_errors
+
+    for template, name, active, fields in prepared:
+        if name is None:
+            template.delete()
+            continue
+        previous_rows = export_schema(festival, template=template)
+        previous_errors = (
+            schema_subscriber_errors(festival, previous_rows, template=template)
+            if template.pk
+            else []
+        )
+        template.festival = festival
+        template.name = name
+        template.is_active = active
+        template.save()
+        write_schema(festival, fields, actor, template=template)
+        rows = export_schema(festival, template=template)
+        if previous_errors and previous_rows != rows:
+            queue_schema_changes(previous_errors, festival, actor, rows)

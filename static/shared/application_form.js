@@ -7,19 +7,31 @@ window.initApplicationForm = (document) => {
         return field.value;
     }));
     let initialAnswers;
-    document.querySelectorAll("[data-auto-select] select").forEach(select => {
-        const panel = select.form.querySelector("[data-festival-switch]");
-        let previous = select.value;
-        let selected = previous;
+    document.querySelectorAll("form[data-auto-select]").forEach(selector => {
+        const panel = selector.querySelector("[data-festival-switch]");
+        const controls = [...selector.querySelectorAll("select")];
+        const previous = new Map(controls.map(control => [control, control.value]));
+        let pending = null;
+        const submit = control => {
+            const template = selector.elements.namedItem("template");
+            if (control.name === "festival" && template) template.value = "";
+            selector.requestSubmit();
+        };
         const close = () => {
             panel.hidden = true;
-            select.focus();
+            pending?.control.focus();
+            pending = null;
         };
         panel?.querySelector("[data-switch-cancel]").addEventListener("click", close);
         panel?.querySelector("[data-switch-confirm]").addEventListener("click", () => {
-            select.value = selected;
+            if (!pending) return;
+            const {
+                control,
+                value
+            } = pending;
+            control.value = value;
             close();
-            select.form.requestSubmit();
+            submit(control);
         });
         panel?.addEventListener("keydown", event => {
             if (event.key === "Escape") {
@@ -27,16 +39,36 @@ window.initApplicationForm = (document) => {
                 close();
             }
         });
-        select.addEventListener("change", () => {
-            if (form && answers() !== initialAnswers && panel) {
-                selected = select.value;
-                select.value = previous;
-                panel.hidden = false;
-                panel.querySelector("button").focus();
-                return;
+        for (const control of controls) {
+            control.addEventListener("change", () => {
+                if (form && answers() !== initialAnswers && panel) {
+                    pending = {
+                        control,
+                        value: control.value
+                    };
+                    control.value = previous.get(control);
+                    panel.hidden = false;
+                    panel.querySelector("button").focus();
+                } else {
+                    submit(control);
+                }
+            });
+        }
+    });
+    document.querySelectorAll("[data-copy-recovery]").forEach(button => {
+        button.hidden = false;
+        button.addEventListener("click", async () => {
+            const section = button.closest(".application-recovery");
+            const answers = section.querySelector("textarea");
+            const status = section.querySelector("[data-recovery-status]");
+            try {
+                await document.defaultView.navigator.clipboard.writeText(answers.value);
+                status.textContent = "Ответы скопированы.";
+            } catch {
+                answers.focus();
+                answers.select();
+                status.textContent = "Ответы выделены. Скопируйте их вручную.";
             }
-            previous = select.value;
-            select.form.requestSubmit();
         });
     });
     if (!form) return;
@@ -82,10 +114,15 @@ window.initApplicationForm = (document) => {
         const unavailable = !!form.querySelector("[data-fee-error]");
         output.textContent = unavailable ? "Недоступно" : money(total);
         const result = balance?.querySelector("[data-balance-result]");
+        const hideZero = balance?.hasAttribute("data-hide-zero");
+        const paid = BigInt(balance?.dataset.paidKopecks || "0");
+        if (hideZero) {
+            output.closest(".application-total").hidden = !total && !unavailable;
+            balance.hidden = !total && !paid && !unavailable;
+        }
         if (result) {
-            result.hidden = unavailable;
+            result.hidden = unavailable || Boolean(hideZero && !total && !paid);
             if (unavailable) return;
-            const paid = BigInt(balance.dataset.paidKopecks || "0");
             result.dataset.balanceState = total > paid ? "due" : paid > total ? "overpaid" : "settled";
             balance.querySelector("[data-balance-paid]").textContent = money(paid);
             result.querySelector("span").textContent = total > paid ? balance.dataset.balanceDueLabel : paid > total ? balance.dataset.balanceOverpaidLabel : balance.dataset.balanceSettledLabel;

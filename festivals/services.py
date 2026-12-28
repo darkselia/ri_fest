@@ -94,9 +94,8 @@ def validate_calendar(festival):
         raise ValidationError(errors)
 
 
-def publication_errors(festival, *, at=None, schema=None):
-    from applications.schema import readiness
-    from applications.services import schema_errors
+def publication_errors(festival, *, at=None, schema=None, templates=None):
+    from applications.schema import export_schema, readiness, template_readiness
 
     errors = []
     try:
@@ -106,16 +105,26 @@ def publication_errors(festival, *, at=None, schema=None):
     else:
         if calendar_status(festival, moment(at)) == Festival.Status.ARCHIVED:
             errors.append("Завершившийся черновик нельзя опубликовать.")
-    return [
-        *errors,
-        *(schema_errors(festival) if schema is None else readiness(schema)),
-    ]
+    if schema is not None:
+        return [*errors, *readiness(schema)]
+    if templates is None:
+        templates = (
+            [
+                (template.name, export_schema(festival, template=template))
+                for template in festival.application_templates.filter(is_active=True)
+            ]
+            if festival.pk
+            else []
+        )
+    return [*errors, *template_readiness(templates)]
 
 
 def _candidate(festival, changes):
     if set(changes) - {
         *EDITABLE_FIELDS,
         "_schema",
+        "_templates",
+        "_templates_revision",
         "_schema_revision",
         "_schema_hiding",
         "_metadata_revision",
@@ -201,8 +210,14 @@ def _archive_applications(festival, applications, at, *, evaluated_at):
             or application.financial_snapshot is None
         )
     ]
+    templates = {}
     if pending:
-        prefetch_related_objects([festival], "form_fields__fee_periods")
+        prefetch_related_objects(
+            [festival], "application_templates__form_fields__fee_periods"
+        )
+        templates = {
+            template.pk: template for template in festival.application_templates.all()
+        }
     for start in range(0, len(pending), ARCHIVE_PREFETCH_BATCH_SIZE):
         batch = pending[start : start + ARCHIVE_PREFETCH_BATCH_SIZE]
         prefetch_related_objects(
@@ -218,6 +233,7 @@ def _archive_applications(festival, applications, at, *, evaluated_at):
 
         for application in batch:
             application.festival = festival
+            application.template = templates[application.template_id]
             application.financial_snapshot = make_snapshot(
                 application, at=evaluated_at, saved_at=at
             )
@@ -425,6 +441,13 @@ def save_festival(festival_id, *, actor, changes, at=None, confirmation=None):
         assert_festival_mutable(festival, at=now)
         candidate = _candidate(festival, changes)
         prepared_schema = _schema_update(festival, changes, actor)
+        prepared_templates = None
+        if "_templates" in changes:
+            from applications.schema import prepare_templates
+
+            prepared_templates, _ = prepare_templates(
+                festival, changes["_templates"], changes["_templates_revision"], actor
+            )
         if festival.status != Festival.Status.DRAFT:
             validate_calendar(candidate)
             candidate.status = calendar_status(candidate, now)
@@ -433,7 +456,14 @@ def save_festival(festival_id, *, actor, changes, at=None, confirmation=None):
                 _check_confirmation(
                     confirmation, festival, applications, actor, "save", changes, now
                 )
-        if prepared_schema is not None:
+        if prepared_templates is not None:
+            from applications.schema import write_templates
+
+            if festival.pk is None:
+                candidate.save()
+                festival.pk = candidate.pk
+            write_templates(festival, prepared_templates, actor)
+        elif prepared_schema is not None:
             from applications.schema import export_schema, write_schema
             from notifications.personal import (
                 queue_schema_changes,
@@ -459,8 +489,6 @@ def save_festival(festival_id, *, actor, changes, at=None, confirmation=None):
 
 
 def publish_festival(festival_id, *, actor, at=None):
-    from applications.services import assert_form_ready
-
     require_permission(actor, "publish")
     with transaction.atomic():
         festival = Festival.objects.select_for_update().get(pk=festival_id)
@@ -469,12 +497,10 @@ def publish_festival(festival_id, *, actor, at=None):
         require_management(actor, festival)
         if festival.status != Festival.Status.DRAFT:
             raise ValidationError("Опубликовать можно только черновик.")
-        validate_calendar(festival)
-        status = calendar_status(festival, now)
-        if status == Festival.Status.ARCHIVED:
-            raise ValidationError("Завершившийся черновик нельзя опубликовать.")
-        assert_form_ready(festival)
-        festival.status = status
+        errors = publication_errors(festival, at=now)
+        if errors:
+            raise ValidationError(errors)
+        festival.status = calendar_status(festival, now)
         festival.published_at = festival.published_at or now
         festival.save(update_fields=["status", "published_at"])
         Application.objects.filter(festival=festival).update(

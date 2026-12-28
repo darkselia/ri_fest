@@ -1,57 +1,65 @@
-<section class="financial-summary{% if not is_admin %} application-card{% endif %}">
-    {% if not hide_finance_heading %}<h3>Стоимость и оплата</h3>{% endif %}
-    {% if financial_totals.source == "snapshot" %}
-        <p class="application-note">Стоимость участия сохранена при закрытии фестиваля. Последующие изменения тарифов её не меняют.</p>
-        {% if financial_totals.reconstructed %}
-            <p class="application-note">Снимок восстановлен из доступных данных. Исторические цены услуг могли отличаться.</p>
+{% if is_admin or archived or financial_totals.total or financial_totals.paid or financial_totals.unavailable %}
+    <section class="financial-summary{% if not is_admin %} application-card{% endif %}">
+        {% if not hide_finance_heading %}<h3>Стоимость и оплата</h3>{% endif %}
+        {% if financial_totals.source == "snapshot" %}
+            <p class="application-note">Стоимость участия сохранена при закрытии фестиваля. Последующие изменения тарифов её не меняют.</p>
+            {% if financial_totals.reconstructed %}
+                <p class="application-note">Снимок восстановлен из доступных данных. Исторические цены услуг могли отличаться.</p>
+            {% endif %}
         {% endif %}
-    {% endif %}
-    {% regroup financial_totals.services|dictsort:"field_id" by field_id as service_groups %}
-    <dl class="financial-summary__groups">
-        {% for group in service_groups %}
-            <div>
-                <dt>{{ group.list.0.field_label }}:</dt>
-                <dd>
-                    <ul class="financial-summary__items">
-                        {% for item in group.list %}
-                            <li>
-                                {{ item.label }}
-                                {% if item.service_date %}— {{ item.service_date|date:"d.m.Y" }}{% endif %}
-                                — {{ item.amount|floatformat:"2g" }} ₽
-                                {% if item.hidden %}(сохранённая скрытая услуга){% endif %}
-                            </li>
-                        {% endfor %}
-                    </ul>
-                </dd>
-            </div>
-        {% endfor %}
-        {% if financial_totals.fees %}
-            <div>
-                <dt>Платы по дате:</dt>
-                <dd>
-                    <ul class="financial-summary__items">
-                        {% for item in financial_totals.fees %}
-                            <li>
-                                {{ item.label }} — {{ item.amount|floatformat:"2g" }} ₽
-                                {% if item.locked_at %}(тариф зафиксирован){% endif %}
-                            </li>
-                        {% endfor %}
-                    </ul>
-                </dd>
-            </div>
+        {% regroup financial_totals.services|dictsort:"field_id" by field_id as service_groups %}
+        <dl class="financial-summary__groups">
+            {% for group in service_groups %}
+                <div>
+                    <dt>{{ group.list.0.field_label }}:</dt>
+                    <dd>
+                        <ul class="financial-summary__items">
+                            {% for item in group.list %}
+                                <li>
+                                    {{ item.label }}
+                                    {% if item.service_date %}— {{ item.service_date|date:"d.m.Y" }}{% endif %}
+                                    — {{ item.amount|floatformat:"2g" }} ₽
+                                    {% if item.hidden %}(сохранённая скрытая услуга){% endif %}
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </dd>
+                </div>
+            {% endfor %}
+            {% if financial_totals.fees %}
+                <div>
+                    <dt>Платы по дате:</dt>
+                    <dd>
+                        <ul class="financial-summary__items">
+                            {% for item in financial_totals.fees %}
+                                <li>
+                                    {{ item.label }} — {{ item.amount|floatformat:"2g" }} ₽
+                                    {% if item.locked_at %}(тариф зафиксирован){% endif %}
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </dd>
+                </div>
+            {% endif %}
+        </dl>
+        {% if is_admin or archived or financial_totals.total or financial_totals.unavailable %}
+            <p class="application-total">
+                <span>{% if show_balance %}Стоимость участия{% else %}Предварительная стоимость{% endif %}</span>
+                <strong>{% if financial_totals.unavailable %}Недоступно{% else %}{{ financial_totals.total|floatformat:"2g" }} ₽{% endif %}</strong>
+            </p>
         {% endif %}
-    </dl>
-    <p class="application-total">
-        <span>{% if show_balance %}Стоимость участия{% else %}Предварительная стоимость{% endif %}</span>
-        <strong>{% if financial_totals.unavailable %}Недоступно{% else %}{{ financial_totals.total|floatformat:"2g" }} ₽{% endif %}</strong>
-    </p>
-    {% if show_balance %}
-        {% if financial_totals.unavailable %}
-            <p>Внесено: <strong>{{ financial_totals.paid|floatformat:"2g" }} ₽</strong></p>
-            <p>Баланс: <strong>Недоступно</strong></p>
-            <p>Для расчёта необходимо заполнить тарифы фестиваля.</p>
-        {% else %}
-            {% include "components/financial_balance.html" with paid=financial_totals.paid balance=financial_totals.balance snapshot=True only %}
+        {% if show_balance %}
+            {% if financial_totals.unavailable %}
+                {% if is_admin or archived or financial_totals.paid %}<p>Внесено: <strong>{{ financial_totals.paid|floatformat:"2g" }} ₽</strong></p>{% endif %}
+                <p>Баланс: <strong>Недоступно</strong></p>
+                <p>Для расчёта необходимо заполнить тарифы фестиваля.</p>
+            {% else %}
+                {% if is_admin or archived %}
+                    {% include "components/financial_balance.html" with paid=financial_totals.paid balance=financial_totals.balance snapshot=True only %}
+                {% else %}
+                    {% include "components/financial_balance.html" with paid=financial_totals.paid balance=financial_totals.balance total=financial_totals.total hide_zero=True snapshot=True only %}
+                {% endif %}
+            {% endif %}
         {% endif %}
-    {% endif %}
-</section>
+    </section>
+{% endif %}

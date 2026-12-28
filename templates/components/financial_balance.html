@@ -1,10 +1,11 @@
-<p class="financial-summary__paid">
+<p class="financial-summary__paid"{% if hide_zero and not paid %} hidden{% endif %}>
     <span>Внесено</span>
     <strong {% if snapshot %}data-snapshot-paid{% else %}data-balance-paid{% endif %}>{{ paid|floatformat:"2g" }} ₽</strong>
 </p>
 <p class="financial-summary__balance"
    {% if snapshot %}data-snapshot-result{% else %}data-balance-result{% endif %}
    data-balance-state="{{ balance.state }}"
+   {% if hide_zero and not total and not paid %}hidden{% endif %}
    aria-live="polite">
     <span>{{ balance.label }}</span>
     <strong>{{ balance.amount_display }}</strong>

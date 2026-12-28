@@ -59,7 +59,7 @@ class FeeLockAdminMixin:
                 )
         else:
             for number, field in enumerate(
-                obj.festival.form_fields.filter(is_active=True).exclude(
+                obj.template.form_fields.filter(is_active=True).exclude(
                     field_type="info"
                 ),
                 1,
@@ -167,7 +167,7 @@ class FeeLockAdminMixin:
                 answers = read_financial_answer_version(
                     request, obj, json_request=json_request
                 )
-                field = obj.festival.form_fields.filter(
+                field = obj.template.form_fields.filter(
                     pk=data["field_id"], field_type="datefee", is_active=True
                 ).first()
                 if field is None or fee_state(obj, field) != snapshot["state"]:

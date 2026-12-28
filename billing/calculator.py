@@ -35,8 +35,8 @@ def selected_services(application):
         prefetch_related_objects(selections, "option__field")
     for selection in selections:
         option = selection.option
-        if option.field.festival_id != application.festival_id:
-            raise ValidationError("Услуга относится к другому фестивалю.")
+        if option.field.template_id != application.template_id:
+            raise ValidationError("Услуга относится к другому шаблону анкеты.")
         services.append(
             {
                 "field_id": option.field_id,
@@ -66,13 +66,13 @@ def current_cost(application, *, at):
         locks_query = list(locks_query)
         prefetch_related_objects(locks_query, "field")
     for lock in locks_query:
-        if lock.field.festival_id != application.festival_id:
-            raise ValidationError("Фиксация относится к другому фестивалю.")
+        if lock.field.template_id != application.template_id:
+            raise ValidationError("Фиксация относится к другому шаблону анкеты.")
         locks[lock.field_id] = lock
     fees = []
-    fields_query = application.festival.form_fields.all()
+    fields_query = application.template.form_fields.all()
     if "form_fields" not in getattr(
-        application.festival, "_prefetched_objects_cache", {}
+        application.template, "_prefetched_objects_cache", {}
     ):
         fields_query = fields_query.filter(
             field_type="datefee", is_active=True

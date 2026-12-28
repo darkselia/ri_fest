@@ -67,7 +67,7 @@ def _enqueue(application, event_type, *, actor=None, key=None, details=None):
     )
 
 
-def schema_subscriber_errors(festival, rows):
+def schema_subscriber_errors(festival, rows, *, template=None):
     subscribers = NotificationSubscription.objects.filter(
         team__isnull=True, event_type=PersonalEvent.FORM_CHANGED
     ).values("user_id")
@@ -86,6 +86,8 @@ def schema_subscriber_errors(festival, rows):
         .select_related("owner", "festival")
         .prefetch_related("answers", "service_selections__option", "fee_locks")
     )
+    template = template or festival.application_templates.first()
+    applications = applications.filter(template=template)
     return [
         (app, saved_answer_errors(app, festival=festival, schema_rows=rows))
         for app in applications

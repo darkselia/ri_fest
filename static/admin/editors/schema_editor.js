@@ -1,8 +1,6 @@
 (() => {
     "use strict";
     const init = () => {
-        const root = document.getElementById("schema-editor");
-        if (root && !window.schemaControls.guardArray(root.querySelector('[name="schema"]'), root, init, root.dataset.editable === "true", rows => window.schemaControls.validSchema(rows))) return;
         const publish = document.querySelector("[data-publish]");
         const publication = document.querySelector("[data-publication-url]");
         const festivalForm = document.getElementById("festival_form");
@@ -32,7 +30,7 @@
             const payload = Object.fromEntries(new FormData(festivalForm));
             payload.festival_id = Number(publication.dataset.festivalId) || null;
             try {
-                payload.schema = JSON.parse(payload.schema || "null");
+                payload.templates = JSON.parse(payload.templates || "null");
                 const data = await window.schemaControls.request(publication.dataset.publicationUrl, {
                     method: "POST",
                     credentials: "same-origin",
@@ -71,17 +69,72 @@
         festivalForm?.addEventListener("change", event => {
             if (!event.target.closest("[data-schema-preview]")) scheduleCheck();
         });
-        if (!root) return;
-        const input = root.querySelector('[name="schema"]');
+        const list = document.querySelector("[data-template-list]");
+        const catalogInput = festivalForm?.querySelector('[name="templates"]');
+        if (list && catalogInput) {
+            const prototype = document.querySelector("[data-template-editor]");
+            if (!window.schemaControls.guardArray(catalogInput, list.parentElement, init,
+                    prototype.content.firstElementChild.dataset.editable === "true",
+                    entries => entries.every(entry => entry && typeof entry.name === "string" &&
+                        window.schemaControls.validSchema(entry.schema)))) return;
+            const entries = JSON.parse(catalogInput.value || "[]");
+            const sources = JSON.parse(document.getElementById("schema-sources").textContent);
+            let nextEditorId = 0;
+            const syncCatalog = () => {
+                catalogInput.value = JSON.stringify(entries);
+                scheduleCheck();
+            };
+            const addEditor = (entry, open = false) => {
+                const root = prototype.content.firstElementChild.cloneNode(true);
+                root.open = open;
+                root.hidden = Boolean(entry.deleted);
+                list.append(root);
+                initEditor(root, entry, nextEditorId++, sources, festivalForm, () => {
+                    if (entry.deleted && !entry.id) {
+                        entries.splice(entries.indexOf(entry), 1);
+                        root.remove();
+                    }
+                    syncCatalog();
+                });
+            };
+            entries.forEach(entry => addEditor(entry, Boolean(list.nextElementSibling?.matches(".errorlist"))));
+            document.querySelector("[data-add-template]")?.addEventListener("click", () => {
+                const entry = {
+                    id: null,
+                    name: "",
+                    is_active: true,
+                    schema: [],
+                    hiding: {}
+                };
+                entries.push(entry);
+                addEditor(entry, true);
+                syncCatalog();
+                list.lastElementChild.querySelector("[data-template-name]").focus();
+            });
+            document.querySelector("[data-open-schema]")?.addEventListener("click", () => {
+                list.querySelectorAll("details").forEach(item => {
+                    item.open = true;
+                });
+            });
+        }
+        checkPublication();
+    };
+    const initEditor = (root, entry, index, sources, festivalForm, syncCatalog) => {
+        const input = root.querySelector("[data-schema-rows]");
+        input.value = JSON.stringify(entry.schema);
         const types = JSON.parse(document.getElementById("schema-types").textContent);
+        const dateModes = ["day", "time", "datetime"];
+        const questionTypes = types.filter(([value]) => !["day", "time"].includes(value));
         const editable = root.dataset.editable === "true";
         const container = root.querySelector("[data-schema-fields]");
         const outline = root.querySelector("[data-schema-outline]");
         const desktop = window.schemaControls.desktop;
-        const dialog = document.getElementById("schema-preview-dialog");
+        const dialog = root.querySelector(".schema-preview-dialog");
+        dialog.id = `schema-preview-dialog-${index}`;
         const previewFrame = dialog.querySelector("iframe");
         window.schemaControls.previewTheme(dialog);
-        const hidingInput = root.querySelector('[name="schema_hiding"]');
+        const hidingInput = root.querySelector("[data-schema-hiding]");
+        hidingInput.value = JSON.stringify(entry.hiding || {});
         let hiding = {
             counts: {},
             option_counts: {},
@@ -121,7 +174,9 @@
             input.value = JSON.stringify(rows);
             root.querySelector("[data-schema-count]").textContent = `(${rows.length})`;
             version += 1;
-            scheduleCheck();
+            entry.schema = rows;
+            entry.hiding = hiding;
+            syncCatalog();
         };
         if (JSON.stringify(rows) !== originalRows) sync();
         const button = (label, action, disabled = false) => {
@@ -156,7 +211,7 @@
                 requestAnimationFrame(() => {
                     if (confirmation) return;
                     const target = container.querySelector(`[data-editor-id="${owner}"] ${group}`)?.querySelectorAll("button")[index];
-                    (target || root.querySelector("[data-add-field]"))?.focus();
+                    (target || (root.hidden ? document.querySelector("[data-add-template]") : trigger.isConnected ? trigger : root.querySelector("[data-add-field]")))?.focus();
                 });
             }));
             trigger.parentElement.append(panel);
@@ -179,8 +234,10 @@
         const acknowledge = key => {
             if (!hiding.confirmed.includes(key)) hiding.confirmed.push(key);
             hidingInput.value = JSON.stringify(hiding);
+            entry.hiding = hiding;
+            syncCatalog();
         };
-        const feeCancelText = () => `Плата будет отменена у всех анкет фестиваля (${hiding.fee_count || 0}). Внесённые деньги сохранятся. Повторное включение применит текущий тариф без прежней фиксации.`;
+        const feeCancelText = () => `Плата будет отменена у всех анкет шаблона (${hiding.fee_count || 0}). Внесённые деньги сохранятся. Повторное включение применит текущий тариф без прежней фиксации.`;
         const questionHideText = row => row.field_type === "datefee" ? feeCancelText() : `Анкет с ответами: ${hiding.counts[String(row.id)] || 0}. Вопрос и сохранённые ответы будут скрыты от участников. В новых анкетах вопрос не появится; данные сохранятся.`;
         const hideQuestion = (row, trigger) => confirmAction(trigger, questionHideText(row), "Скрыть вопрос", () => {
             if (row.id) acknowledge(String(row.id));
@@ -256,10 +313,10 @@
             sync();
             requestAnimationFrame(render);
         };
-        window.riSchemaSort = (id, position) => {
+        root.riSchemaSort = (id, position) => {
             if (editable) reorder(rows, id, position);
         };
-        window.riSchemaOptionSort = (owner, id, position) => {
+        root.riSchemaOptionSort = (owner, id, position) => {
             const row = rows.find(item => identity(item) === owner);
             if (editable && row) reorder(["service", "service1"].includes(row.field_type) ? row.services : row.options, id, position);
         };
@@ -341,14 +398,16 @@
                     outlineSummary.textContent = row.label || "Без названия";
                 });
                 const originalKind = row.field_type;
-                const kind = control(head, row, "field_type", "Тип", "text", types, true, false);
+                const dateMode = dateModes.includes(originalKind);
+                const kind = control(head, row, "field_type", "Тип", "text", questionTypes, true, false);
+                kind.value = dateMode ? "datetime" : originalKind;
                 const kindMessage = root.querySelector("[data-kind-message]").content.firstElementChild.cloneNode(true);
                 head.append(kindMessage);
                 kind.addEventListener("change", () => {
                     const nextKind = kind.value;
-                    if (nextKind === originalKind) return;
+                    if (nextKind === row.field_type || (dateMode && nextKind === "datetime")) return;
                     if ((hiding.counts[String(row.id)] || 0) > 0) {
-                        kind.value = originalKind;
+                        kind.value = dateMode ? "datetime" : originalKind;
                         showMessage(kindMessage, `Вопрос заполнен в ${countIn(hiding.counts[String(row.id)])}. Чтобы использовать другой тип, добавьте новый вопрос.`);
                         return;
                     }
@@ -362,7 +421,7 @@
                         render();
                     };
                     if (originalKind === "datefee" && row.id) {
-                        kind.value = originalKind;
+                        kind.value = dateMode ? "datetime" : originalKind;
                         confirmAction(kind, feeCancelText(), "Сменить тип и отменить плату", () => {
                             acknowledge(String(row.id));
                             applyKind();
@@ -372,6 +431,34 @@
                     applyKind();
                 });
                 card.append(head);
+                if (dateMode) {
+                    const modes = document.createElement("fieldset");
+                    modes.className = "schema-flags";
+                    const legend = document.createElement("legend");
+                    legend.textContent = "Что указать в ответе";
+                    modes.append(legend);
+                    const date = control(modes, {
+                        date: originalKind !== "time"
+                    }, "date", "Дата", "checkbox", null, false, false);
+                    const time = control(modes, {
+                        time: originalKind !== "day"
+                    }, "time", "Время", "checkbox", null, false, false);
+                    const lockModes = () => {
+                        const locked = !editable || Boolean(hiding.counts[String(row.id)]);
+                        date.disabled = locked || (date.checked && !time.checked);
+                        time.disabled = locked || (time.checked && !date.checked);
+                    };
+                    const updateMode = () => {
+                        row.field_type = date.checked && time.checked ? "datetime" : date.checked ? "day" : "time";
+                        lockModes();
+                        title.querySelector(".schema-card__type").textContent = types.find(([value]) => value === row.field_type)[1];
+                        entry.querySelector(".schema-outline__type").textContent = title.querySelector(".schema-card__type").textContent;
+                        sync();
+                    };
+                    lockModes();
+                    for (const checkbox of [date, time]) checkbox.addEventListener("change", updateMode);
+                    card.append(modes);
+                }
                 if (row.field_type === "info") {
                     const wrapper = clone("[data-schema-info]");
                     const widget = root.querySelector("[data-schema-text-widget]").content.cloneNode(true);
@@ -441,7 +528,7 @@
                     variants.querySelector("[data-variants-title]").textContent = priced ? "Варианты услуг" : "Варианты ответа";
                     const sortable = variants.querySelector("[data-variants-list]");
                     if (editable) {
-                        sortable.setAttribute("x-sort", `window.riSchemaOptionSort('${rowId}', $item, $position)`);
+                        sortable.setAttribute("x-sort", `$el.closest('[data-schema-editor]').riSchemaOptionSort('${rowId}', $item, $position)`);
                         sortable.setAttribute("x-sort:config", "{handle: '[data-drag-handle]', animation: 150}");
                     }
                     list.forEach((option, j) => {
@@ -601,17 +688,68 @@
             render();
             container.lastElementChild.querySelector("input")?.focus();
         });
+        const templateName = root.querySelector("[data-template-name]");
+        const title = root.querySelector("[data-template-title]");
+        const nameChanged = () => {
+            entry.name = templateName.value;
+            title.textContent = entry.name || "Новый шаблон";
+        };
+        templateName.value = entry.name;
+        nameChanged();
+        templateName.addEventListener("input", () => {
+            nameChanged();
+            syncCatalog();
+        });
+        const actions = root.querySelector("[data-template-actions]");
+        if (actions) {
+            const count = hiding.fee_count || 0;
+            const changeVisibility = () => {
+                entry.is_active = !entry.is_active;
+                entry.confirmed = hiding.token;
+                updateVisibility();
+                syncCatalog();
+            };
+            const visibility = iconButton("Скрыть шаблон", "visibility", event => {
+                if (entry.is_active) confirmAction(event.currentTarget,
+                    `Затронуто анкет: ${count}. Создание и отправка черновиков будут недоступны. Сохранённые анкеты останутся в списках.`,
+                    "Скрыть", changeVisibility);
+                else changeVisibility();
+            });
+            const updateVisibility = () => {
+                window.schemaControls.visibility(root.querySelector("summary"), entry.is_active, visibility, "шаблон");
+            };
+            updateVisibility();
+            actions.append(visibility, iconButton("Удалить шаблон", "delete", event => {
+                confirmAction(event.currentTarget, count ?
+                    `Удаление недоступно. Анкет по этому шаблону: ${count}.` :
+                    "Шаблон и его вопросы будут удалены при сохранении. Затронуто анкет: 0.",
+                    "Удалить", count ? null : () => {
+                        entry.deleted = true;
+                        entry.confirmed = hiding.token;
+                        root.hidden = true;
+                        syncCatalog();
+                    });
+            }));
+        }
+        const copyFestival = root.querySelector("[data-copy-source]");
+        const copyTemplate = root.querySelector("[data-copy-template-source]");
+        copyFestival?.addEventListener("change", () => {
+            copyTemplate.replaceChildren(new Option("Выберите шаблон", ""));
+            for (const source of sources[copyFestival.value] || []) {
+                if (source.id !== entry.id) copyTemplate.add(new Option(source.name, source.id));
+            }
+        });
         root.querySelector("[data-copy-template]")?.addEventListener("click", async (event) => {
             showMessage(copyMessage, "");
             const source = root.querySelector("[data-copy-source]").value;
-            if (!source) {
+            if (!source || !copyTemplate.value) {
                 showMessage(copyMessage, "Выберите фестиваль-источник.");
                 return;
             }
             const trigger = event.currentTarget;
             trigger.disabled = true;
             try {
-                const data = await window.schemaControls.request(root.dataset.sourceUrl.replace("/0/", `/${source}/`), {
+                const data = await window.schemaControls.request(root.dataset.sourceUrl.replace("/0/", `/${source}/`) + `?template=${copyTemplate.value}`, {
                     credentials: "same-origin",
                     headers: {
                         Accept: "application/json"
@@ -640,6 +778,7 @@
             const requestVersion = version;
             const requestPreviewVersion = ++previewVersion;
             const payload = {
+                template_id: entry.id,
                 schema: rows,
                 festival_id: Number(root.dataset.festival) || null,
                 timezone: festivalForm.querySelector('[name="timezone"]').value
@@ -688,7 +827,7 @@
             }
         };
         const previewButton = root.querySelector("[data-show-preview]");
-        previewButton.setAttribute("aria-controls", "schema-preview-dialog");
+        previewButton.setAttribute("aria-controls", dialog.id);
         previewButton.addEventListener("click", () => {
             if (!dialog.open) dialog.showModal();
             document.body.classList.add("schema-preview-open");
@@ -723,6 +862,7 @@
             });
         });
         festivalForm?.addEventListener("submit", event => {
+            if (entry.deleted) return;
             for (const row of rows) {
                 const pending = [];
                 if (!row.is_active && hiding.active.includes(row.id) && !hiding.confirmed.includes(String(row.id))) pending.push(String(row.id));
@@ -751,11 +891,7 @@
                 }
             }
         });
-        document.querySelector("[data-open-schema]")?.addEventListener("click", () => {
-            root.open = true;
-        });
         render();
-        checkPublication();
     };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
     else init();

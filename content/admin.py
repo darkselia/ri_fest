@@ -482,13 +482,23 @@ class SiteSettingsForm(forms.ModelForm):
 
     class Meta:
         model = SiteSettings
-        fields = ("name", "logo", "favicon")
+        fields = (
+            "name",
+            "title",
+            "logo",
+            "favicon",
+            "privacy_operator",
+            "privacy_contact",
+        )
         widgets = {
             "logo": SiteImageSelectWidget,
             "favicon": SiteImageSelectWidget,
         }
         help_texts = {
             "name": "Название показывается рядом с логотипом и в заголовках страниц.",
+            "title": "Титул показывается на главной странице и на страницах входа и регистрации.",
+            "privacy_operator": "Укажите ФИО или название оператора и его адрес. Эти сведения появятся в политике и согласии.",
+            "privacy_contact": "Укажите email, ссылку или другие контактные данные. Чтобы вернуть стандартный текст, очистите поле и сохраните настройки.",
             "logo": "Выберите изображение из файлов сайта или загрузите новое.",
             "favicon": "Во вкладке браузера используется выбранное изображение или стандартная иконка, если файл не выбран.",
         }
@@ -496,12 +506,24 @@ class SiteSettingsForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.initial.setdefault("settings_revision", settings_revision(self.instance))
+        if not self.initial.get("privacy_contact"):
+            self.initial["privacy_contact"] = self.instance.default_privacy_contact
+        if not self.initial.get("privacy_operator"):
+            self.initial["privacy_operator"] = self.instance.default_privacy_operator
         image_filter = Q()
         for extension in IMAGE_EXTENSIONS:
             image_filter |= Q(original_name__iendswith=extension)
         for field in ("logo", "favicon"):
             self.fields[field].queryset = ContentFile.objects.filter(image_filter)
             self.fields[field].empty_label = "Выберите изображение"
+
+    def clean_privacy_contact(self):
+        contact = self.cleaned_data["privacy_contact"]
+        return "" if contact == self.instance.default_privacy_contact else contact
+
+    def clean_privacy_operator(self):
+        operator = self.cleaned_data["privacy_operator"]
+        return "" if operator == self.instance.default_privacy_operator else operator
 
     def clean(self):
         data = super().clean()
@@ -630,7 +652,10 @@ class FooterLinkInline(SiteLinkInline):
 class SiteSettingsAdmin(ModelAdmin):
     form = SiteSettingsForm
     change_form_template = "admin/content/sitesettings/change_form.html"
-    fieldsets = (("Основные настройки", {"fields": ("name", "logo", "favicon")}),)
+    fieldsets = (
+        ("Основные настройки", {"fields": ("name", "title", "logo", "favicon")}),
+        ("Персональные данные", {"fields": ("privacy_operator", "privacy_contact")}),
+    )
     inlines = (HeaderLinkInline, FooterLinkInline)
     save_on_top = False
 
@@ -1071,7 +1096,9 @@ class PageAdmin(ModelAdmin):
             "content_files": ContentFile.objects.all()
             if request.user.has_perm("content.view_contentfile")
             else ContentFile.objects.none(),
-            "content_festivals": managed_festivals(request.user),
+            "content_festivals": managed_festivals(request.user).prefetch_related(
+                "application_templates"
+            ),
             "image_formats": ",".join(sorted(IMAGE_EXTENSIONS)),
             "table_formats": ",".join(sorted(TABLE_EXTENSIONS)),
             "content_text_widget": WysiwygWidget().render("page_block_text", ""),

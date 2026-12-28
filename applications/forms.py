@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, time
 
 from django import forms
 from django.utils import timezone
@@ -15,6 +15,13 @@ from unfold.widgets import (
 from ri_fest.rich_text import HTML_CLEANER
 
 from .schema import PRICE_TYPES
+
+
+def display_datetime(value):
+    try:
+        return datetime.fromisoformat(value).strftime("%d.%m.%Y %H:%M")
+    except (TypeError, ValueError):
+        return value
 
 
 class NativeDateInput(UnfoldAdminTextInputWidget):
@@ -37,19 +44,53 @@ def display_date(value):
     return f"{value.day:02d}.{value.month:02d}.{value.year:04d}" if value else ""
 
 
+class LocalDateTimeField(forms.Field):
+    def to_python(self, value):
+        if value in self.empty_values:
+            return None
+        for fmt in ("%d.%m.%Y %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"):
+            try:
+                return datetime.strptime(value, fmt)
+            except (TypeError, ValueError):
+                pass
+        raise forms.ValidationError("Укажите дату и время в формате дд.мм.гггг чч:мм.")
+
+
 class PublicDateInput(forms.DateInput):
+    input_type = "date"
+
     def __init__(self):
-        super().__init__(
-            format="%d.%m.%Y",
-            attrs={
-                "placeholder": "дд.мм.гггг",
-                "maxlength": 10,
-                "pattern": r"\d{2}\.\d{2}\.\d{4}",
-            },
-        )
+        super().__init__(format="%Y-%m-%d")
 
     def format_value(self, value):
-        return display_date(value)
+        if isinstance(value, str):
+            try:
+                value = date.fromisoformat(value)
+            except ValueError:
+                pass
+        return value.isoformat() if hasattr(value, "isoformat") else value
+
+
+class PublicTimeInput(forms.TimeInput):
+    input_type = "time"
+
+    def __init__(self):
+        super().__init__(format="%H:%M")
+
+
+class PublicDateTimeInput(forms.DateTimeInput):
+    input_type = "datetime-local"
+
+    def __init__(self):
+        super().__init__(format="%Y-%m-%dT%H:%M")
+
+    def format_value(self, value):
+        if isinstance(value, str):
+            try:
+                return datetime.fromisoformat(value).strftime("%Y-%m-%dT%H:%M")
+            except ValueError:
+                return value
+        return value.strftime("%Y-%m-%dT%H:%M") if hasattr(value, "strftime") else value
 
 
 class SchemaEditorWidgets(forms.Form):
@@ -235,13 +276,23 @@ class TemplatePreviewForm(forms.Form):
             )
         elif kind == "number":
             field = forms.DecimalField(**settings)
-        elif kind == "date":
+        elif kind == "day":
             field = forms.DateField(
                 widget=NativeDateInput if use_admin else PublicDateInput(),
-                input_formats=["%d.%m.%Y", "%Y-%m-%d"],
-                error_messages={
-                    "invalid": "Укажите существующую дату в формате дд.мм.гггг."
-                },
+                input_formats=["%Y-%m-%d", "%d.%m.%Y"],
+                error_messages={"invalid": "Укажите существующую дату."},
+                **settings,
+            )
+        elif kind == "time":
+            field = forms.TimeField(
+                input_formats=["%H:%M", "%H:%M:%S"],
+                widget=PublicTimeInput(),
+                error_messages={"invalid": "Укажите корректное время."},
+                **settings,
+            )
+        elif kind == "datetime":
+            field = LocalDateTimeField(
+                widget=PublicDateTimeInput(),
                 **settings,
             )
         elif kind == "boolean":
@@ -275,6 +326,11 @@ class TemplatePreviewForm(forms.Form):
             field.widget.attrs["aria-required"] = "true"
         if row.get("id") in answers:
             self.initial[name] = answers[row["id"]]
+            if kind == "time" and isinstance(answers[row["id"]], str):
+                try:
+                    self.initial[name] = time.fromisoformat(answers[row["id"]])
+                except ValueError:
+                    pass
             if kind == "service1":
                 self.initial[name] = next(iter(answers[row["id"]]), "")
         return self[name]

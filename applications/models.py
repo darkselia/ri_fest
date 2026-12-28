@@ -1,6 +1,7 @@
 import uuid
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import prefetch_related_objects
 
@@ -18,12 +19,42 @@ class ApplicationNumberSequence(models.Model):
         ]
 
 
+class ApplicationTemplate(models.Model):
+    festival = models.ForeignKey(
+        "festivals.Festival",
+        on_delete=models.CASCADE,
+        related_name="application_templates",
+    )
+    name = models.CharField("Название шаблона", max_length=255)
+    is_active = models.BooleanField("Виден при создании анкет", default=True)
+
+    class Meta:
+        ordering = ("pk",)
+        verbose_name = "шаблон анкеты"
+        verbose_name_plural = "шаблоны анкет"
+
+    def __str__(self):
+        return self.name
+
+
+def resolve_application_template(festival):
+    templates = festival.application_templates
+    template = templates.first()
+    if template is None:
+        with transaction.atomic():
+            type(festival).objects.select_for_update().get(pk=festival.pk)
+            template = templates.first() or templates.create(name="Основная анкета")
+    return template
+
+
 class FormField(models.Model):
     class Type(models.TextChoices):
         TEXT = "text", "Короткий текст"
         TEXTAREA = "textarea", "Многострочный текст"
         NUMBER = "number", "Число"
-        DATE = "date", "Дата"
+        DAY = "day", "Дата"
+        TIME = "time", "Время"
+        DATETIME = "datetime", "Дата и время"
         BOOLEAN = "boolean", "Флажок"
         SINGLE = "single", "Один вариант"
         MULTI = "multi", "Несколько вариантов"
@@ -39,6 +70,9 @@ class FormField(models.Model):
         verbose_name="Фестиваль",
     )
     key = models.UUIDField(default=uuid.uuid4, editable=False)
+    template = models.ForeignKey(
+        ApplicationTemplate, on_delete=models.CASCADE, related_name="form_fields"
+    )
     field_type = models.CharField("Тип", max_length=8, choices=Type.choices)
     label = models.CharField("Название", max_length=255)
     help_text = models.TextField("Подсказка", blank=True)
@@ -64,7 +98,9 @@ class FormField(models.Model):
                         "text",
                         "textarea",
                         "number",
-                        "date",
+                        "day",
+                        "time",
+                        "datetime",
                         "boolean",
                         "single",
                         "multi",
@@ -80,6 +116,13 @@ class FormField(models.Model):
 
     def __str__(self):
         return self.label
+
+    def save(self, *args, **kwargs):
+        if not self.template_id:
+            self.template = resolve_application_template(self.festival)
+        elif self.template.festival_id != self.festival_id:
+            raise ValidationError("Шаблон не принадлежит фестивалю.")
+        return super().save(*args, **kwargs)
 
 
 class FeePeriod(models.Model):
@@ -192,6 +235,9 @@ class Application(models.Model):
         related_name="applications",
         on_delete=models.PROTECT,
     )
+    template = models.ForeignKey(
+        ApplicationTemplate, on_delete=models.PROTECT, related_name="applications"
+    )
     status = models.CharField(
         "Статус",
         max_length=9,
@@ -282,6 +328,10 @@ class Application(models.Model):
         return ", ".join(answer.value.strip() for answer in selected) or str(self)
 
     def save(self, *args, **kwargs):
+        if not self.template_id:
+            self.template = resolve_application_template(self.festival)
+        elif self.template.festival_id != self.festival_id:
+            raise ValidationError("Шаблон не принадлежит фестивалю.")
         if self.owner_id is None or self.number is not None:
             return super().save(*args, **kwargs)
         from django.contrib.auth import get_user_model
@@ -338,8 +388,11 @@ class ApplicationAnswer(models.Model):
         from django.core.exceptions import ValidationError
 
         if self.application_id and self.field_id:
-            if self.application.festival_id != self.field.festival_id:
-                raise ValidationError("Вопрос относится к другому фестивалю.")
+            if (
+                self.application.festival_id != self.field.festival_id
+                or self.application.template_id != self.field.template_id
+            ):
+                raise ValidationError("Вопрос относится к другому шаблону анкеты.")
             if self.field.field_type in (
                 FormField.Type.INFO,
                 FormField.Type.DATE_FEE,
@@ -369,5 +422,8 @@ class ApplicationServiceSelection(models.Model):
         from django.core.exceptions import ValidationError
 
         if self.application_id and self.option_id:
-            if self.application.festival_id != self.option.field.festival_id:
-                raise ValidationError("Услуга относится к другому фестивалю.")
+            if (
+                self.application.festival_id != self.option.field.festival_id
+                or self.application.template_id != self.option.field.template_id
+            ):
+                raise ValidationError("Услуга относится к другому шаблону анкеты.")

@@ -46,6 +46,7 @@ def build_email(deliveries, *, dispatch_id=None):
         notice.subtitle,
         "",
         f"Фестиваль: {notice.festival}",
+        f"Шаблон анкеты: {notice.template}",
         f"Аккаунт участника: {notice.participant}",
     ]
     if actors:
@@ -70,6 +71,7 @@ def build_email(deliveries, *, dispatch_id=None):
         template=f"emails/{event_type}.html",
         data={
             "festival": notice.festival,
+            "application_template": notice.template,
             "participant": notice.participant,
             "participant_email": notice.participant_email,
             "organizer_name": actors,

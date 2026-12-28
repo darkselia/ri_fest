@@ -12,7 +12,7 @@
     {% if not festival %}
         <section class="admin-panel p-4 application-owner-selector">
             <p class="mb-4">
-                Выберите фестиваль и зарегистрированного пользователя. После заполнения анкета появится в
+                Выберите фестиваль, шаблон анкеты и зарегистрированного пользователя. После заполнения анкета появится в
                 его личном кабинете со статусом «Активна».
             </p>
             {% if error %}
@@ -42,6 +42,12 @@
             </div>
             <dl class="application-form__meta">
                 <div>
+                    <dt>Шаблон анкеты</dt>
+                    <dd>
+                        {{ selected_template.name }}
+                    </dd>
+                </div>
+                <div>
                     <dt>Владелец</dt>
                     <dd>
                         {{ owner.get_full_name|default:'Имя не указано' }}
@@ -60,7 +66,7 @@
             {% if answer_conflict %}
                 <p class="application-form__note">
                     Скопируйте введённые ответы и перенесите их в актуальную анкету.
-                    <a href="{% if original %}{% url 'admin:applications_application_change' original.pk %}{% if restoring %}?restore=1{% endif %}{% else %}{% url 'admin:applications_application_add' %}?festival={{ festival.pk }}&amp;owner={{ owner.pk }}{% endif %}" target="_blank" rel="noopener" class="font-semibold underline">Открыть актуальную анкету в новой вкладке</a>.
+                    <a href="{% if original %}{% url 'admin:applications_application_change' original.pk %}{% if restoring %}?restore=1{% endif %}{% else %}{% url 'admin:applications_application_add' %}?festival={{ festival.pk }}&amp;owner={{ owner.pk }}&amp;template={{ selected_template.pk }}{% endif %}" target="_blank" rel="noopener" class="font-semibold underline">Открыть актуальную анкету в новой вкладке</a>.
                 </p>
                 {% if removed_answers %}
                     <p>Другие введённые ответы:</p>

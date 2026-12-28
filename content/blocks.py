@@ -21,6 +21,7 @@ BLOCK_FIELDS = (
     "image_height",
     "file_id",
     "festival_id",
+    "count_template_id",
 )
 MAX_BLOCK_ID = 2**63 - 1
 
@@ -57,6 +58,9 @@ def serialize_blocks(version):
 def _block_references(block):
     kind = block.get("kind")
     return {
+        "count_template_id": _block_id(block.get("count_template_id"), optional=True)
+        if kind == "festival"
+        else None,
         "file_id": _block_id(block.get("file_id"), optional=kind == "festival")
         if kind in ("image", "file", "table", "festival")
         else None,
@@ -147,8 +151,22 @@ def validate_blocks(value, *, table_cache=None, authorize=None):
                             ]
                         ) from error
                 file_id = asset.pk
+            count_template_id = references["count_template_id"]
             if festival_id is not None:
-                festival_id = Festival.objects.get(pk=festival_id).pk
+                festival = Festival.objects.get(pk=festival_id)
+                templates = list(
+                    festival.application_templates.values_list("pk", flat=True)
+                )
+                if count_template_id is None and len(templates) == 1:
+                    count_template_id = templates[0]
+                elif (
+                    templates or count_template_id is not None
+                ) and count_template_id not in templates:
+                    raise ValidationError(
+                        f"Блок {block_number}. Выберите шаблон для подсчёта анкет этого фестиваля."
+                    )
+            elif count_template_id is not None:
+                raise InvalidBlock
             result.append(
                 dict(
                     kind=kind,
@@ -161,6 +179,7 @@ def validate_blocks(value, *, table_cache=None, authorize=None):
                     image_height=image_height,
                     file_id=file_id,
                     festival_id=festival_id,
+                    count_template_id=count_template_id,
                 )
             )
         return result

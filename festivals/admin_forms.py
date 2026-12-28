@@ -8,7 +8,14 @@ from unfold.forms import BaseDialogForm
 from unfold.widgets import UnfoldAdminSelectWidget
 
 from applications.forms import NativeDateInput
-from applications.schema import export_schema, hiding_state, schema_revision
+from applications.schema import (
+    export_schema,
+    hiding_state,
+    prepare_templates,
+    schema_revision,
+    template_catalog_revision,
+    template_editor_data,
+)
 
 from .models import Festival, OrganizerTeam
 from .services import (
@@ -101,6 +108,8 @@ def timezone_choices(current):
 
 class FestivalForm(forms.ModelForm):
     metadata_revision = forms.CharField(required=False, widget=forms.HiddenInput)
+    templates = forms.JSONField(required=False, widget=forms.HiddenInput)
+    templates_revision = forms.CharField(required=False, widget=forms.HiddenInput)
     schema = forms.JSONField(required=False, widget=forms.HiddenInput)
     schema_revision = forms.CharField(required=False, widget=forms.HiddenInput)
     schema_hiding = forms.JSONField(required=False, widget=forms.HiddenInput)
@@ -140,6 +149,10 @@ class FestivalForm(forms.ModelForm):
         self.fields["timezone"].choices = timezone_choices(self.instance.timezone)
         self.initial.setdefault("timezone", self.instance.timezone)
         self.initial.setdefault("metadata_revision", metadata_revision(self.instance))
+        self.initial.setdefault("templates", template_editor_data(self.instance))
+        self.initial.setdefault(
+            "templates_revision", template_catalog_revision(self.instance)
+        )
         self.initial.setdefault("schema", export_schema(self.instance))
         self.initial.setdefault("schema_revision", schema_revision(self.instance))
         self.initial.setdefault("schema_hiding", hiding_state(self.instance))
@@ -159,7 +172,17 @@ class FestivalForm(forms.ModelForm):
             for name in ("start_date", "end_date"):
                 if name in data and data[name] is None:
                     self.add_error(name, "Заполните дату опубликованного фестиваля.")
-        if data.get("schema") is not None and hasattr(self, "schema_actor"):
+        if data.get("templates") is not None and hasattr(self, "schema_actor"):
+            try:
+                _, self.visible_templates = prepare_templates(
+                    self.instance,
+                    data["templates"],
+                    data.get("templates_revision"),
+                    self.schema_actor,
+                )
+            except ValidationError as error:
+                self.add_error("templates", error)
+        elif data.get("schema") is not None and hasattr(self, "schema_actor"):
             try:
                 _schema_update(
                     self.instance, self.festival_changes(), self.schema_actor
@@ -182,7 +205,12 @@ class FestivalForm(forms.ModelForm):
             changes["_metadata_revision"] = self.cleaned_data.get(
                 "metadata_revision", ""
             )
-        if self.cleaned_data.get("schema") is not None:
+        if self.cleaned_data.get("templates") is not None:
+            changes.update(
+                _templates=self.cleaned_data["templates"],
+                _templates_revision=self.cleaned_data["templates_revision"],
+            )
+        elif self.cleaned_data.get("schema") is not None:
             changes.update(
                 _schema=self.cleaned_data["schema"],
                 _schema_revision=self.cleaned_data.get("schema_revision", ""),
