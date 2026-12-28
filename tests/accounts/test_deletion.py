@@ -220,7 +220,10 @@ def test_deletion_preserves_financial_history_and_cleans_personal_data(
 
     client.force_login(superuser)
     for url, params in (
-        (reverse("admin:applications_application_changelist"), {"export": "all"}),
+        (
+            reverse("admin:applications_application_changelist"),
+            {"export": "all", "festival__id__exact": active.festival_id},
+        ),
         (
             reverse("admin:applications_application_answers"),
             {"festival": active.festival_id, "export": "all"},

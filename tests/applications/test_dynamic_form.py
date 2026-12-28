@@ -109,7 +109,7 @@ def test_other_owner_and_foreign_option_rejected(sample, django_user_model):
         ("text", "Вымышленное имя", "Вымышленное имя"),
         ("textarea", "Строка\nСтрока", "Строка\nСтрока"),
         ("number", "0", "0"),
-        ("date", "2030-02-01", "2030-02-01"),
+        ("day", "2030-02-01", "2030-02-01"),
         ("boolean", "", False),
     ],
 )

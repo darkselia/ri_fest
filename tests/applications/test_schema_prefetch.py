@@ -13,7 +13,6 @@ from applications.models import (
 from applications.schema import export_schema
 from billing.calculator import current_cost, selected_services
 from billing.models import FeeLock
-from festivals.models import Festival
 
 pytestmark = pytest.mark.django_db
 
@@ -27,9 +26,9 @@ def test_schema_loads_missing_children_for_partially_prefetched_fields(
             festival=festival, field_type="service", label=f"Услуга {index}"
         )
         ServiceOption.objects.create(field=field, label="Вариант", price="100")
-    festival = Festival.objects.prefetch_related("form_fields").get(pk=festival.pk)
+    template = festival.application_templates.prefetch_related("form_fields").first()
     with django_assert_num_queries(3):
-        rows = export_schema(festival)
+        rows = export_schema(festival, template=template)
     assert sum(len(row["services"]) for row in rows) == 5
 
 
@@ -65,8 +64,8 @@ def test_partial_fee_prefetch_loads_fields_and_periods_in_batches(
             application=app, field=field, amount="50", locked_at=timezone.now()
         )
     app = (
-        Application.objects.select_related("festival")
-        .prefetch_related("fee_locks", "festival__form_fields")
+        Application.objects.select_related("festival", "template")
+        .prefetch_related("fee_locks", "template__form_fields")
         .get(pk=app.pk)
     )
     with django_assert_num_queries(3):

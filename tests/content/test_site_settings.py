@@ -11,6 +11,45 @@ from content.models import ContentFile, Page, PageVersion, SiteLink, SiteSetting
 
 
 @pytest.mark.django_db
+def test_public_branding_without_festival_seed(client):
+    site = SiteSettings.objects.get(pk=1)
+    assert site.name == "Название сайта"
+    assert site.title == "Добро пожаловать"
+    assert site.logo_id is None
+    home = client.get(reverse("home"))
+    assert site.name in home.text
+    assert site.title in home.text
+    assert 'class="site-logo" src="/static/img/spark.svg"' in home.text
+    for route in ("privacy_policy", "privacy_consent"):
+        document = client.get(reverse(route))
+        assert site.default_privacy_operator in document.text
+        assert site.default_privacy_contact in document.text
+
+
+@pytest.mark.django_db
+def test_default_privacy_contact_is_prefilled_without_being_saved():
+    site = SiteSettings.objects.get(pk=1)
+    form = SiteSettingsForm(instance=site)
+    default_contact = form["privacy_contact"].value()
+    default_operator = form["privacy_operator"].value()
+    assert default_operator == "организаторы сайта «Название сайта»"
+    assert (
+        default_contact
+        == "По вопросам обработки персональных данных обращайтесь к организаторам сайта «Название сайта»."
+    )
+
+    data = {
+        field: form[field].value() for field in ("name", "title", "settings_revision")
+    }
+    data["privacy_contact"] = default_contact
+    data["privacy_operator"] = default_operator
+    submitted = SiteSettingsForm(data, instance=site)
+    assert submitted.is_valid(), submitted.errors
+    saved = submitted.save()
+    assert saved.privacy_contact == saved.privacy_operator == ""
+
+
+@pytest.mark.django_db
 def test_site_context_only_queries_for_public_page_and_page_preview(
     django_assert_num_queries,
 ):
@@ -40,6 +79,9 @@ def test_link_is_deleted_when_settings_are_saved(client, admin_user):
     footer = list(SiteLink.objects.filter(placement="footer"))
     data = {
         "name": "Сохранено",
+        "title": "Титул сайта",
+        "privacy_operator": "Тестовый оператор, тестовый адрес",
+        "privacy_contact": "privacy@example.invalid",
         "settings_revision": client.get(
             reverse("admin:content_sitesettings_change", args=[1])
         )
@@ -71,7 +113,15 @@ def test_link_is_deleted_when_settings_are_saved(client, admin_user):
     response = client.post(reverse("admin:content_sitesettings_change", args=[1]), data)
     assert response.status_code == 302
     assert not SiteLink.objects.filter(pk=link.pk).exists()
-    assert SiteSettings.objects.get(pk=1).name == "Сохранено"
+    site.refresh_from_db()
+    assert site.name == "Сохранено"
+    assert site.title == "Титул сайта"
+    assert site.privacy_operator == data["privacy_operator"]
+    assert site.privacy_contact == data["privacy_contact"]
+    for route in ("privacy_policy", "privacy_consent"):
+        page = client.get(reverse(route))
+        assert site.privacy_operator in page.text
+        assert f'href="mailto:{site.privacy_contact}"' in page.text
 
 
 @pytest.mark.django_db
@@ -209,7 +259,9 @@ def test_site_image_is_only_current_asset(client, settings, tmp_path):
     )
     assert client.post(reverse("site_image", args=["logo"])).status_code == 405
     assert client.get(reverse("site_image", args=["other"])).status_code == 404
-    form = SiteSettingsForm(data={"name": "Тест", "logo": document.pk})
+    form = SiteSettingsForm(
+        data={"name": "Тест", "title": "Титул", "logo": document.pk}
+    )
     assert not form.is_valid()
 
 
@@ -285,6 +337,7 @@ def test_settings_editor_without_file_permission_cannot_select_files(
     data.update(
         {
             "name": "Разрешённое изменение",
+            "title": "Титул сайта",
             "logo": image.pk,
             "header_links-TOTAL_FORMS": index + 1,
             f"header_links-{index}-title": "Ссылка",
@@ -311,6 +364,7 @@ def test_settings_save_both_link_groups(client, admin_user):
     existing = list(SiteLink.objects.filter(placement="footer"))
     data = {
         "name": "Новое имя",
+        "title": "Титул сайта",
         "settings_revision": client.get(
             reverse("admin:content_sitesettings_change", args=[1])
         )

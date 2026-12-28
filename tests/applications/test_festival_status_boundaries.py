@@ -64,7 +64,11 @@ def test_festival_status_is_consistent_at_calendar_boundaries(
         page=page, state="published", title="Фестиваль"
     )
     PageBlock.objects.create(
-        version=version, position=0, kind="festival", festival=festival
+        version=version,
+        position=0,
+        kind="festival",
+        festival=festival,
+        count_template=field.template,
     )
     day = (
         festival.start_date

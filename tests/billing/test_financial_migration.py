@@ -14,8 +14,10 @@ def test_legacy_archive_reconstructed_from_available_data():
     previous = [
         node
         for node in latest
-        if node[0] not in ("applications", "festivals", "accounts", "notifications")
+        if node[0]
+        not in ("applications", "festivals", "accounts", "notifications", "content")
     ] + [
+        ("content", "0013_site_branding"),
         ("applications", "0015_financial_snapshot"),
         ("festivals", "0007_remove_festival_theme"),
         ("accounts", "0005_user_hide_archived_festivals"),

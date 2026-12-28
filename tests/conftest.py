@@ -14,6 +14,26 @@ def pytest_collection_modifyitems(items):
 
 
 @pytest.fixture(autouse=True)
+def allow_unrelated_vk_rollback(request, monkeypatch):
+    historical_tests = {
+        ("applications", "test_date_fee_migration.py"),
+        ("applications", "test_service_migration.py"),
+        ("billing", "test_financial_migration.py"),
+        ("festivals", "test_migrations.py"),
+        ("festivals", "test_team_migration.py"),
+    }
+    if (request.path.parent.name, request.path.name) not in historical_tests:
+        return
+    for module in (
+        "accounts.migrations.0009_remove_vk_notification_switch",
+        "notifications.migrations.0009_vk_subscriptions_control_delivery",
+    ):
+        for operation in import_module(module).Migration.operations:
+            if isinstance(operation, RunPython) and not operation.reversible:
+                monkeypatch.setattr(operation, "reverse_code", RunPython.noop)
+
+
+@pytest.fixture(autouse=True)
 def restore_postgres_organizer_teams(request):
     if not request.node.get_closest_marker("postgres"):
         return

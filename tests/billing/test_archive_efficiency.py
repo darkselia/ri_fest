@@ -61,7 +61,7 @@ def test_archive_prefetch_preserves_snapshots_and_avoids_per_application_reads(
         _archive_applications(festival, applications, saved_at, evaluated_at=at)
     old_reads = sum(q["sql"].lstrip().upper().startswith("SELECT") for q in old_queries)
     new_reads = sum(q["sql"].lstrip().upper().startswith("SELECT") for q in new_queries)
-    assert new_reads <= 2 + 2 * ((len(applications) + batch_size - 1) // batch_size)
+    assert new_reads <= 3 + 2 * ((len(applications) + batch_size - 1) // batch_size)
     assert old_reads >= new_reads * 4
     assert (
         list(

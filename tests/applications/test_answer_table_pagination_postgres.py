@@ -28,6 +28,7 @@ def test_database_pagination_preserves_rows_and_width_on_postgres(
             Application(
                 owner=owner,
                 festival=festival,
+                template=field.template,
                 status="active",
                 paid_amount="88888888.88" if index == 0 else "0",
             )
@@ -66,7 +67,9 @@ def test_batched_xlsx_exports_include_all_rows_on_postgres(
     owner, _, festival, field, _, _ = cabinet
     apps = Application.objects.bulk_create(
         [
-            Application(owner=owner, festival=festival, status="active")
+            Application(
+                owner=owner, festival=festival, template=field.template, status="active"
+            )
             for _ in range(205)
         ]
     )

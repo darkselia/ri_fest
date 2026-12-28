@@ -80,12 +80,21 @@ def test_register_then_login(client, name):
         response = client.post(
             attempt_url("register", attempt), {"email": "new@example.org"}
         )
+        assert response.status_code == 200
+        assert "privacy_consent" in response.context["form"].errors
+        assert not User.objects.exists()
+        response = client.post(
+            attempt_url("register", attempt),
+            {"email": "new@example.org", "privacy_consent": "on"},
+        )
     assert response.url == reverse("accounts:home")
     user = User.objects.get(email="new@example.org")
     get_name.assert_called_once_with(456)
     assert (user.first_name, user.last_name) == name
     assert not user.has_usable_password()
     assert user.email_verified_at is None
+    assert user.privacy_consent_at is not None
+    assert user.privacy_consent_version == "2"
     assert VKIdentity.objects.get(user=user).vk_user_id == 456
     client.logout()
     client.post(reverse("accounts:vk_start"))

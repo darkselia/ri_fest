@@ -107,6 +107,7 @@ def test_concurrent_signup_is_one_account_and_one_form_error(
                     "email": email,
                     "password1": "Synthetic-account-42!xy",
                     "password2": "Synthetic-account-42!xy",
+                    "privacy_consent": "on",
                 },
             )
             if response.status_code == 200:
@@ -187,6 +188,7 @@ def test_smtp_delivery_activation_and_reset_through_mailpit(client, settings, re
             "email": email,
             "password1": "Synthetic-account-42!xy",
             "password2": "Synthetic-account-42!xy",
+            "privacy_consent": "on",
         },
     )
     assert response.url == reverse(
@@ -197,7 +199,7 @@ def test_smtp_delivery_activation_and_reset_through_mailpit(client, settings, re
         assert client.post(reverse("accounts:activation_resend")).url == reverse(
             "accounts:profile"
         )
-    message = delivered_message("Подтверждение email — РИ-фест")
+    message = delivered_message("Подтверждение email — Название сайта")
     activation_url = re.search(r"https?://\S+", message["Text"])[0]
     confirmation = client.post(activation_url)
     if required:
@@ -213,7 +215,7 @@ def test_smtp_delivery_activation_and_reset_through_mailpit(client, settings, re
         client.post(reverse("accounts:password_reset"), {"email": email}).status_code
         == 302
     )
-    message = delivered_message("Восстановление пароля — РИ-фест")
+    message = delivered_message("Восстановление пароля — Название сайта")
     reset_url = re.search(r"https?://\S+", message["Text"])[0]
     response = client.get(reset_url, follow=True)
     assert response.context["validlink"]
@@ -235,9 +237,9 @@ def test_smtp_delivery_activation_and_reset_through_mailpit(client, settings, re
     ).url == reverse("accounts:profile")
     email = new_email
     subject = (
-        "Подтверждение нового email — РИ-фест"
+        "Подтверждение нового email — Название сайта"
         if required
-        else "Подтверждение email — РИ-фест"
+        else "Подтверждение email — Название сайта"
     )
     message = delivered_message(subject)
     change_url = re.search(r"https?://\S+", message["Text"])[0]

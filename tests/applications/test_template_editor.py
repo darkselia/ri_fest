@@ -121,8 +121,8 @@ def test_whole_festival_creation_with_services_and_same_page_preview(client, act
     add = reverse("admin:festivals_festival_add")
     response = client.get(add)
     assert response.status_code == 200
-    assert "Шаблон анкеты" in response.text and 'name="schema"' in response.text
-    assert response.text.count('name="schema"') == 1
+    assert "Добавить шаблон" in response.text and 'name="templates"' in response.text
+    assert response.text.count('name="templates"') == 1
     row = element(
         "service",
         "Проживание",
@@ -468,9 +468,15 @@ def test_selection_protection_and_database_constraints(festival, actor):
     )
     other = Festival.objects.create(name="Другой")
     app.festival = other
-    app.save()
     with pytest.raises(ValidationError):
-        ApplicationServiceSelection(application=app, option=option).full_clean()
+        app.save()
+    app.refresh_from_db()
+    another_template = festival.application_templates.create(name="Другая анкета")
+    another_app = Application.objects.create(
+        festival=festival, template=another_template, owner=actor
+    )
+    with pytest.raises(ValidationError):
+        ApplicationServiceSelection(application=another_app, option=option).full_clean()
 
 
 @pytest.mark.parametrize(

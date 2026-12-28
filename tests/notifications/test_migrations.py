@@ -7,6 +7,8 @@ from django.db.migrations.executor import MigrationExecutor
 
 
 def migrate_empty_test_database_to_legacy(executor, previous):
+    executor.migrate([("accounts", "0009_remove_vk_notification_switch")])
+    executor = MigrationExecutor(connection)
     rollback_plan = executor.migration_plan(previous)
     with pytest.raises(IrreversibleError):
         executor.migrate([("accounts", "0008_vkidentity_notifications")])

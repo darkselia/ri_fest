@@ -3,6 +3,7 @@ from django.contrib import admin
 from django.contrib.auth.models import Group
 from django.test import RequestFactory
 from django.urls import reverse
+from django.utils import timezone
 
 pytestmark = pytest.mark.django_db
 
@@ -87,6 +88,40 @@ def test_admin_rejects_duplicate_email_without_server_error(
     assert response.context["adminform"].form.errors
     organizer.refresh_from_db()
     assert organizer.email == "organizer@example.invalid"
+
+
+def test_privacy_consent_is_read_only_in_user_admin(client, superuser, member):
+    client.force_login(superuser)
+    url = reverse("admin:accounts_user_change", args=[member.pk])
+    assert "Не зафиксировано" in client.get(url).text
+
+    consent_at = timezone.now()
+    member.privacy_consent_at = consent_at
+    member.privacy_consent_version = "test-version"
+    member.save(update_fields=["privacy_consent_at", "privacy_consent_version"])
+    page = client.get(url)
+    assert "Принято" in page.text
+    assert "test-version" in page.text
+    consent_fields = {
+        "privacy_consent_status",
+        "privacy_consent_at",
+        "privacy_consent_version",
+    }
+    assert consent_fields.isdisjoint(page.context["adminform"].form.fields)
+
+    response = client.post(
+        url,
+        {
+            "email": member.email,
+            "is_active": "on",
+            "privacy_consent_at": "2000-01-01",
+            "privacy_consent_version": "changed",
+        },
+    )
+    assert response.status_code == 302
+    member.refresh_from_db()
+    assert member.privacy_consent_at == consent_at
+    assert member.privacy_consent_version == "test-version"
 
 
 def test_organizer_enters_admin_without_account_management(client, organizer):

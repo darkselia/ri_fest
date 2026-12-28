@@ -3,6 +3,8 @@ from django.core import mail
 from django.test import Client
 from django.urls import reverse
 
+from content.models import SiteLink, SiteSettings
+
 pytestmark = pytest.mark.django_db
 OLD_PASSWORD = "synthetic-account-password-42"
 NEW_PASSWORD = "Changed-synthetic-password-73!"
@@ -252,6 +254,12 @@ def test_account_sections_share_shell_navigation_and_community_links(
     client, request, fixture_name
 ):
     user = request.getfixturevalue(fixture_name)
+    SiteLink.objects.create(
+        settings=SiteSettings.objects.get(pk=1),
+        placement="footer",
+        title="Группа ВКонтакте",
+        url="https://example.invalid/community",
+    )
     client.force_login(user)
     for route, tab in (
         ("home", "applications"),
@@ -277,9 +285,7 @@ def test_account_sections_share_shell_navigation_and_community_links(
         assert f'<form method="post" action="{reverse("accounts:logout")}">' in (
             response.text
         )
-        for url, label in (
-            ("https://vk.ru/ri.fest", "Группа ВКонтакте"),
-            ("https://t.me/+J_oZLtGqPu81OTE6", "Telegram-чат участников"),
-            ("https://vk.me/join/AZQ1d9T6Byfbg2LPehxencDr", "VK-чат участников"),
-        ):
-            assert f'<a href="{url}">{label}</a>' in response.text
+        assert (
+            '<a href="https://example.invalid/community">Группа ВКонтакте</a>'
+            in response.text
+        )

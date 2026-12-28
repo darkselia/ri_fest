@@ -33,6 +33,7 @@ def test_paginated_answer_table_matches_full_results(cabinet):
             Application(
                 owner=owner if index % 2 else other,
                 festival=festival,
+                template=field.template,
                 status=("withdrawn" if index % 5 == 0 else "active"),
                 paid_amount="5000" if index % 2 else "0",
             )
@@ -115,6 +116,7 @@ def assert_complex_pagination_matches_archived_snapshots(cabinet):
             Application(
                 owner=owner if index % 2 else other,
                 festival=festival,
+                template=field.template,
                 status="archived",
                 paid_amount=index * 10,
                 financial_snapshot_current=index % 2 == 0,

@@ -201,7 +201,14 @@ def test_pagination_empty_and_festival_selection(client, cabinet):
     response = client.get(reverse("applications:new"))
     assert response.context["festival"].pk == festival.pk
     Application.objects.bulk_create(
-        [Application(owner=owner, festival=festival) for _ in range(21)]
+        [
+            Application(
+                owner=owner,
+                festival=festival,
+                template=festival.application_templates.first(),
+            )
+            for _ in range(21)
+        ]
     )
     response = client.get(reverse("accounts:home"), {"page": 2})
     assert len(response.context["cards"]) == 1

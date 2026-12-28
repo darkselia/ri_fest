@@ -67,6 +67,7 @@ def test_vk_recipient_error_does_not_unlink_profile():
         title="Изменение анкеты",
         subtitle="Данные анкеты изменились.",
         festival="Тестовый фестиваль",
+        template="Заявка участника",
         participant="Тестовый пользователь",
         changed_fields="Комментарий",
         event_date="22.12.2026, 22:00",

@@ -579,7 +579,12 @@ def test_festival_card_displays_only_active_count_and_hides_drafts(
     assert "Активных анкет: 1" in client.get(url).content.decode()
     Application.objects.bulk_create(
         [
-            Application(owner=organizer, festival=festival, status="archived")
+            Application(
+                owner=organizer,
+                festival=festival,
+                template=festival.application_templates.first(),
+                status="archived",
+            )
             for _ in range(count)
         ]
     )
@@ -618,7 +623,11 @@ def test_festival_card_uses_effective_archive_and_preserves_other_blocks(
     page = Page.objects.create(slug="card-check", published_slug="card-check")
     version = PageVersion.objects.create(page=page, state="published", title="Страница")
     block = PageBlock.objects.create(
-        version=version, position=0, kind="festival", festival=festival
+        version=version,
+        position=0,
+        kind="festival",
+        festival=festival,
+        count_template=festival.application_templates.get(),
     )
     PageBlock.objects.create(
         version=version, position=1, kind="text", text="<p>Другое содержимое</p>"

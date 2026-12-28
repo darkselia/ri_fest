@@ -10,7 +10,14 @@ def settings_payload(client):
     response = client.get(reverse("admin:content_sitesettings_change", args=[1]))
     form = response.context["adminform"].form
     data = {"name": form["name"].value(), "_save": "1"}
-    for name in ("logo", "favicon", "settings_revision"):
+    for name in (
+        "title",
+        "privacy_operator",
+        "privacy_contact",
+        "logo",
+        "favicon",
+        "settings_revision",
+    ):
         if name in form.fields:
             data[name] = form[name].value() or ""
     for inline in response.context["inline_admin_formsets"]:

@@ -6,6 +6,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.urls import reverse
 
+from content.blocks import serialize_blocks
 from content.email import site_email_context
 from content.models import (
     ContentFile,
@@ -95,6 +96,8 @@ def test_existing_settings_require_explicit_overwrite(
     prompt.assert_called_once()
     site.refresh_from_db()
     assert site.name == "РИ-фест" and site.logo_id and site.favicon_id is None
+    assert site.title == "Сибирский фестиваль ролевых игр"
+    assert site.privacy_operator == "организаторы РИ-феста"
     assert site.links.filter(placement="header", page__isnull=False).exists()
     assert site.links.filter(placement="footer", page__isnull=False).exists()
     assert site.links.filter(visible=False).count() == 0
@@ -112,6 +115,35 @@ def test_missing_settings_initialize_without_question(settings, tmp_path, monkey
     run_seed(apply=True)
     prompt.assert_not_called()
     assert SiteSettings.objects.get(pk=1).logo_id
+
+
+def test_seed_publishes_new_pages_and_preserves_existing_page(
+    settings, tmp_path, monkeypatch, client
+):
+    settings.MEDIA_ROOT = tmp_path
+    monkeypatch.setattr("builtins.input", Mock(return_value="перезаписать"))
+    existing = Page.objects.create(slug="rules")
+    PageVersion.objects.create(
+        page=existing, state=PageVersion.State.DRAFT, title="Мои правила"
+    )
+
+    run_seed(apply=True)
+
+    assert existing.versions.get().title == "Мои правила"
+    assert existing.versions.get().state == PageVersion.State.DRAFT
+    for page in Page.objects.exclude(pk=existing.pk):
+        draft = page.versions.get(state=PageVersion.State.DRAFT)
+        published = page.versions.get(state=PageVersion.State.PUBLISHED)
+        assert (published.title, published.login_required) == (
+            draft.title,
+            draft.login_required,
+        )
+        assert serialize_blocks(published) == serialize_blocks(draft)
+        if not page.is_home:
+            assert page.published_slug == page.slug
+    about = Page.objects.get(slug="about-festival")
+    assert client.get(reverse("content_page", args=[about.slug])).status_code == 200
+    assert Festival.objects.get().status == Festival.Status.DRAFT
 
 
 def test_seed_uses_webp_logo_and_static_favicon(
@@ -133,7 +165,7 @@ def test_seed_uses_webp_logo_and_static_favicon(
     )
     assert context["logo_url"] == "https://example.invalid" + path
     assert context["icon_url"] == context["logo_url"]
-    assert 'href="/static/img/favicon.svg"' in client.get(reverse("home")).text
+    assert 'href="/static/img/spark.svg"' in client.get(reverse("home")).text
     assert client.get(reverse("site_image", args=["favicon"])).status_code == 404
     names = set(
         PageBlock.objects.filter(file__isnull=False).values_list(

@@ -13,8 +13,16 @@ def test_unification_and_simplification_preserve_records_and_selections():
         target
         for target in latest
         if target[0]
-        not in ("applications", "billing", "festivals", "accounts", "notifications")
+        not in (
+            "applications",
+            "billing",
+            "festivals",
+            "accounts",
+            "notifications",
+            "content",
+        )
     ] + [
+        ("content", "0013_site_branding"),
         ("billing", "0001_initial"),
         ("applications", "0005_service_fields"),
         ("festivals", "0007_remove_festival_theme"),

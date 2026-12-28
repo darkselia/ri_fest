@@ -112,7 +112,18 @@ def test_draft_allows_incomplete_choice_and_has_stable_keys(festival, actor):
 
 
 @pytest.mark.parametrize(
-    "field_type", ["text", "textarea", "number", "date", "boolean", "single", "multi"]
+    "field_type",
+    [
+        "text",
+        "textarea",
+        "number",
+        "day",
+        "time",
+        "datetime",
+        "boolean",
+        "single",
+        "multi",
+    ],
 )
 def test_all_supported_types_can_be_ready(festival, actor, field_type):
     field = question(festival, actor, field_type=field_type)
@@ -135,7 +146,7 @@ def test_empty_and_inactive_schemas_cannot_publish_and_are_independent(festival,
         start_date=festival.start_date,
         end_date=festival.end_date,
     )
-    with pytest.raises(ValidationError, match="активный вопрос"):
+    with pytest.raises(ValidationError, match="видимый шаблон"):
         publish_festival(festival.pk, actor=actor)
     field = question(festival, actor, is_active=False)
     with pytest.raises(ValidationError):
@@ -385,7 +396,7 @@ def test_admin_preparation_links_and_question_with_inline_options(
     response = client.get(
         reverse("admin:festivals_festival_change", args=[festival.pk])
     )
-    assert "Шаблон анкеты" in response.text and 'id="schema-editor"' in response.text
+    assert "Добавить шаблон" in response.text and "data-schema-editor" in response.text
     row = {
         "field_type": "single",
         "label": "Выбор",

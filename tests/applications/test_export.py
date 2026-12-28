@@ -320,7 +320,9 @@ def test_streamed_export_rows_match_full_results_across_batches(cabinet):
     owner, _, festival, field, _, _ = cabinet
     apps = Application.objects.bulk_create(
         [
-            Application(owner=owner, festival=festival, status="active")
+            Application(
+                owner=owner, festival=festival, template=field.template, status="active"
+            )
             for _ in range(205)
         ]
     )
@@ -425,7 +427,7 @@ def test_archive_export_and_fee_filter_use_snapshot(client, cabinet, django_user
     ]
 
 
-def test_registry_export_multiple_festivals(client, cabinet, django_user_model):
+def test_registry_export_only_selected_template(client, cabinet, django_user_model):
     owner, _, festival, field, _, _ = cabinet
     staff = django_user_model.objects.create_superuser(
         "multi-export@example.invalid", "password"
@@ -449,11 +451,16 @@ def test_registry_export_multiple_festivals(client, cabinet, django_user_model):
     client.force_login(staff)
     ws = sheet(
         client.get(
-            reverse("admin:applications_application_changelist"), {"export": "all"}
+            reverse("admin:applications_application_changelist"),
+            {
+                "export": "all",
+                "festival__id__exact": festival.pk,
+                "application_template": field.template_id,
+            },
         )
     )
     headers = [cell.value for cell in ws[1]]
-    assert ws.max_row == 3
+    assert ws.max_row == 2
     assert headers == [
         "Фестиваль",
         "Владелец",
@@ -468,7 +475,7 @@ def test_registry_export_multiple_festivals(client, cabinet, django_user_model):
     ]
     assert not any("(#" in header for header in headers)
     assert "Первый" not in [cell.value for cell in ws[2]]
-    assert "Второй" not in [cell.value for cell in ws[3]]
+    assert other.name not in [cell.value for cell in ws[2]]
 
 
 def test_export_query_count_does_not_grow_per_application(

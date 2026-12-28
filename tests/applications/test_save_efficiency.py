@@ -24,7 +24,11 @@ def test_many_answers_preserve_hidden_data_and_emit_only_actual_changes(
     app = Application.objects.create(owner=owner, festival=festival, status="active")
     questions = [
         FormField(
-            festival=festival, field_type="text", label=f"Вопрос {i}", order=i + 10
+            festival=festival,
+            template=first.template,
+            field_type="text",
+            label=f"Вопрос {i}",
+            order=i + 10,
         )
         for i in range(55)
     ]

@@ -25,16 +25,16 @@ from festivals.services import save_festival
 pytestmark = pytest.mark.django_db
 
 
-def test_public_dates_use_local_format_and_validate_calendar(cabinet):
+def test_public_dates_use_native_input_and_validate_calendar(cabinet):
     _, _, festival, _, _, option = cabinet
     field = FormField.objects.create(
-        festival=festival, label="Дата рождения", field_type="date"
+        festival=festival, label="Дата рождения", field_type="day"
     )
     option.service_date = date(2030, 1, 28)
     option.save()
     rows = export_schema(festival)
     form = TemplatePreviewForm(rows, answers={field.pk: "2028-02-29"}, preview=False)
-    assert 'value="29.02.2028"' in str(form[f"field_{field.pk}"])
+    assert 'value="2028-02-29"' in str(form[f"field_{field.pk}"])
     assert "28.01.2030" in str(form)
     form = TemplatePreviewForm(
         rows,

@@ -119,6 +119,7 @@ def test_organizer_restores_withdrawn_application(cabinet):
 
 
 def test_repeated_submission_and_delete(cabinet, monkeypatch, settings):
+    from accounts.models import VKIdentity
     from applications.models import Application
     from applications.services import delete_application
     from notifications import channels
@@ -137,6 +138,7 @@ def test_repeated_submission_and_delete(cabinet, monkeypatch, settings):
         "recipient@example.invalid", "password", is_staff=True
     )
     recipient.groups.add(festival.team.group)
+    VKIdentity.objects.create(user=recipient, vk_user_id=123456)
     NotificationSubscription.objects.create(
         user=recipient,
         team=festival.team,

@@ -14,8 +14,16 @@ def test_fee_end_dates_preserve_prices_ids_and_round_trip():
         target
         for target in latest
         if target[0]
-        not in ("applications", "billing", "festivals", "accounts", "notifications")
+        not in (
+            "applications",
+            "billing",
+            "festivals",
+            "accounts",
+            "notifications",
+            "content",
+        )
     ] + [
+        ("content", "0013_site_branding"),
         ("billing", "0001_initial"),
         ("applications", "0012_date_fees"),
         ("festivals", "0007_remove_festival_theme"),

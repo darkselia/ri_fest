@@ -16,13 +16,19 @@ from redis.exceptions import ConnectionError
 
 from accounts.models import User
 from accounts.services import PENDING_SESSION_KEY, verification_token
+from content.models import SiteLink
 
 pytestmark = pytest.mark.django_db
 PASSWORD = "Synthetic-account-42!xy"
 
 
 def signup_data(email="new@example.invalid"):
-    return {"email": email, "password1": PASSWORD, "password2": PASSWORD}
+    return {
+        "email": email,
+        "password1": PASSWORD,
+        "password2": PASSWORD,
+        "privacy_consent": "on",
+    }
 
 
 def email_url(message):
@@ -72,6 +78,8 @@ def test_signup_normalizes_email_sends_link_after_commit_and_has_no_privileges(
     assert not user.is_active
     assert user.email_verification_pending
     assert user.email_verified_at is None
+    assert user.privacy_consent_at is not None
+    assert user.privacy_consent_version == "2"
     assert not user.is_staff and not user.is_superuser
     assert not user.groups.exists() and not user.user_permissions.exists()
     assert "_auth_user_id" not in client.session
@@ -117,6 +125,37 @@ def test_duplicate_case_variant_is_form_error(signup, member):
     assert "email" in response.context["form"].errors
     assert User.objects.count() == 1
     assert not mail.outbox
+
+
+def test_registration_requires_explicit_consent(signup, member):
+    data = signup_data()
+    del data["privacy_consent"]
+    response = signup(data)
+    assert response.status_code == 200
+    assert "privacy_consent" in response.context["form"].errors
+    assert not User.objects.filter(email=data["email"]).exists()
+    assert not mail.outbox
+    member.refresh_from_db()
+    assert member.privacy_consent_at is None
+    assert not member.privacy_consent_version
+
+
+def test_legal_documents_and_footer_link_are_public(client):
+    SiteLink.objects.filter(placement="footer").update(visible=False)
+    policy = reverse("privacy_policy")
+    consent = reverse("privacy_consent")
+    registration = client.get(reverse("accounts:register"))
+    assert f'href="{policy}"' in registration.text
+    assert f'href="{consent}"' in registration.text
+    assert not registration.context["form"]["privacy_consent"].value()
+    for url in (policy, consent):
+        document = client.get(url)
+        assert document.status_code == 200
+        assert 'href="https://vk.ru/ri.fest"' not in document.text
+        assert (
+            "По вопросам обработки персональных данных обращайтесь к организаторам сайта «Название сайта»."
+            in document.text
+        )
 
 
 @pytest.mark.parametrize("required", [False, True])
@@ -455,11 +494,11 @@ def test_new_password_rules_follow_confirmation_field(client, member):
 
 
 def test_favicon_is_connected_to_public_and_admin_pages(client, superuser):
-    assert "/static/img/favicon.svg" in client.get(reverse("accounts:login")).text
+    assert "/static/img/spark.svg" in client.get(reverse("accounts:login")).text
     client.force_login(superuser)
     response = client.get(reverse("admin:index"))
     assert response.status_code == 200
-    assert "/static/img/favicon.svg" in response.text
+    assert "/static/img/spark.svg" in response.text
 
 
 @pytest.mark.parametrize("fixture_name", ["member", "organizer", "superuser"])
