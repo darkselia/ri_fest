@@ -31,6 +31,30 @@
     color: var(--color-muted);
 }
 
+.document__toc ol:has(> .document__toc-group),
+.document__toc-group ol {
+    counter-reset: guide-section;
+}
+
+.document__toc-group,
+.document__toc-group li {
+    counter-increment: guide-section;
+}
+
+.document__toc-group::marker,
+.document__toc-group li::marker {
+    content: counters(guide-section, ".") ". ";
+}
+
+.document__toc-group + .document__toc-group {
+    margin-top: 12px;
+}
+
+.document__toc-group ol {
+    margin-top: 2px;
+    padding-left: 28px;
+}
+
 .document__toc a {
     display: block;
     padding-block: 5px;
@@ -64,9 +88,13 @@
     font-size: clamp(22px, 2vw, 28px);
 }
 
+.document section,
+.document h3[id] {
+    scroll-margin-top: 24px;
+}
+
 .document section {
     margin-top: 36px;
-    scroll-margin-top: 24px;
 }
 
 .document section + section {
