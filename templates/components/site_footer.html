@@ -1,3 +1,4 @@
+{% load static %}
 <footer class="site-footer">
     <div class="site-footer__inner container">
         <div class="site-footer__identity">
@@ -5,7 +6,15 @@
             {% include "components/site_logo.html" %}{{ content_site_name|default:"Название сайта" }}<span class="site-footer__accent" aria-hidden="true">.</span></a>
             <p class="site-footer__description{% if site_settings.logo_id %} site-footer__description--with-logo{% endif %}">
                 <a href="{% url 'guide' %}">Как пользоваться сайтом</a><br>
-                <a href="{% url 'privacy_policy' %}">Политика обработки персональных данных</a>
+                <a href="{% url 'privacy_policy' %}">Политика обработки персональных данных</a><br>
+                <a class="site-footer__developer-link" href="https://github.com/darkselia">
+                    <img class="site-footer__developer-icon"
+                         src="{% static 'site/github-mark.svg' %}"
+                         width="16"
+                         height="16"
+                         alt="">
+                    Разработчик сайта
+                </a>
             </p>
         </div>
         <nav class="site-footer__links" aria-label="Ссылки футера">

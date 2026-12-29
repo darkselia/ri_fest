@@ -275,6 +275,20 @@ h2 {
     margin-left: 44px;
 }
 
+.site-footer__developer-link {
+    gap: 6px;
+}
+
+.site-footer__developer-icon {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+}
+
+:root.dark .site-footer__developer-icon {
+    filter: invert(1);
+}
+
 .site-footer a {
     display: inline-flex;
     align-items: center;
