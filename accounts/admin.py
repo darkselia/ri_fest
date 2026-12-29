@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils.decorators import method_decorator
+from django.utils.html import format_html, format_html_join
 from django.utils.text import capfirst
 from django.views.decorators.debug import sensitive_post_parameters
 from unfold.admin import ModelAdmin
@@ -106,7 +107,32 @@ class GroupAdmin(DjangoGroupAdmin, ModelAdmin):
     form = OrganizerGroupForm
     change_form_template = "admin/accounts/group_change_form.html"
 
-    fields = ("name", "permissions")
+    readonly_fields = ("members",)
+
+    def get_fields(self, request, obj=None):
+        return ("name", "members", "permissions") if obj else ("name", "permissions")
+
+    @admin.display(description="Участники группы")
+    def members(self, obj):
+        members = obj.user_set.order_by("email").only(
+            "email", "first_name", "last_name"
+        )
+        links = format_html_join(
+            "",
+            '<li><a class="underline" href="{}">{}</a></li>',
+            (
+                (
+                    reverse("admin:accounts_user_change", args=[member.pk]),
+                    f"{member.get_full_name()} ({member.email})"
+                    if member.get_full_name()
+                    else member.email,
+                )
+                for member in members
+            ),
+        )
+        if not links:
+            return "В группе пока нет участников."
+        return format_html('<ul class="space-y-1 break-all">{}</ul>', links)
 
     def has_module_permission(self, request):
         return request.user.is_superuser
