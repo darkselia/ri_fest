@@ -166,6 +166,8 @@ def test_inline_upload_checks_permissions_formats_and_csrf(
         ("table.xlsx", b"not an xlsx"),
         ("payload.xyz", b"unknown"),
         ("drawing.svg", b"<svg></svg>"),
+        ("drawing.svg", b'<svg xmlns="http://www.w3.org/2000/svg">'),
+        ("drawing.svg", b'<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>'),
         ("image.gif", b"not a gif"),
     ],
 )
@@ -179,6 +181,7 @@ def test_rejects_executables_and_invalid_preview_formats(name, data):
     ("name", "data"),
     [
         ("image.gif", b"GIF89a"),
+        ("drawing.svg", b'<svg xmlns="http://www.w3.org/2000/svg"/>'),
         ("video.mp4", b"video"),
         ("audio.mp3", b"audio"),
         ("document.pdf", b"document"),

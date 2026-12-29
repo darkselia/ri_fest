@@ -16,7 +16,7 @@ from festivals.models import Festival
 from festivals.services import get_effective_status
 
 from .blocks import HTML_CLEANER
-from .formats import IMAGE_EXTENSIONS, IMAGE_MIME_TYPES
+from .formats import IMAGE_EXTENSIONS, IMAGE_MIME_TYPES, image_content_security_policy
 from .models import ContentTableSheet, PageBlock, PageVersion, SiteSettings
 from .table_cache import TABLE_RENDER_VERSION, ensure_table_sheets
 from .tables import read_table_cached
@@ -284,7 +284,9 @@ def _file_response(asset, *, inline):
     except FileNotFoundError:
         raise Http404 from None
     response["X-Content-Type-Options"] = "nosniff"
-    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    response["Content-Security-Policy"] = image_content_security_policy(
+        response["Content-Type"]
+    )
     response["Cache-Control"] = "private, no-store"
     return response
 
@@ -307,6 +309,8 @@ def site_image(request, kind):
     except FileNotFoundError:
         raise Http404 from None
     response["X-Content-Type-Options"] = "nosniff"
-    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    response["Content-Security-Policy"] = image_content_security_policy(
+        response["Content-Type"]
+    )
     response["Cache-Control"] = "no-cache"
     return response

@@ -42,6 +42,7 @@ from .formats import (
     IMAGE_EXTENSIONS,
     IMAGE_MIME_TYPES,
     TABLE_EXTENSIONS,
+    image_content_security_policy,
 )
 from .models import (
     ContentFile,
@@ -72,7 +73,7 @@ class ContentFileForm(forms.ModelForm):
         fields = ("file",)
         help_texts = {
             "file": (
-                "Не более 20 МБ. Изображения: PNG, JPEG, WebP, GIF; видео: MP4, "
+                "Не более 20 МБ. Изображения: PNG, JPEG, WebP, GIF, SVG; видео: MP4, "
                 "WebM, MOV, M4V; аудио: MP3, WAV, OGG, M4A, FLAC; документы: PDF, "
                 "TXT, CSV, DOCX, XLSX, PPTX, ODT, ODS, ODP; архивы: ZIP, 7Z, RAR, TAR, GZ."
             ),
@@ -266,7 +267,8 @@ class ContentFileAdmin(ModelAdmin):
             and Path(obj.original_name).suffix.lower() not in IMAGE_EXTENSIONS
         ):
             return JsonResponse(
-                {"error": "Выберите изображение PNG, JPEG, WebP или GIF."}, status=400
+                {"error": "Выберите изображение PNG, JPEG, WebP, GIF или SVG."},
+                status=400,
             )
         if (
             request.POST.get("kind") == "table"
@@ -430,7 +432,9 @@ class ContentFileAdmin(ModelAdmin):
         except FileNotFoundError:
             raise Http404 from None
         response["X-Content-Type-Options"] = "nosniff"
-        response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+        response["Content-Security-Policy"] = image_content_security_policy(
+            content_type
+        )
         response["Cache-Control"] = "private, no-store"
         return response
 
@@ -475,6 +479,11 @@ class ContentFileAdmin(ModelAdmin):
 
 class SiteImageSelectWidget(UnfoldAdminSelect2Widget):
     template_name = "admin/content/sitesettings/image_select.html"
+
+    def get_context(self, name, value, attrs):
+        context = super().get_context(name, value, attrs)
+        context["image_formats"] = ",".join(sorted(IMAGE_EXTENSIONS))
+        return context
 
 
 class SiteSettingsForm(forms.ModelForm):
@@ -540,7 +549,9 @@ class SiteSettingsForm(forms.ModelForm):
                 asset
                 and Path(asset.original_name).suffix.lower() not in IMAGE_EXTENSIONS
             ):
-                self.add_error(field, "Выберите изображение PNG, JPEG, WebP или GIF.")
+                self.add_error(
+                    field, "Выберите изображение PNG, JPEG, WebP, GIF или SVG."
+                )
         return data
 
 

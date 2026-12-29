@@ -1,4 +1,5 @@
 from pathlib import Path
+from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
 from django.core.exceptions import ValidationError
@@ -50,6 +51,11 @@ EXECUTABLE_EXTENSIONS = {
 }
 
 
+class SvgTreeBuilder(ElementTree.TreeBuilder):
+    def doctype(self, name, pubid, system):
+        raise ValidationError("SVG не должен содержать объявление DOCTYPE.")
+
+
 def validate_content_file(upload):
     if upload.size > MAX_CONTENT_FILE_SIZE:
         raise ValidationError("Размер файла не должен превышать 20 МБ.")
@@ -77,6 +83,15 @@ def validate_content_file(upload):
             raise ValidationError("Файл не является изображением WebP.")
         if suffix == ".gif" and not header.startswith((b"GIF87a", b"GIF89a")):
             raise ValidationError("Файл не является изображением GIF.")
+        if suffix == ".svg":
+            upload.seek(0)
+            parser = ElementTree.XMLParser(target=SvgTreeBuilder())
+            try:
+                root = ElementTree.parse(upload, parser=parser).getroot()
+            except (ElementTree.ParseError, LookupError, ValueError):
+                raise ValidationError("Файл не является изображением SVG.") from None
+            if root.tag != "{http://www.w3.org/2000/svg}svg":
+                raise ValidationError("Файл не является изображением SVG.")
         if suffix == ".xlsx":
             upload.seek(0)
             try:

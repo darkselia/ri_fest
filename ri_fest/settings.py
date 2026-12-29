@@ -8,7 +8,7 @@ import environ
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.validators import URLValidator
 from django.templatetags.static import static
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils.encoding import punycode
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -61,12 +61,21 @@ def admin_site_name(request):
     return (site or SiteSettings()).name
 
 
+def admin_site_favicon(request):
+    from content.models import SiteSettings
+
+    favicon_id = (
+        SiteSettings.objects.filter(pk=1).values_list("favicon_id", flat=True).first()
+    )
+    if favicon_id:
+        return f"{reverse('site_image', args=['favicon'])}?v={favicon_id}"
+    return static("img/spark.svg")
+
+
 UNFOLD = {
     "SITE_TITLE": admin_site_name,
     "SITE_HEADER": admin_site_name,
-    "SITE_FAVICONS": [
-        {"rel": "icon", "href": "/static/img/spark.svg", "type": "image/svg+xml"}
-    ],
+    "SITE_FAVICONS": [{"rel": "icon", "href": admin_site_favicon}],
     "STYLES": [
         lambda request: static("shared/theme.css"),
         lambda request: static("shared/components.css"),

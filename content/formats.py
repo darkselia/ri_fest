@@ -4,6 +4,7 @@ IMAGE_MIME_TYPES = {
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
     ".gif": "image/gif",
+    ".svg": "image/svg+xml",
 }
 IMAGE_EXTENSIONS = frozenset(IMAGE_MIME_TYPES)
 TABLE_EXTENSIONS = frozenset({".xlsx", ".csv"})
@@ -36,3 +37,9 @@ ALLOWED_EXTENSIONS = (
         }
     )
 )
+
+
+def image_content_security_policy(content_type):
+    if content_type == IMAGE_MIME_TYPES[".svg"]:
+        return "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    return "default-src 'none'; sandbox"
